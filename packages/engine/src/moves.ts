@@ -10,9 +10,27 @@ import { dealNextHand } from "./game.ts";
 import { replaceBonus, takeDeadWallTile } from "./drawing.ts";
 import { applyPayments, calculateFan, patternLabels, settleWin } from "./scoring.ts";
 import { calculateTai, settleTai, taiLabels } from "./scoring-tw.ts";
+import { scoreRiichi, settleNoten, settleRiichi } from "./riichi.ts";
+import type { RiichiScore } from "./riichi.ts";
+import {
+  RIICHI_STICK,
+  doraIndicatorsOf,
+  isRiichi,
+  riichiCanRon,
+  riichiCanTsumo,
+  riichiDiscards,
+  riichiPoints,
+  riichiStateOf,
+  scoreRiichiWin,
+  setSeat,
+  tableCounters,
+  tenpaiSeats,
+  withRiichiState,
+} from "./riichi-game.ts";
 import type {
   ClaimAction,
   ClaimOption,
+  DeclareAction,
   DiscardAction,
   DrawAction,
   GameAction,
@@ -58,6 +76,8 @@ export function processAction(state: GameState, action: GameAction): GameState {
       return handleKong(state, action);
     case "win":
       return handleSelfDrawWin(state, action);
+    case "declare":
+      return handleDeclare(state, action);
     default:
       throw new Error(`Unsupported action type: ${action.type}`);
   }
@@ -74,9 +94,24 @@ const nextSeat = (state: GameState, seat: SeatIndex): SeatIndex =>
  */
 function startDraw(state: GameState, seat: SeatIndex): GameState {
   const next = { ...state, currentTurn: seat };
-  return state.wall.liveTiles.length === 0
-    ? { ...next, phase: { type: "hand-end", reason: "exhaustive-draw" } }
-    : { ...next, phase: { type: "draw", seat } };
+  if (state.wall.liveTiles.length > 0) return { ...next, phase: { type: "draw", seat } };
+  if (!isRiichi(state.rules)) return { ...next, phase: { type: "hand-end", reason: "exhaustive-draw" } };
+
+  // Riichi: the ready seats share 3,000 from the others (ノーテン罰符).
+  const tenpai = tenpaiSeats(state);
+  const payments = settleNoten(state.rules.playerCount, tenpai);
+  const scores = applyPayments(state.round.scores, payments);
+  return {
+    ...next,
+    round: { ...state.round, scores },
+    players: state.players.map((p) => ({ ...p, score: scores[p.seat] ?? 0 })),
+    phase: {
+      type: "hand-end",
+      reason: "exhaustive-draw",
+      payments,
+      riichi: { doraIndicators: doraIndicatorsOf(state), honba: tableCounters(state.round).honba, tenpai },
+    },
+  };
 }
 
 /* ---------- Drawing (with flower replacement) ---------- */
@@ -162,21 +197,37 @@ export function nextRoundInfo(state: GameState): RoundInfo | null {
 
   // A winner who is not the dealer takes the dealership away. No winner (a draw) or a dealer
   // win keeps it. With several winners on one discard, the dealer among them keeps it.
-  const dealerStays = !phase.winners?.length || phase.winners.includes(round.dealerSeat);
+  // Riichi: after a draw the dealer stays only when ready (連荘), and a counter (本場) goes on
+  // the table for every draw or dealer win; a non-dealer win clears them and takes the sticks.
+  const riichi = isRiichi(state.rules);
+  const drawn = !phase.winners?.length;
+  const dealerStays = riichi
+    ? drawn
+      ? (phase.riichi?.tenpai ?? []).includes(round.dealerSeat)
+      : phase.winners!.includes(round.dealerSeat)
+    : drawn || phase.winners!.includes(round.dealerSeat);
+  const counters = tableCounters(round);
+  const carryOver = riichi
+    ? { honba: dealerStays || drawn ? counters.honba + 1 : 0, sticks: drawn ? counters.sticks : 0 }
+    : round.carryOver;
+  const carried = carryOver === undefined ? {} : { carryOver };
+  // Riichi: anyone below zero points ends the match (飛び).
+  if (riichi && round.scores.some((s) => riichiPoints(s) < 0)) return null;
+
   if (dealerStays) {
-    return { ...round, handNumber: round.handNumber + 1, dealerRepeats: round.dealerRepeats + 1 };
+    return { ...round, ...carried, handNumber: round.handNumber + 1, dealerRepeats: round.dealerRepeats + 1 };
   }
 
   const dealerSeat = ((round.dealerSeat + 1) % state.rules.playerCount) as SeatIndex;
   if (dealerSeat !== 0) {
-    return { ...round, dealerSeat, handNumber: round.handNumber + 1, dealerRepeats: 0 };
+    return { ...round, ...carried, dealerSeat, handNumber: round.handNumber + 1, dealerRepeats: 0 };
   }
 
   // The dealership has been all the way round: the next round wind, or the end of the match.
   const windIndex = ROUND_WINDS.indexOf(round.prevailingWind) + 1;
   const wind = ROUND_WINDS[windIndex];
   if (wind === undefined || windIndex >= matchRoundsOf(state.rules)) return null;
-  return { ...round, prevailingWind: wind, dealerSeat: 0, handNumber: 1, dealerRepeats: 0 };
+  return { ...round, ...carried, prevailingWind: wind, dealerSeat: 0, handNumber: 1, dealerRepeats: 0 };
 }
 
 /** The match at a glance, for a scoreboard. Works in every phase. */
@@ -345,12 +396,21 @@ export function canWinWithMinimum(
   rules: RuleSetConfig,
   round: RoundInfo,
 ): boolean {
+  if (isRiichi(rules)) {
+    // Without the table's state (furiten, riichi), only the shape and a yaku of the tiles alone.
+    return scoreRiichiTiles(player, tile, round)?.hasYaku === true;
+  }
   if (!canWin(player.hand, tile)) return false;
   if (isTaiwanese(rules)) {
     // No minimum: any five sets and a pair (calculateTai checks the shape).
     return calculateTai(player.hand, player.melds, tile, { seatWind: player.seatWind, prevailingWind: round.prevailingWind, selfDrawn: false }) !== null;
   }
   return seatFanForWin(player, tile, round) >= rules.minimumScore;
+}
+
+/** Riichi scoring with the tiles alone (no riichi, dora or furiten): for `canWinWithMinimum`. */
+function scoreRiichiTiles(player: Player, tile: Tile, round: RoundInfo) {
+  return scoreRiichi(player.hand, player.melds, tile, { seatWind: player.seatWind, roundWind: round.prevailingWind, tsumo: false });
 }
 
 /** A number from the rules' free-form options, or `fallback`. */
@@ -366,6 +426,7 @@ export const isTaiwanese = (rules: RuleSetConfig): boolean => rules.scoringSyste
 interface ScoredWin {
   readonly result: ScoringResult;
   readonly labels: string[];
+  readonly riichi?: RiichiScore;
 }
 
 /** How a win happened, for the systems that care (Taiwanese). */
@@ -378,6 +439,15 @@ interface WinHow {
 /** Scores `seat` winning on `tile` (not yet in its concealed hand). Null: not a winning shape. */
 function scoreWinFor(state: GameState, seat: SeatIndex, tile: Tile, how: WinHow): ScoredWin | null {
   const player = state.players[seat];
+  if (isRiichi(state.rules)) {
+    const score = scoreRiichiWin(state, seat, tile, { tsumo: how.selfDrawn, ...(how.afterKong ? { rinshan: true } : {}), ...(how.robbingKong ? { chankan: true } : {}) });
+    if (score === null) return null;
+    return {
+      result: { totalFan: score.hasYaku ? score.han : 0, patterns: score.items.map((y) => y.name) },
+      labels: score.items.map((y) => `${y.name} ${y.native} (${score.yakuman > 0 ? "Yakuman" : y.han})`),
+      riichi: score,
+    };
+  }
   if (isTaiwanese(state.rules)) {
     const tai = calculateTai(player.hand, player.melds, tile, {
       seatWind: player.seatWind,
@@ -402,6 +472,10 @@ function scoreWinFor(state: GameState, seat: SeatIndex, tile: Tile, how: WinHow)
  */
 export function canSelfDrawWin(state: GameState, seat: SeatIndex): boolean {
   const player = state.players[seat];
+  if (isRiichi(state.rules)) {
+    const phase = state.phase;
+    return riichiCanTsumo(state, seat, phase.type === "action" && phase.afterKong === true);
+  }
   return (
     player.drawnTile !== null &&
     canWinWithMinimum(player, player.drawnTile, state.rules, state.round)
@@ -433,6 +507,7 @@ function endHandWithWin(
   history: GameAction[],
 ): GameState {
   const selfDrawn = end.reason === "win-self-draw";
+  if (isRiichi(state.rules)) return endRiichiWin(state, end, players, currentTurn, history);
   const payments = isTaiwanese(state.rules)
     ? settleTai({
         playerCount: state.rules.playerCount,
@@ -473,6 +548,69 @@ function endHandWithWin(
 }
 
 /**
+ * A Riichi win: han and fu set the basic points, the counters (本場) add 300, and the winner
+ * takes the riichi sticks on the table. A riichi declared on the very tile that was won on was
+ * never paid: its stick goes back to the declarer.
+ */
+function endRiichiWin(
+  state: GameState,
+  end: { reason: "win-self-draw" | "win-discard" | "robbing-kong"; winner: SeatIndex; chucker?: SeatIndex; winningTile?: Tile; scored: ScoredWin },
+  players: Player[],
+  currentTurn: SeatIndex,
+  history: GameAction[],
+): GameState {
+  const r = riichiStateOf(state);
+  const score = end.scored.riichi;
+  const counters = tableCounters(state.round);
+  let sticks = counters.sticks;
+  let scores = state.round.scores;
+  const chucker = end.chucker;
+  if (chucker !== undefined && end.reason === "win-discard") {
+    const last = state.players[chucker]?.discards.at(-1);
+    if (last?.flags?.riichi === true && r.declaredAt[chucker] === last.order) {
+      sticks -= 1;
+      scores = scores.map((v, i) => (i === chucker ? v + RIICHI_STICK : v)) as unknown as typeof scores;
+    }
+  }
+  const payments = settleRiichi({
+    playerCount: state.rules.playerCount,
+    winner: end.winner,
+    dealerSeat: state.round.dealerSeat,
+    tsumo: end.reason === "win-self-draw",
+    ...(chucker !== undefined ? { chucker } : {}),
+    basic: score?.basic ?? 0,
+    honba: counters.honba,
+  });
+  scores = applyPayments(scores, payments).map((v, i) => (i === end.winner ? v + sticks * RIICHI_STICK : v)) as unknown as typeof scores;
+  const riichiWinner = r.riichi[end.winner];
+
+  return {
+    ...state,
+    currentTurn,
+    round: { ...state.round, scores, carryOver: { honba: counters.honba, sticks: 0 } },
+    players: players.map((p) => ({ ...p, score: scores[p.seat] ?? 0 })),
+    phase: {
+      type: "hand-end",
+      reason: end.reason,
+      winners: [end.winner],
+      ...(end.winningTile !== undefined ? { winningTile: end.winningTile } : {}),
+      result: end.scored.result,
+      totalFan: end.scored.result.totalFan,
+      patterns: end.scored.labels,
+      payments,
+      riichi: {
+        ...(score ? { han: score.han, fu: score.fu, limit: score.limit, yakuman: score.yakuman, yaku: score.items } : {}),
+        doraIndicators: doraIndicatorsOf(state),
+        ...(riichiWinner ? { uraIndicators: r.uraIndicators.slice(0, r.revealed) } : {}),
+        honba: counters.honba,
+        sticksWon: sticks,
+      },
+    },
+    history,
+  };
+}
+
+/**
  * A self-drawn win: the active player declares a win on the tile they just drew. The hand
  * must be complete AND score at least the minimum fan. The hand ends as "win-self-draw",
  * recording the winner, the winning tile (now part of their hand) and the Fan result.
@@ -495,11 +633,12 @@ function handleSelfDrawWin(state: GameState, action: WinAction): GameState {
   if (action.winningTile.id !== tile.id) {
     throw new Error("The winning tile must be the tile just drawn");
   }
-  if (!canWin(player.hand, tile)) {
+  if (!isRiichi(state.rules) && !canWin(player.hand, tile)) {
     throw new Error("The hand is not complete");
   }
 
   const scored = scoreWinFor(state, seat, tile, { selfDrawn: true, afterKong: phase.afterKong === true });
+  if (isRiichi(state.rules) && scored?.riichi?.hasYaku !== true) throw new Error("A win needs at least one yaku");
   if (scored === null) throw new Error("The hand is not complete");
   if (scored.result.totalFan < state.rules.minimumScore) {
     throw new Error(
@@ -529,17 +668,25 @@ function findClaims(
   tile: Tile,
   rules: RuleSetConfig,
   round: RoundInfo,
+  /** Riichi: the state after the discard, for furiten and the yaku that depend on the table. */
+  table?: GameState,
 ): ClaimOption[] {
   const claims: ClaimOption[] = [];
+  const riichi = table !== undefined && isRiichi(rules) ? riichiStateOf(table) : null;
+  // Riichi: no calls but ron on the last tile of the wall (河底).
+  const lastDiscard = riichi !== null && table!.wall.liveTiles.length === 0;
 
   for (let offset = 1; offset < rules.playerCount; offset++) {
     const seat = ((discarder + offset) % rules.playerCount) as SeatIndex;
     const hand = players[seat].hand;
 
     // A complete hand under the minimum fan may not win, so it gets no win option.
-    if (canWinWithMinimum(players[seat], tile, rules, round)) {
+    const mayWin = riichi !== null ? riichiCanRon(table!, seat, tile) : canWinWithMinimum(players[seat], tile, rules, round);
+    if (mayWin) {
       claims.push({ seat, kind: "win", usingTiles: [] });
     }
+    // A hand in riichi is locked: it may only win.
+    if (riichi !== null && (riichi.riichi[seat] || lastDiscard)) continue;
 
     const pong = pongTiles(hand, tile);
     if (pong.length === 2) {
@@ -562,7 +709,7 @@ function findClaims(
   return claims;
 }
 
-function handleDiscard(state: GameState, action: DiscardAction): GameState {
+function handleDiscard(state: GameState, action: DiscardAction, declareRiichi = false): GameState {
   const seat = state.currentTurn;
 
   if (state.phase.type !== "action" || state.phase.seat !== seat) {
@@ -573,6 +720,10 @@ function handleDiscard(state: GameState, action: DiscardAction): GameState {
   }
 
   const player = state.players[seat];
+  const r = isRiichi(state.rules) ? riichiStateOf(state) : null;
+  if (r?.riichi[seat] && player.drawnTile?.id !== action.tile.id) {
+    throw new Error("A hand in riichi must discard the tile it drew");
+  }
   const { hand, fromDraw } = removeTile(player, action.tile);
 
   // Discard order is counted across the whole hand, not per player.
@@ -584,19 +735,46 @@ function handleDiscard(state: GameState, action: DiscardAction): GameState {
           ...p,
           hand,
           drawnTile: null,
-          discards: [...p.discards, { tile: action.tile, order, fromDraw }],
+          discards: [...p.discards, { tile: action.tile, order, fromDraw, ...(declareRiichi ? { flags: { riichi: true } } : {}) }],
+          ...(declareRiichi ? { status: { ...p.status, riichi: true } } : {}),
         }
       : p,
   );
 
-  const base = {
+  let base: GameState = {
     ...state,
     players,
     lastDiscard: { tile: action.tile, by: seat },
     history: [...state.history, action],
   };
 
-  const availableClaims = findClaims(players, seat, action.tile, state.rules, state.round);
+  if (r !== null) {
+    // Your own discard ends a passing furiten (not a riichi hand's) and your ippatsu.
+    base = withRiichiState(base, {
+      furiten: r.riichi[seat] ? r.furiten : setSeat(r.furiten, seat, false),
+      ippatsu: setSeat(r.ippatsu, seat, declareRiichi),
+      ...(declareRiichi
+        ? {
+            riichi: setSeat(r.riichi, seat, true),
+            doubleRiichi: setSeat(r.doubleRiichi, seat, r.noCalls && player.discards.length === 0),
+            declaredAt: setSeat(r.declaredAt, seat, order),
+          }
+        : {}),
+    });
+    if (declareRiichi) {
+      // The 1,000-point stick goes on the table.
+      const scores = base.round.scores.map((v, i) => (i === seat ? v - RIICHI_STICK : v)) as unknown as GameState["round"]["scores"];
+      const counters = tableCounters(base.round);
+      base = {
+        ...base,
+        round: { ...base.round, scores, carryOver: { ...counters, sticks: counters.sticks + 1 } },
+        players: base.players.map((p) => ({ ...p, score: scores[p.seat] ?? 0 })),
+      };
+    }
+  }
+  const riichiTable = r !== null ? base : undefined;
+
+  const availableClaims = findClaims(base.players, seat, action.tile, state.rules, state.round, riichiTable);
 
   // Nobody can claim: skip the claim window and go straight to the next player's draw.
   if (availableClaims.length === 0) {
@@ -614,6 +792,31 @@ function handleDiscard(state: GameState, action: DiscardAction): GameState {
       ...claimClock(state, action.timestamp),
     },
   };
+}
+
+/**
+ * Riichi (立直): `payload.tile` is the discard that declares it. The hand must be concealed and
+ * ready after that discard, with 1,000 points to put down and four tiles still to draw.
+ */
+function handleDeclare(state: GameState, action: DeclareAction): GameState {
+  if (action.declaration !== "riichi" || !isRiichi(state.rules)) {
+    throw new Error(`Unsupported declaration: ${action.declaration}`);
+  }
+  const tileId = action.payload?.tileId;
+  const tile = riichiDiscards(state, action.seat).find((t) => t.id === tileId);
+  if (tile === undefined) throw new Error("Riichi is not possible with that discard");
+  const player = state.players[action.seat];
+  const discard: DiscardAction = {
+    type: "discard",
+    seq: action.seq,
+    seat: action.seat,
+    ...(action.timestamp !== undefined ? { timestamp: action.timestamp } : {}),
+    tile,
+    fromDraw: player.drawnTile?.id === tile.id,
+  };
+  const after = handleDiscard(state, discard, true);
+  // Record the declaration itself, not a plain discard.
+  return { ...after, history: [...state.history, action] };
 }
 
 /**
@@ -648,6 +851,10 @@ function handlePass(state: GameState, action: PassAction): GameState {
   }
 
   const passed = [...phase.passed, passer];
+  if (isRiichi(state.rules) && phase.availableClaims.some((c) => c.seat === passer && c.kind === "win")) {
+    // Riichi: letting a winning tile go by is furiten until your next discard (in riichi, for good).
+    state = withRiichiState(state, { furiten: setSeat(riichiStateOf(state).furiten, passer, true) });
+  }
   const history = [...state.history, action];
   const everyonePassed = eligible.every((seat) => passed.includes(seat));
 
@@ -797,6 +1004,11 @@ function handleClaim(state: GameState, action: ClaimAction): GameState {
     return { ...ended, lastDiscard: null };
   }
 
+  if (isRiichi(state.rules)) {
+    // A call breaks every ippatsu and the first go-around; a kong turns over another indicator.
+    const r = riichiStateOf(state);
+    state = withRiichiState(state, { noCalls: false, ippatsu: [false, false, false, false], ...(kind === "kong" ? { revealed: Math.min(5, r.revealed + 1) } : {}) });
+  }
   const used = new Set(usingTiles.map((t) => t.id));
   const meldTiles =
     kind === "chow"
@@ -929,6 +1141,10 @@ function finishKong(
   at: number | undefined = action.timestamp,
 ): GameState {
   const seat = state.currentTurn;
+  if (isRiichi(state.rules)) {
+    const r = riichiStateOf(state);
+    state = withRiichiState(state, { noCalls: false, ippatsu: [false, false, false, false], revealed: Math.min(5, r.revealed + 1) });
+  }
   const replacement = drawFor(state, "dead");
   const players = withBonus(state.players, seat, replacement.bonus).map((p) =>
     p.seat === seat ? { ...p, hand: plan.remaining, melds: plan.melds } : p,
@@ -990,11 +1206,19 @@ function handleKong(state: GameState, action: KongAction): GameState {
     throw new Error(`Seat ${action.seat} cannot declare a kong on seat ${seat}'s turn`);
   }
 
+  if (isRiichi(state.rules) && riichiStateOf(state).riichi[seat]) {
+    throw new Error("A hand in riichi does not declare kongs here");
+  }
   const plan = planKong(state, action);
   const history = [...state.history, action];
 
   if (plan.addedTile !== null) {
-    const robbers = findKongRobbers(state.players, seat, plan.addedTile, state.rules, state.round);
+    const robbers = isRiichi(state.rules)
+      ? ([1, 2, 3] as const)
+          .map((k) => ((seat + k) % state.rules.playerCount) as SeatIndex)
+          .filter((s) => riichiCanRon(state, s, plan.addedTile!, true))
+          .map((s): ClaimOption => ({ seat: s, kind: "win", usingTiles: [] }))
+      : findKongRobbers(state.players, seat, plan.addedTile, state.rules, state.round);
     if (robbers.length > 0) {
       return {
         ...state,

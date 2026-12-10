@@ -51,12 +51,13 @@ function freshSeed(): string {
 }
 
 /** The engine's rule set for each choice in Settings. */
-const ENGINE_RULES = { hk: RULE_SETS["hk-old-style"], tw: RULE_SETS.taiwanese } as const;
+const ENGINE_RULES = { hk: RULE_SETS["hk-old-style"], tw: RULE_SETS.taiwanese, jp: RULE_SETS.riichi } as const;
 
 /** The menu's two rule sets, as the tagline and the picker name them. */
 export const RULES_CHOICES: readonly { id: MahjongRules; label: string; native: string; tagline: string; hint: string }[] = [
   { id: "hk", label: "Hong Kong", native: "香港", tagline: "Hong Kong Old Style Mahjong", hint: "13 tiles, fan scoring, 3 fan to win" },
   { id: "tw", label: "Taiwanese", native: "台灣", tagline: "Taiwanese 16-tile Mahjong", hint: "16 tiles, flowers, tai scoring, any hand wins" },
+  { id: "jp", label: "Riichi", native: "立直", tagline: "Japanese Riichi Mahjong", hint: "13 tiles, riichi and dora, han and fu, a yaku to win" },
 ];
 
 function createInitialState(seed: string = freshSeed(), names?: SeatNames, rules: MahjongRules = "hk"): GameState {
@@ -788,7 +789,7 @@ function MainMenu({
               onClick={() => onRules(item.id)}
               style={rules === item.id ? styles.menuModeOn : styles.menuMode}
             >
-              <span lang={item.id === "hk" ? "zh-HK" : "zh-TW"} style={styles.menuRuleNative}>
+              <span lang={item.id === "hk" ? "zh-HK" : item.id === "jp" ? "ja" : "zh-TW"} style={styles.menuRuleNative}>
                 {item.native}
               </span>{" "}
               {item.label}

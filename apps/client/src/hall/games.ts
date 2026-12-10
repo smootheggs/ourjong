@@ -25,8 +25,8 @@ export const HALL_GAMES: readonly HallGame[] = [
     glyph: "麻",
     name: "Mahjong",
     native: "麻將",
-    blurb: "Hong Kong Old Style or Taiwanese 16-tile, with bots at three strengths, a coach and Pass & Play.",
-    chips: ["香港", "台灣"],
+    blurb: "Hong Kong Old Style, Taiwanese 16-tile or Japanese Riichi, with bots at three strengths, a coach and Pass & Play.",
+    chips: ["香港", "台灣", "立直"],
     available: true,
   },
   {

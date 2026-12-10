@@ -22,6 +22,17 @@ import {
   matchStatus,
   patternLabels,
   shanten,
+  doraIndicatorsOf,
+  faceName,
+  isRiichi,
+  nextRoundInfo,
+  riichiBotTurn,
+  riichiDiscards,
+  riichiFace,
+  riichiPoints,
+  riichiStateOf,
+  riichiWaits,
+  tableCounters,
 } from "@ourjong/engine";
 import type {
   BotLevel,
@@ -36,6 +47,7 @@ import type {
   MatchStatus,
   Meld,
   Payment,
+  RiichiHandEnd,
   ScoringResult,
   SeatIndex,
   SuitName,
@@ -426,6 +438,10 @@ function nextHandNote(state: GameState, status: MatchStatus, mySeat: SeatIndex):
   const dealer = seatName(state, status.next.dealerSeat, mySeat);
   const verb = dealer === "You" ? "are" : "is";
   if (status.next.dealerStays) {
+    if (isRiichi(state.rules)) {
+      const honba = state.phase.type === "hand-end" ? (nextRoundInfo(state)?.carryOver?.honba ?? 0) : 0;
+      return `${dealer} ${verb} still the dealer, with ${honba} honba on the table.`;
+    }
     return `${dealer} ${verb} still the dealer (${WIND_NAMES[status.next.prevailingWind]} round, repeat ${status.dealerRepeats + 1}).`;
   }
   const windMoves = status.next.prevailingWind !== status.prevailingWind;
@@ -436,6 +452,13 @@ function nextHandNote(state: GameState, status: MatchStatus, mySeat: SeatIndex):
 
 /** +6, −2 or 0. A real minus sign, so the sign carries the meaning and colour is only a hint. */
 const signed = (n: number): string => (n > 0 ? `+${n}` : n < 0 ? `\u2212${-n}` : "0");
+
+/** A seat's score as the table shows it: Riichi counts points from 25,000; the others ±. */
+const scoreText = (state: GameState, score: number): string =>
+  isRiichi(state.rules) ? riichiPoints(score).toLocaleString("en-US") : signed(score);
+
+/** "East 1": Riichi's name for a hand (東一局), from the round wind and the dealer's seat. */
+const KANJI_NUMBERS = ["一", "二", "三", "四"];
 
 /** Who paid whom when the hand was won, one line per transfer. */
 function PaymentList({
@@ -458,7 +481,7 @@ function PaymentList({
             <span>
               <strong>{from}</strong> {from === "You" ? "pay" : "pays"} <strong>{to}</strong>
             </span>
-            <span style={styles.paymentAmount}>{pay.amount} pt{pay.amount === 1 ? "" : "s"}</span>
+            <span style={styles.paymentAmount}>{pay.amount.toLocaleString("en-US")} pt{pay.amount === 1 ? "" : "s"}</span>
           </li>
         );
       })}
@@ -566,6 +589,63 @@ function FanSummary({
 }
 
 /**
+ * Riichi scoring at a glance: each yaku and the dora as pills with their han, then the fu and han
+ * and the points they make (or the limit), the indicators, and the counters and sticks.
+ */
+function RiichiSummary({ end, winnerTotal, selfDrawn }: { end: RiichiHandEnd; winnerTotal: number; selfDrawn: boolean }) {
+  const yakuman = (end.yakuman ?? 0) > 0;
+  const limit = end.limit ?? "";
+  return (
+    <div style={styles.fanBlock} aria-label="Scoring">
+      <ul style={styles.patternPills} aria-label="Yaku">
+        {(end.yaku ?? []).map((y, i) => (
+          <li key={`${y.name}-${i}`} style={{ ...styles.patternPill, ...(yakuman ? styles.patternPillLimit : null) }} title={y.native}>
+            <span>{y.name}</span>
+            <span aria-hidden="true" style={styles.pillDot}>
+              •
+            </span>
+            <span style={yakuman ? styles.pillFanLimit : styles.pillFan}>{yakuman ? "Yakuman" : `${y.han} han`}</span>
+          </li>
+        ))}
+      </ul>
+      <div className={limit ? "ourjong-limit" : undefined} style={{ ...styles.totalBox, ...(limit ? styles.totalBoxLimit : null) }}>
+        <div style={styles.totalTop}>
+          <span style={styles.totalLabel}>Total</span>
+          <span style={styles.totalFan}>{yakuman ? "Yakuman" : `${end.han ?? 0} han · ${end.fu ?? 0} fu`}</span>
+          {limit && !yakuman && <span style={styles.limitTag}>{limit}</span>}
+        </div>
+        <div style={styles.totalMath}>
+          <strong style={styles.totalPoints}>{winnerTotal.toLocaleString("en-US")}</strong> points to the winner
+          {selfDrawn ? " (tsumo)" : " (ron)"}
+        </div>
+        {(end.honba > 0 || (end.sticksWon ?? 0) > 0) && (
+          <div style={styles.totalNote}>
+            {end.honba > 0 ? `${end.honba} honba: +${(end.honba * 300).toLocaleString("en-US")}` : ""}
+            {end.honba > 0 && (end.sticksWon ?? 0) > 0 ? " · " : ""}
+            {(end.sticksWon ?? 0) > 0 ? `${end.sticksWon} riichi stick${end.sticksWon === 1 ? "" : "s"}: +${((end.sticksWon ?? 0) * 1000).toLocaleString("en-US")}` : ""}
+          </div>
+        )}
+      </div>
+      <IndicatorRow label="Dora indicators" tiles={end.doraIndicators} />
+      {end.uraIndicators && <IndicatorRow label="Ura dora" tiles={end.uraIndicators} />}
+    </div>
+  );
+}
+
+function IndicatorRow({ label, tiles }: { label: string; tiles: readonly Tile[] }) {
+  return (
+    <div style={styles.indicatorRow} aria-label={label}>
+      <span style={styles.cardMuted}>{label}</span>
+      {tiles.map((tile) => (
+        <span key={tile.id} style={styles.indicatorTile}>
+          <TileView tile={tile} />
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/**
  * Taiwanese scoring at a glance: the tai as pills, then the money. Each payer owes the base plus
  * so much per tai, and a payment between the dealer and the winner carries the dealer's extra tai
  * (1, plus 2 for every hand kept, 連莊).
@@ -639,7 +719,7 @@ function Leaderboard({ state, mySeat }: { state: GameState; mySeat: SeatIndex })
           <span style={styles.leaderName}>
             {seatName(state, s.seat, mySeat)}
           </span>
-          <span style={styles.leaderScore}>{signed(s.score)}</span>
+          <span style={styles.leaderScore}>{scoreText(state, s.score)}</span>
         </li>
       ))}
     </ol>
@@ -714,17 +794,17 @@ function scoreWin(state: GameState): WinSummary | null {
   };
 }
 
-function claimLabel(claim: ClaimOption, discard: Tile): string {
+function claimLabel(claim: ClaimOption, discard: Tile, riichi = false): string {
   switch (claim.kind) {
     case "win":
-      return "Hu";
+      return riichi ? "Ron" : "Hu";
     case "pung":
-      return "Pong";
+      return riichi ? "Pon" : "Pong";
     case "kong":
-      return "Kong";
+      return riichi ? "Kan" : "Kong";
     case "chow": {
       const ranks = [...claim.usingTiles, discard].map(rankOf).sort((a, b) => a - b);
-      return `Chow ${ranks.join("-")}`;
+      return `${riichi ? "Chi" : "Chow"} ${ranks.join("-")}`;
     }
     default:
       return claim.kind;
@@ -763,19 +843,34 @@ interface ToastContent {
 const CLAIM_GLYPHS: Record<ClaimKind, string> = { chow: "吃", pung: "碰", kong: "槓", win: "胡" };
 
 /** The cut-in for a claim or kong that was just played; null for every other action. */
+const RIICHI_CALLS: Record<ClaimKind, { glyph: string; title: string }> = {
+  chow: { glyph: "チー", title: "CHI!" },
+  pung: { glyph: "ポン", title: "PON!" },
+  kong: { glyph: "カン", title: "KAN!" },
+  win: { glyph: "ロン", title: "RON!" },
+};
+
 function toastContent(action: GameAction, state: GameState, mySeat: SeatIndex): ToastContent | null {
+  const riichi = isRiichi(state.rules);
+  if (action.type === "declare" && action.declaration === "riichi") {
+    const who = `${windTag(state.players[action.seat].seatWind)} · ${playerTag(state.players[action.seat], mySeat)}`;
+    return { glyph: "立直", title: "RIICHI!", subtitle: who, tone: "win" };
+  }
   if (action.type !== "claim" && action.type !== "kong") return null;
 
   const who = `${windTag(state.players[action.seat].seatWind)} · ${playerTag(state.players[action.seat], mySeat)}`;
 
   if (action.type === "kong") {
-    return { glyph: "槓", title: "KONG!", subtitle: `${who} · ${action.variant}`, tone: "kong" };
+    return riichi
+      ? { glyph: "カン", title: "KAN!", subtitle: `${who} · ${action.variant}`, tone: "kong" }
+      : { glyph: "槓", title: "KONG!", subtitle: `${who} · ${action.variant}`, tone: "kong" };
   }
 
   const { kind } = action.payload;
   if (kind === "win" && state.phase.type === "hand-end" && state.phase.reason === "robbing-kong") {
-    return { glyph: "搶槓", title: "ROB KONG!", subtitle: who, tone: "win" };
+    return { glyph: riichi ? "槍槓" : "搶槓", title: "ROB KONG!", subtitle: who, tone: "win" };
   }
+  if (riichi) return { ...RIICHI_CALLS[kind], subtitle: who, tone: kind };
   return { glyph: CLAIM_GLYPHS[kind], title: `${CLAIM_NAMES[kind]}!`, subtitle: who, tone: kind };
 }
 
@@ -960,10 +1055,13 @@ function TurnTimer({
 function HandTile({
   active,
   drawn = false,
+  dim = false,
   elRef,
   children,
 }: {
   active: boolean;
+  /** Not playable right now (riichi): faded. */
+  dim?: boolean;
   /** The freshly drawn tile sits slightly apart from the rest of the hand. */
   drawn?: boolean;
   elRef?: (el: HTMLDivElement | null) => void;
@@ -977,6 +1075,7 @@ function HandTile({
       style={{
         ...styles.coachSlot,
         ...(drawn ? styles.drawnGap : null),
+        ...(dim ? { opacity: 0.42, filter: "saturate(0.6)" } : null),
       }}
     >
       {children}
@@ -1357,7 +1456,10 @@ function River({
   lastTileId: number | undefined;
   mySeat: SeatIndex;
 }) {
-  const tiles = player.discards.filter((d) => d.claimedBy === undefined).map((d) => d.tile);
+  const shown = player.discards.filter((d) => d.claimedBy === undefined);
+  const tiles = shown.map((d) => d.tile);
+  // Riichi: the tile that declared it is marked, as it would be turned sideways on a table.
+  const declared = new Set(shown.filter((d) => d.flags?.riichi === true).map((d) => d.tile.id));
   const sideways = side === "left" || side === "right";
   const slots = Math.max(rows * cols, tiles.length);
   const box = sideways ? styles.riverCellSide : styles.riverCell;
@@ -1386,7 +1488,9 @@ function River({
             // The newest discard drops in and pulses red/gold so the eye lands on it.
             className={tile.id === lastTileId ? "ourjong-last-discard" : undefined}
             style={{ ...box, ...position }}
+            aria-label={declared.has(tile.id) ? "Riichi declared with this tile" : undefined}
           >
+            {declared.has(tile.id) && <span aria-hidden="true" style={styles.riichiMark} />}
             <div style={{ ...styles.riverTile, transform: `translate(var(--ex, -50%), -50%) rotate(${RIVER_TURN[side]}deg)` }}>
               <TileView tile={tile} />
             </div>
@@ -1691,6 +1795,9 @@ function Compass({
   const deal = useDealReveal(settled);
   const perSide = wallStacksPerSide(state.rules);
   const taiwanese = state.rules.id === "taiwanese";
+  const riichi = isRiichi(state.rules);
+  const inRiichi = riichi ? riichiStateOf(state).riichi : [false, false, false, false];
+  const counters = tableCounters(state.round);
   const phase = state.phase;
   const deciding =
     phase.type === "claim-window"
@@ -1741,7 +1848,12 @@ function Compass({
             {WIND_GLYPHS[player.seatWind]}
             {player.isDealer && outcomeKnown && (
               <span style={styles.compassDealer} title="Dealer" role="img" aria-label="Dealer">
-                莊
+                {riichi ? "親" : "莊"}
+              </span>
+            )}
+            {inRiichi[seat] && (
+              <span style={styles.compassRiichi} title="Riichi" role="img" aria-label="In riichi">
+                立
               </span>
             )}
             {taiwanese && player.bonusTiles.length > 0 && (
@@ -1768,12 +1880,12 @@ function Compass({
                     className="ourjong-name"
                     data-shown={showNames}
                     style={{ ...styles.compassName, ...(on ? styles.compassNameOn : null) }}
-                    aria-label={`${tag}, score ${signed(player.score)}`}
+                    aria-label={`${tag}, score ${scoreText(state, player.score)}`}
                   >
                     <span style={styles.compassNameText}>{tag}</span>
                     <span style={{ ...styles.compassPoints, color: tone }}>
                       {"\u00a0\u2022\u00a0"}
-                      {signed(player.score)}
+                      {scoreText(state, player.score)}
                     </span>
                   </span>
                 </span>
@@ -1803,6 +1915,27 @@ function Compass({
         }}
         style={styles.compassCore}
       >
+        {riichi ? (
+          <>
+            <div style={styles.compassKyoku} lang="ja" aria-label={`${WIND_NAMES[status.prevailingWind]} ${state.round.dealerSeat + 1}`}>
+              {WIND_GLYPHS[status.prevailingWind]}
+              {KANJI_NUMBERS[state.round.dealerSeat]}局
+            </div>
+            <div style={styles.compassHand}>
+              {counters.honba} honba · {counters.sticks} stick{counters.sticks === 1 ? "" : "s"}
+            </div>
+            <div style={styles.compassDora} aria-label="Dora indicators">
+              <span>Dora</span>
+              {doraIndicatorsOf(state).map((tile) => (
+                <span key={tile.id} style={styles.compassDoraTile}>
+                  <TileView tile={tile} />
+                </span>
+              ))}
+              <span style={{ opacity: 0.75 }}>· Wall {state.wall.liveTiles.length}</span>
+            </div>
+          </>
+        ) : (
+          <>
         <div style={styles.compassGlyph} aria-hidden="true">
           {WIND_GLYPHS[status.prevailingWind]}
         </div>
@@ -1816,6 +1949,8 @@ function Compass({
             : ""}{" "}
           · Wall {state.wall.liveTiles.length}
         </div>
+          </>
+        )}
         {timer && <TurnTimer key={timer.deadline} {...timer} offsetMs={clockOffsetMs} compact />}
       </div>
 
@@ -2121,16 +2256,27 @@ export function GameTable({
       ? phase.availableClaims.filter((c) => c.seat === mySeat)
       : [];
 
-  // Kongs the human can declare on their own turn (hand plus the drawn tile).
+  // Riichi: whether you have called riichi (your hand is locked), and the discards that could call it.
+  const riichi = isRiichi(state.rules);
+  const myRiichi = riichi && riichiStateOf(state).riichi[mySeat];
+  const riichiChoices = riichi && canDiscard && !concealMine ? riichiDiscards(state, mySeat) : [];
+  const [riichiMode, setRiichiMode] = useState(false);
+  const riichiIds = new Set(riichiChoices.map((t) => t.id));
+  useEffect(() => {
+    if (!canDiscard) setRiichiMode(false);
+  }, [canDiscard]);
+
+  // Kongs the human can declare on their own turn (hand plus the drawn tile). Not in riichi.
   const heldTiles = me.drawnTile ? [...me.hand, me.drawnTile] : me.hand;
-  const hiddenKongs = canDiscard ? getHiddenKongs(heldTiles) : [];
-  const promotedKongs = canDiscard ? getPromotedKongs(heldTiles, me.melds) : [];
+  const hiddenKongs = canDiscard && !myRiichi && !riichiMode ? getHiddenKongs(heldTiles) : [];
+  const promotedKongs = canDiscard && !myRiichi && !riichiMode ? getPromotedKongs(heldTiles, me.melds) : [];
 
   // You drew the tile that completes a hand worth at least the minimum fan.
   const canWinNow = canDiscard && canSelfDrawWin(state, mySeat);
 
   /* ---------- 3 fan minimum: tell the player why they can't win ---------- */
-  const myContext = winContextOf(state, mySeat);
+  // Riichi has no fan minimum (it needs a yaku instead), so the note is its own, below.
+  const myContext = riichi ? { ...winContextOf(state, mySeat), minimumFan: 0 } : winContextOf(state, mySeat);
 
   // Your own 14 tiles are a complete hand, but worth under the minimum.
   const heldWinTile = me.drawnTile ?? heldTiles[heldTiles.length - 1];
@@ -2173,6 +2319,23 @@ export function GameTable({
   }, [cheapNoteId]);
   const showMinimumNote = heldTooCheap || cheapNoteId !== null;
 
+  // Riichi: a complete hand that may not win has no yaku (or, on a discard, is furiten).
+  const riichiNote = (() => {
+    if (!riichi) return null;
+    if (canDiscard && me.drawnTile && !canWinNow && riichiWaits(me.hand, me.melds.length).includes(riichiFace(me.drawnTile))) {
+      return "No yaku: this hand can't win yet. Call riichi, or build a yaku.";
+    }
+    if (
+      offeredTile !== undefined &&
+      phase.type === "claim-window" &&
+      !myClaims.some((c) => c.kind === "win") &&
+      riichiWaits(me.hand, me.melds.length).includes(riichiFace(offeredTile))
+    ) {
+      return "That tile completes your hand, but you can't win on it: no yaku, or furiten.";
+    }
+    return null;
+  })();
+
   /* ---------- Action toast: announce claims and kongs ---------- */
   useEffect(() => {
     const seen = seenActions.current;
@@ -2214,8 +2377,23 @@ export function GameTable({
   }, [toast]);
 
   /* ---------- Coach: what the Expert would do for you ---------- */
-  const coachDiscardId =
-    coachOn && canDiscard && heldTiles.length > 0 ? recommendDiscard(state, mySeat)?.id : undefined;
+  // Riichi: the Expert bot's own turn, which may be a riichi on a tile.
+  const riichiCoach = (() => {
+    if (!riichi || !coachOn || !canDiscard || heldTiles.length === 0) return null;
+    const action = riichiBotTurn(state, mySeat, 3);
+    if (action.type === "declare") {
+      const tile = heldTiles.find((t) => t.id === action.payload?.tileId);
+      if (!tile) return null;
+      const rest = heldTiles.filter((t) => t.id !== tile.id);
+      const waits = riichiWaits(rest, me.melds.length).map(faceName);
+      return { tileId: tile.id, text: `Throw the ${faceName(riichiFace(tile))} and call riichi: you'll wait on ${waits.join(", ").replace(/, ([^,]*)$/, " and $1")}.` };
+    }
+    if (action.type === "discard") return { tileId: action.tile.id, text: null };
+    return null;
+  })();
+  const coachDiscardId = riichi
+    ? riichiCoach?.tileId
+    : coachOn && canDiscard && heldTiles.length > 0 ? recommendDiscard(state, mySeat)?.id : undefined;
 
   // The Expert's call on the open discard, asked of the same bot controller that plays the bots.
   const coachClaim: ClaimOption | "pass" | undefined = (() => {
@@ -2297,7 +2475,15 @@ export function GameTable({
   // game waits on your answer); anything else goes straight out.
   const discardTile = (tile: Tile) => {
     if (!canDiscard) return;
-    if (coachOn) {
+    if (riichiMode) {
+      if (!riichiIds.has(tile.id)) return;
+      setRiichiMode(false);
+      playSound("claim");
+      dispatch({ type: "declare", seq: state.history.length, seat: mySeat, timestamp: Date.now(), declaration: "riichi", payload: { tileId: tile.id } });
+      return;
+    }
+    if (myRiichi && tile.id !== me.drawnTile?.id) return;
+    if (coachOn && !riichi) {
       const advice = adviseDiscard(state, mySeat, tile, (seat) => seatName(state, seat, mySeat));
       if (advice.warn) {
         setCoachStop({ tile, advice });
@@ -2319,6 +2505,15 @@ export function GameTable({
       fromDraw: me.drawnTile?.id === tile.id,
     });
   };
+
+  // In riichi the hand is locked: the drawn tile goes straight out unless it wins.
+  useEffect(() => {
+    if (!myRiichi || !canDiscard || canWinNow || concealMine || me.drawnTile === null) return undefined;
+    const tile = me.drawnTile;
+    const id = setTimeout(() => sendDiscard(tile), 750);
+    return () => clearTimeout(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, myRiichi, canDiscard, canWinNow]);
 
   const claim = (option: ClaimOption) => {
     playSound(option.kind === "win" ? "win" : "claim");
@@ -2616,13 +2811,38 @@ export function GameTable({
                   Minimum {myContext.minimumFan} Fan required to win
                 </p>
               )}
-              {(claimPending || canWinNow || hiddenKongs.length > 0 || promotedKongs.length > 0) && (
+              {riichiNote && (
+                <p style={styles.minimumNote} role="status">
+                  {riichiNote}
+                </p>
+              )}
+              {riichiMode && (
+                <p style={styles.minimumNote} role="status">
+                  Tap the tile to throw for riichi. You'll put down a 1,000-point stick.
+                </p>
+              )}
+              {riichiCoach?.text && !riichiMode && (
+                <p style={styles.riichiCoach} role="status">
+                  <strong>Coach.</strong> {riichiCoach.text}
+                </p>
+              )}
+              {(claimPending || canWinNow || hiddenKongs.length > 0 || promotedKongs.length > 0 || riichiChoices.length > 0) && (
               <div style={styles.actionBar} aria-label="Actions">
                 {canWinNow && (
                   <ActionButton variant="win" onClick={declareSelfDrawWin}>
-                    Hu
+                    {riichi ? "Tsumo" : "Hu"}
                   </ActionButton>
                 )}
+                {riichiChoices.length > 0 &&
+                  (riichiMode ? (
+                    <ActionButton variant="pass" onClick={() => setRiichiMode(false)}>
+                      Cancel
+                    </ActionButton>
+                  ) : (
+                    <ActionButton variant="win" coach={riichiCoach?.text != null} onClick={() => setRiichiMode(true)}>
+                      立直 Riichi
+                    </ActionButton>
+                  ))}
                 {phase.type === "claim-window" &&
                   myClaims.map((option, i) => {
                     const recommended = coachClaim === option;
@@ -2633,18 +2853,18 @@ export function GameTable({
                         coach={recommended}
                         onClick={() => claim(option)}
                       >
-                        {claimLabel(option, phase.tile)}
+                        {claimLabel(option, phase.tile, riichi)}
                       </ActionButton>
                     );
                   })}
                 {hiddenKongs.map((tiles, i) => (
                   <ActionButton key={`hidden-${i}`} variant="kong" onClick={() => declareConcealedKong(tiles)}>
-                    Kong
+                    {riichi ? "Kan" : "Kong"}
                   </ActionButton>
                 ))}
                 {promotedKongs.map((option) => (
                   <ActionButton key={`added-${option.tile.id}`} variant="kong" onClick={() => declareAddedKong(option.tile)}>
-                    Kong
+                    {riichi ? "Kan" : "Kong"}
                   </ActionButton>
                 ))}
                 {claimPending && (
@@ -2701,6 +2921,7 @@ export function GameTable({
                   key={tile.id}
                   active={tile.id === coachDiscardId}
                   drawn={drawn}
+                  dim={(riichiMode && !riichiIds.has(tile.id)) || (myRiichi && canDiscard && !drawn)}
                   elRef={setTileEl(tile.id)}
                 >
                   <TileView
@@ -2749,7 +2970,7 @@ export function GameTable({
         />
       )}
 
-      {drawGame && (
+      {drawGame && !riichi && (
         <ResultCard
           label="Hand result"
           glyph="流局"
@@ -2759,6 +2980,25 @@ export function GameTable({
           actionLabel={nextHandLabel}
           onAction={nextHand}
         />
+      )}
+
+      {drawGame && riichi && phase.type === "hand-end" && (
+        <ResultCard
+          label="Hand result"
+          glyph="流局"
+          title="Exhaustive Draw"
+          subtitle={(() => {
+            const ready = phase.riichi?.tenpai ?? [];
+            if (ready.length === 0) return "The wall ran out and nobody was ready.";
+            const names = ready.map((seat) => seatName(state, seat, mySeat));
+            return `The wall ran out. Ready (tenpai): ${names.join(", ")}.`;
+          })()}
+          note={`${matchTitle(match)} · ${nextHandNote(state, match, mySeat)}`}
+          actionLabel={nextHandLabel}
+          onAction={nextHand}
+        >
+          <PaymentList payments={payments} state={state} mySeat={mySeat} />
+        </ResultCard>
       )}
 
       {matchOver && (
@@ -2782,7 +3022,7 @@ export function GameTable({
         <ResultCard
           label="Hand result"
           title={win.seat === mySeat ? "You win!" : `${playerTag(state.players[win.seat], mySeat)} wins`}
-          subtitle={`${windTag(state.players[win.seat].seatWind)}${win.selfDrawn ? " · self-drawn" : ""}`}
+          subtitle={`${windTag(state.players[win.seat].seatWind)}${win.selfDrawn ? (riichi ? " · tsumo" : " · self-drawn") : riichi ? " · ron" : ""}`}
           note={`${matchTitle(match)} · ${nextHandNote(state, match, mySeat)}`}
           actionLabel={nextHandLabel}
           onAction={nextHand}
@@ -2802,7 +3042,13 @@ export function GameTable({
               <TileView tile={win.tile} isDrawn />
             </div>
           </div>
-          {state.rules.id === "taiwanese" ? (
+          {riichi && phase.type === "hand-end" && phase.riichi ? (
+            <RiichiSummary
+              end={phase.riichi}
+              selfDrawn={win.selfDrawn}
+              winnerTotal={payments.filter((p) => p.to === win.seat).reduce((n, p) => n + p.amount, 0) + (phase.riichi.sticksWon ?? 0) * 1000}
+            />
+          ) : state.rules.id === "taiwanese" ? (
             <TaiSummary
               totalTai={totalFan}
               patterns={patternLines}
@@ -3468,6 +3714,19 @@ const styles: Record<string, CSSProperties> = {
     gap: "calc(var(--t) * 0.3)",
     pointerEvents: "auto",
   },
+  indicatorRow: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: 8 },
+  indicatorTile: { ["--tile-width" as string]: "26px", display: "block" },
+  riichiCoach: {
+    margin: 0,
+    maxWidth: "min(520px, 92vw)",
+    padding: "calc(var(--t) * 0.14) calc(var(--t) * 0.4)",
+    borderRadius: 14,
+    background: "linear-gradient(180deg, rgba(20,40,34,0.9), rgba(8,20,16,0.9))",
+    border: "1px solid rgba(255,255,255,0.1)",
+    color: "rgba(244,239,224,0.92)",
+    fontSize: "max(0.78rem, calc(var(--t) * 0.27))",
+    lineHeight: 1.4,
+  },
   minimumNote: {
     margin: 0,
     padding: "calc(var(--t) * 0.1) calc(var(--t) * 0.35)",
@@ -3694,6 +3953,50 @@ const styles: Record<string, CSSProperties> = {
     textShadow: "0 2px 6px rgba(0,0,0,0.5)",
   },
   compassRound: { fontSize: "calc(var(--r) * 0.5)", fontWeight: 800, letterSpacing: "0.04em", whiteSpace: "nowrap" },
+  // Riichi's hub: 東一局, the counters and sticks, and the dora indicators.
+  compassKyoku: {
+    fontFamily: '"Noto Serif TC", "Noto Serif CJK TC", "Hiragino Mincho ProN", serif',
+    fontSize: "calc(var(--r) * 0.82)",
+    fontWeight: 900,
+    lineHeight: 1.1,
+    color: "#f2b134",
+    textShadow: "0 2px 6px rgba(0,0,0,0.5)",
+    whiteSpace: "nowrap",
+  },
+  compassDora: {
+    display: "flex",
+    alignItems: "center",
+    gap: "calc(var(--r) * 0.1)",
+    marginTop: "calc(var(--r) * 0.14)",
+    fontSize: "calc(var(--r) * 0.36)",
+    opacity: 0.9,
+  },
+  compassDoraTile: { ["--tile-width" as string]: "calc(var(--r) * 0.62)", display: "block" },
+  compassRiichi: {
+    position: "absolute",
+    zIndex: 4,
+    bottom: "-22%",
+    right: "-22%",
+    width: "46%",
+    height: "46%",
+    boxShadow: "0 1px 3px rgba(0,0,0,0.5)",
+    borderRadius: "50%",
+    background: "#fbf7ea",
+    color: "#c0392b",
+    fontSize: "0.4em",
+    fontWeight: 900,
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  riichiMark: {
+    position: "absolute",
+    inset: "-8%",
+    zIndex: 2,
+    borderRadius: TILE_RADIUS,
+    boxShadow: "0 0 0 2px #e05252, 0 0 8px rgba(224,82,82,0.7)",
+    pointerEvents: "none",
+  },
   // The one-line announcement of the roll, hung just below the hub (the rivers are still empty
   // when a hand begins). It is wider than the hub, so it never wraps.
   rollPill: {

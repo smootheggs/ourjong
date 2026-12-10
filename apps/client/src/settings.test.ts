@@ -22,13 +22,14 @@ describe("parseSettings", () => {
   });
 
   it("keeps valid fields and replaces only the bad ones", () => {
-    const parsed = parseSettings({ sound: false, haptics: "yes", botLevel: 3, mahjongRules: "jp", extra: 1 });
+    const parsed = parseSettings({ sound: false, haptics: "yes", botLevel: 3, mahjongRules: "mcr", extra: 1 });
     expect(parsed).toEqual({ ...DEFAULT_SETTINGS, sound: false, botLevel: 3 });
   });
 
   it("accepts every valid rules choice", () => {
     expect(parseSettings({ mahjongRules: "tw" }).mahjongRules).toBe("tw");
     expect(parseSettings({ mahjongRules: "hk" }).mahjongRules).toBe("hk");
+    expect(parseSettings({ mahjongRules: "jp" }).mahjongRules).toBe("jp");
   });
 });
 

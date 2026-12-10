@@ -304,11 +304,32 @@ export type GamePhase =
        * card can show it. Empty or absent for a drawn hand.
        */
       readonly payments?: readonly Payment[];
+      /** Japanese Riichi only: han, fu, the dora shown, counters and sticks, and who was ready. */
+      readonly riichi?: RiichiHandEnd;
     }
   | { readonly type: "scoring" }
   | { readonly type: "game-end" };
 
 export type GamePhaseType = GamePhase["type"];
+
+/** What a Riichi hand ended with, for the result card. */
+export interface RiichiHandEnd {
+  readonly han?: number;
+  readonly fu?: number;
+  /** "Mangan", "Haneman"…, or "" below the limits. */
+  readonly limit?: string;
+  readonly yakuman?: number;
+  /** Each yaku and the dora with its han, e.g. { name: "Riichi", native: "立直", han: 1 }. */
+  readonly yaku?: readonly { readonly name: string; readonly native: string; readonly han: number }[];
+  readonly doraIndicators: readonly Tile[];
+  /** Shown only when a riichi hand won. */
+  readonly uraIndicators?: readonly Tile[];
+  /** Counters (本場) that were on the table, and the riichi sticks the winner took. */
+  readonly honba: number;
+  readonly sticksWon?: number;
+  /** A drawn hand: the seats that were ready (tenpai). */
+  readonly tenpai?: readonly SeatIndex[];
+}
 
 /** The phase a hand is in once it is over. */
 export type HandEndPhase = Extract<GamePhase, { readonly type: "hand-end" }>;

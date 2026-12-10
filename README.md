@@ -8,7 +8,7 @@ around). No account, no ads, no network.
 
 | Folder | What it is |
 | --- | --- |
-| `packages/engine` | Mahjong rules (Hong Kong fan and Taiwanese tai): deal, flowers, claims, scoring, payments, bots and the coach. Pure TypeScript, no UI. |
+| `packages/engine` | Mahjong rules (Hong Kong fan, Taiwanese tai and Japanese Riichi han and fu): deal, flowers, claims, riichi and furiten, dora, scoring, payments, bots and the coach. Pure TypeScript, no UI. |
 | `packages/night` | Game Night: players, dice, score pad, timer, word packs, Imposter, Who Am I?, Crossword Tiles scoring and the Property Tycoon bank. Pure TypeScript. |
 | `packages/rummy` | Rummy Tiles: tiles, runs and groups, turns checked as a whole, scoring and three bot levels. Pure TypeScript. |
 | `packages/chess` | Chess: every rule (castling, en passant, promotion, repetition, fifty moves), SAN and PGN, opening names, and its own bot at three strengths with a coach. Checked by perft. Pure TypeScript. |

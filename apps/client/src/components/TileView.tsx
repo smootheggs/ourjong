@@ -471,6 +471,8 @@ export function TileView({
     );
   }
 
+  // Riichi's red fives (赤ドラ) are drawn in red.
+  const red = tile.attributes?.red === true;
   const inner = (
     <span
       style={{
@@ -483,11 +485,11 @@ export function TileView({
         borderRadius: "inherit",
       }}
     >
-      {faceContent(tile.face)}
+      {red ? <span style={{ display: "block", width: "100%", height: "100%", filter: "sepia(1) saturate(7) hue-rotate(-28deg) brightness(0.92)" }}>{faceContent(tile.face)}</span> : faceContent(tile.face)}
     </span>
   );
 
-  const label = describeFace(tile.face);
+  const label = red ? `Red ${describeFace(tile.face)}` : describeFace(tile.face);
 
   if (!onClick) {
     return (

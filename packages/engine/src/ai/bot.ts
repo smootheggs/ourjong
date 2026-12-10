@@ -21,6 +21,8 @@ import {
 } from "./evaluate.ts";
 import type { FaanContext } from "./patterns.ts";
 import { calcShanten } from "./shanten.ts";
+import { isRiichi } from "../riichi-game.ts";
+import { riichiBotClaim, riichiBotTurn } from "./riichi-bot.ts";
 
 /**
  * How well a bot plays.
@@ -181,6 +183,7 @@ export function getBotAction(
 
   if (phase.type === "action") {
     if (phase.seat !== seat) return null;
+    if (isRiichi(state.rules)) return riichiBotTurn(state, seat, difficulty, options.timestamp);
     const player = state.players[seat];
 
     if (canSelfDrawWin(state, seat) && player.drawnTile !== null) {
@@ -226,7 +229,7 @@ export function getBotAction(
     const mine = phase.availableClaims.filter((c) => c.seat === seat);
     if (mine.length === 0) return null;
 
-    const choice = chooseClaim(state, seat, mine, difficulty);
+    const choice = isRiichi(state.rules) ? riichiBotClaim(state, seat, mine, difficulty) : chooseClaim(state, seat, mine, difficulty);
     return choice === "pass"
       ? { type: "pass", ...base, seat }
       : { type: "claim", ...base, seat, payload: { kind: choice.kind, usingTiles: choice.usingTiles } };

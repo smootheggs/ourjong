@@ -10,3 +10,5 @@ export * from "./ai/index.ts";
 export * from "./ledger.ts";
 export * from "./drawing.ts";
 export * from "./scoring-tw.ts";
+export * from "./riichi.ts";
+export * from "./riichi-game.ts";

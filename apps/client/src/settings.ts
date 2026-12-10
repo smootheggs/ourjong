@@ -11,7 +11,7 @@ import type { BotLevel } from "@ourjong/engine";
  * value falls back to its default and the rest are kept.
  */
 
-export type MahjongRules = "hk" | "tw";
+export type MahjongRules = "hk" | "tw" | "jp";
 
 export interface Settings {
   readonly sound: boolean;
@@ -43,7 +43,7 @@ export interface KeyValueStore {
 }
 
 const isBotLevel = (v: unknown): v is BotLevel => v === 1 || v === 2 || v === 3;
-const isRules = (v: unknown): v is MahjongRules => v === "hk" || v === "tw";
+const isRules = (v: unknown): v is MahjongRules => v === "hk" || v === "tw" || v === "jp";
 
 /** Any value in, valid settings out: unknown or malformed fields take their default. */
 export function parseSettings(raw: unknown): Settings {

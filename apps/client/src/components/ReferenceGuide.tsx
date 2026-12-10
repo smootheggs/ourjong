@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { LIMIT_FAN, TW_RULES, TW_TAI, TW_TAI_NATIVE, calculateFan, isLimitFan } from "@ourjong/engine";
+import { LIMIT_FAN, TW_RULES, TW_TAI, TW_TAI_NATIVE, YAKU, calculateFan, isLimitFan } from "@ourjong/engine";
 import type {
   DragonName,
   SuitName,
@@ -463,6 +463,9 @@ export function ReferenceGuide() {
             <button type="button" style={styles.jumpButton} onClick={() => scrollTo("taiwanese")}>
               Taiwanese 16-tile
             </button>
+            <button type="button" style={styles.jumpButton} onClick={() => scrollTo("riichi")}>
+              Japanese Riichi
+            </button>
           </nav>
         </header>
 
@@ -651,6 +654,62 @@ export function ReferenceGuide() {
               </ul>
             </RuleCard>
           ))}
+        </Section>
+
+        <Section id="riichi" title="Japanese Riichi" zh="立直">
+          <p style={styles.text}>
+            Pick 立直 on the Mahjong menu. Everyone starts with <strong>25,000</strong> points and plays the
+            East and South rounds; anyone who drops below zero ends the match.
+          </p>
+          <RuleCard title="A yaku to win">
+            <p style={styles.text}>
+              A complete hand (four sets and a pair, seven pairs, or thirteen orphans) also needs at least one{" "}
+              <strong>yaku</strong> (役). Dora add han but are not a yaku. Riichi is the easiest yaku: declare it
+              with a concealed hand that is one tile from winning.
+            </p>
+          </RuleCard>
+          <RuleCard title="Riichi 立直">
+            <ul style={styles.list}>
+              <li>Tap 立直 Riichi on your turn, then the tile to throw. A 1,000-point stick goes on the table.</li>
+              <li>Your hand is locked: every tile you draw is thrown unless it wins.</li>
+              <li>Win within one go-around with no calls in between for ippatsu (一発), and turn over the ura dora.</li>
+            </ul>
+          </RuleCard>
+          <RuleCard title="Dora ドラ">
+            <p style={styles.text}>
+              The tile after each face-up indicator in the dead wall is dora: one han for every one you hold. Each
+              kong turns over another indicator. The three red fives are dora too.
+            </p>
+          </RuleCard>
+          <RuleCard title="Furiten 振聴">
+            <p style={styles.text}>
+              You cannot win on a discard if any tile you are waiting on is in your own river, or you let a winning
+              tile go by since your last discard (in riichi, for the rest of the hand). You can still win by drawing.
+            </p>
+          </RuleCard>
+          <RuleCard title="Paying out">
+            <ul style={styles.list}>
+              <li>Han and fu make the basic points: fu × 2^(han + 2), up to a mangan at 2,000.</li>
+              <li>Ron: the discarder pays 4 × basic (6 × to the dealer). Tsumo: the dealer pays 2 ×, the others 1 × (2 × each to a dealer).</li>
+              <li>Mangan 5 han, haneman 6–7, baiman 8–10, sanbaiman 11–12, yakuman 13+.</li>
+              <li>Each counter (本場) adds 300; the winner takes every riichi stick on the table.</li>
+              <li>A drawn hand: the ready players share 3,000 from the others. A ready dealer keeps the deal.</li>
+            </ul>
+          </RuleCard>
+          <RuleCard title="Yaku">
+            <ul style={styles.taiList}>
+              {(Object.entries(YAKU) as [string, { native: string; closed: number; open: number | null }][]).map(([name, y]) => (
+                <li key={name} style={styles.taiRow}>
+                  <span>
+                    {name} <span style={styles.taiZh}>{y.native}</span>
+                  </span>
+                  <strong style={styles.taiValue}>
+                    {y.closed >= 13 ? "Yakuman" : y.open === null ? `${y.closed} han, closed` : y.open === y.closed ? `${y.closed} han` : `${y.closed} han (${y.open} open)`}
+                  </strong>
+                </li>
+              ))}
+            </ul>
+          </RuleCard>
         </Section>
       </div>
     </div>

@@ -75,3 +75,25 @@ test("Taiwanese deals sixteen-tile hands and keeps the choice", async ({ page })
   await page.getByRole("button", { name: "Open Mahjong" }).click();
   await expect(page.getByRole("radio", { name: /Taiwanese/ })).toHaveAttribute("aria-checked", "true");
 });
+
+test("Riichi deals a table with 東一局, a dora indicator and 25,000 each", async ({ page }) => {
+  await openMahjong(page);
+  await page.getByRole("radio", { name: /Riichi/ }).click();
+  await expect(page.getByText("Japanese Riichi Mahjong")).toBeVisible();
+  await page.getByRole("button", { name: "Start Game" }).click();
+  const hand = page.getByLabel("Your hand");
+  await expect(hand.getByRole("img").first()).toBeVisible();
+  await expect(page.getByText("東一局")).toBeVisible();
+  await expect(page.getByLabel("Dora indicators").getByRole("img")).toHaveCount(1);
+  await expect(page.getByText("0 honba · 0 sticks")).toBeVisible();
+  await expect.poll(async () => hand.getByRole("img").count()).toBeGreaterThanOrEqual(13);
+  await expect(page.getByLabel(/score 25,000/).first()).toBeAttached();
+});
+
+test("the guide explains Riichi and lists the yaku", async ({ page }) => {
+  await openMahjong(page);
+  await page.getByRole("button", { name: "Reference Guide" }).click();
+  await page.getByRole("button", { name: "Japanese Riichi" }).click();
+  await expect(page.getByText("一盃口", { exact: true })).toBeVisible();
+  await expect(page.getByText("Riichi 立直").first()).toBeVisible();
+});

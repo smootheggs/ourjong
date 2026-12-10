@@ -1,4 +1,5 @@
 import { replaceBonus } from "./drawing.ts";
+import { isRiichi, newRiichiState } from "./riichi-game.ts";
 import type {
   DragonName,
   GameState,
@@ -69,8 +70,34 @@ export const TW_RULES: RuleSetConfig = {
   options: { base: 50, perTai: 20 },
 };
 
+/**
+ * Japanese Riichi (立直麻雀): 136 tiles with one red five in each suit, a 14-tile dead wall with
+ * the dora indicators, chows from the left only, at least one yaku to win, han and fu, 25,000
+ * points each, East and South rounds (see riichi.ts and riichi-game.ts).
+ */
+export const RIICHI_RULES: RuleSetConfig = {
+  id: "riichi",
+  playerCount: 4,
+  tileSet: {
+    suits: ["bamboo", "characters", "dots"],
+    includeWinds: true,
+    includeDragons: true,
+    includeFlowers: false,
+    includeSeasons: false,
+    copiesPerFace: 4,
+  },
+  handSize: 13,
+  deadWallSize: 14,
+  allowedChows: true,
+  chowFrom: "left-only",
+  multipleWinsOnDiscard: "head-bump",
+  minimumScore: 1,
+  scoringSystem: "riichi",
+  options: { redFives: true },
+};
+
 /** The rule sets the app offers, by id. */
-export const RULE_SETS = { "hk-old-style": HKOS_RULES, taiwanese: TW_RULES } as const;
+export const RULE_SETS = { "hk-old-style": HKOS_RULES, taiwanese: TW_RULES, riichi: RIICHI_RULES } as const;
 
 const SEAT_WINDS: readonly WindName[] = ["east", "south", "west", "north"];
 const FLOWER_NUMBERS = [1, 2, 3, 4] as const;
@@ -121,9 +148,12 @@ function buildTileSet(rules: RuleSetConfig): Tile[] {
   }
 
   const tiles: Tile[] = [];
+  const redFives = rules.options.redFives === true;
   for (const face of faces) {
     for (let copy = 0; copy < tileSet.copiesPerFace; copy++) {
-      tiles.push({ id: tiles.length, face, copy });
+      // Riichi's red fives (赤ドラ): the first copy of each suit's 5.
+      const red = redFives && copy === 0 && face.kind === "suit" && face.rank === 5;
+      tiles.push({ id: tiles.length, face, copy, ...(red ? { attributes: { red: true } } : {}) });
     }
   }
   // Flowers and seasons: one of each, after the playing tiles (so HK ids stay 0..135).
@@ -273,6 +303,6 @@ export function initializeGame(
     lastDiscard: null,
     history: [],
     random: { seed },
-    extensions: {},
+    extensions: isRiichi(rules) ? { riichi: newRiichiState(deadWall) } : {},
   };
 }
