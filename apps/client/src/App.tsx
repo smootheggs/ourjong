@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
 import { MahjongApp } from "./MahjongApp";
+import { NightApp } from "./night/NightApp";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HallScreen } from "./screens/HallScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -7,7 +8,7 @@ import { KitStyles } from "./ui/kit";
 import type { AreaId } from "./hall/games";
 
 /** Where the app is: the hall, a table, or a screen of its own. */
-type Area = "hall" | "settings" | AreaId;
+type Area = "hall" | "settings" | "night" | AreaId;
 
 /**
  * Ourjong's Game Hall. Each table keeps its own state while you are elsewhere (mahjong stays
@@ -23,12 +24,15 @@ export default function App() {
     <>
       <KitStyles />
       <MahjongApp active={area === "mahjong"} onExit={toHall} onResumable={setMahjongInProgress} resumeRequest={resumeRequest} />
-      {area !== "mahjong" && (
+      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
+        <NightApp active={area === "night"} onExit={toHall} />
+      </ErrorBoundary>
+      {area !== "mahjong" && area !== "night" && (
         <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
           {area === "hall" && (
             <HallScreen
               onOpen={(id) => setArea(id)}
-              onGameNight={() => undefined}
+              onGameNight={() => setArea("night")}
               onSettings={() => setArea("settings")}
               resume={
                 mahjongInProgress

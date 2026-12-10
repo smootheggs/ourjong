@@ -66,6 +66,6 @@ export const GAME_NIGHT = {
   glyph: "夜",
   name: "Game Night",
   blurb: "Score pads, dice and a bank for your board games; Imposter and Who Am I?",
-  available: false,
-  arrives: "Arrives in 1.2",
+  available: true,
+  arrives: "",
 } as const;

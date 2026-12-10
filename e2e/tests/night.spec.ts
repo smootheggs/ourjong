@@ -1,0 +1,62 @@
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+test.beforeEach(async ({ page }) => {
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+});
+
+async function openNightWith(page: Page, names: string[]) {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open Game Night" }).click();
+  await page.getByRole("button", { name: "Add players" }).click();
+  const input = page.getByLabel("New player's name");
+  for (const name of names) {
+    await input.fill(name);
+    await input.press("Enter");
+  }
+  await expect(page.getByRole("list", { name: "Players, in seating order" }).getByRole("listitem")).toHaveCount(names.length);
+  await page.getByRole("button", { name: "Let's play" }).click();
+}
+
+test("the Night kit rolls dice and keeps a score pad", async ({ page }) => {
+  await openNightWith(page, ["Mei", "Kai", "Lin"]);
+  await page.getByRole("button", { name: "Open Night kit" }).click();
+  await page.getByRole("button", { name: "Roll", exact: true }).click();
+  await expect(page.getByRole("img", { name: /d6 showing [1-6]/ }).first()).toBeVisible();
+  await page.getByLabel("Round 1, Kai").fill("12");
+  await page.getByLabel("Round 1, Mei").fill("5");
+  await expect(page.getByRole("region", { name: "Score pad" })).toContainText("12 ★");
+});
+
+test("a whole round of Imposter", async ({ page }) => {
+  const names = ["Mei", "Kai", "Lin"];
+  await openNightWith(page, names);
+  await page.getByRole("button", { name: "Open Imposter" }).click();
+  await page.getByRole("button", { name: /^Start: pass to/ }).click();
+
+  let imposterSeen = 0;
+  for (let i = 0; i < names.length; i++) {
+    await page.getByRole("button", { name: /^I'm / }).click();
+    const card = page.getByRole("button", { name: "Hold to see your card" });
+    const box = (await card.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    const held = page.getByRole("button", { name: /Let go to hide it/ });
+    await expect(held).toBeVisible();
+    if ((await held.textContent())?.includes("You're the Imposter")) imposterSeen++;
+    await page.mouse.up();
+    await expect(page.getByRole("button", { name: "Hold to see your card" })).toBeVisible();
+    await page.getByRole("button", { name: /Hide and pass to|Everyone has looked/ }).click();
+  }
+  expect(imposterSeen).toBe(1);
+
+  await page.getByRole("button", { name: "Vote now" }).click();
+  for (let i = 0; i < 3; i++) await page.getByRole("button", { name: /^Vote for Mei/ }).click();
+  await page.getByRole("button", { name: "Reveal" }).click();
+  const guess = page.getByRole("button", { name: "Missed it" });
+  if (await guess.isVisible()) await guess.click();
+  await expect(page.getByRole("region", { name: "The result" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Next round" })).toBeVisible();
+});

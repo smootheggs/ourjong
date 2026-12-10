@@ -1,0 +1,166 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { EMPTY_MATCH, WORD_PACKS, recordRound, seededRng, startRound, syncPlayers, usedWordsOf, wordsFrom } from "@ourjong/night";
+import type { ImposterMatch, ImposterRound, NightPlayer, Rng } from "@ourjong/night";
+import { Screen } from "../ui/kit";
+import type { Felt } from "../ui/theme";
+import { NIGHT_CSS } from "./parts";
+import { browserStore, loadNightPrefs, saveNightPrefs } from "./nightStore";
+import type { NightPrefs } from "./nightStore";
+import { newKit } from "./kit";
+import type { KitState } from "./kit";
+import { NightHome } from "./screens/NightHome";
+import { PlayersScreen } from "./screens/PlayersScreen";
+import { PacksScreen } from "./screens/PacksScreen";
+import { KitScreen } from "./screens/KitScreen";
+import { DEFAULT_IMPOSTER, ImposterRoundScreen, ImposterSetup } from "./screens/ImposterScreens";
+import type { ImposterSettings } from "./screens/ImposterScreens";
+import { TonightScreen } from "./screens/TonightScreen";
+import "@fontsource/caveat/latin-500.css";
+import "@fontsource/caveat/latin-ext-500.css";
+import "@fontsource/caveat/latin-700.css";
+import "@fontsource/caveat/latin-ext-700.css";
+
+type NightView = "home" | "players" | "packs" | "kit" | "imposter-setup" | "imposter" | "tonight";
+
+/** Where a screen sends "back" to, and what to show after setting up players. */
+const BACK: Record<NightView, NightView> = {
+  home: "home",
+  players: "home",
+  packs: "home",
+  kit: "home",
+  "imposter-setup": "home",
+  imposter: "imposter-setup",
+  tonight: "home",
+};
+
+/** A fresh, unguessable seed per round. */
+function freshRng(): Rng {
+  const bytes = new Uint32Array(2);
+  try {
+    crypto.getRandomValues(bytes);
+  } catch {
+    bytes[0] = Math.floor(Math.random() * 2 ** 32);
+    bytes[1] = Math.floor(Math.random() * 2 ** 32);
+  }
+  return seededRng(`${Date.now()}-${bytes[0]}-${bytes[1]}`);
+}
+
+/**
+ * Game Night: helpers for the board games on your table and party games to pass around.
+ * Tonight's players, scores and rounds live here in memory; only the word packs (and the group,
+ * when you choose to save it) are kept on the device.
+ */
+export function NightApp({ active, onExit }: { active: boolean; onExit: () => void }) {
+  const [prefs, setPrefs] = useState<NightPrefs>(() => loadNightPrefs(browserStore()));
+  const [players, setPlayersState] = useState<readonly NightPlayer[]>(() => prefs.group);
+  const [view, setView] = useState<NightView>("home");
+  const [returnTo, setReturnTo] = useState<NightView>("home");
+  const [kit, setKit] = useState<KitState>(() => newKit(prefs.group.map((p) => p.id)));
+  const [firstPlayer, setFirstPlayer] = useState<number | null>(null);
+  const [imposterSettings, setImposterSettings] = useState<ImposterSettings>(DEFAULT_IMPOSTER);
+  const [round, setRound] = useState<ImposterRound | null>(null);
+  const [match, setMatch] = useState<ImposterMatch>(EMPTY_MATCH);
+  const [revealSeat, setRevealSeat] = useState(0);
+  const rng = useMemo(() => freshRng(), []);
+
+  useEffect(() => saveNightPrefs(browserStore(), prefs), [prefs]);
+
+  const setPlayers = useCallback((next: readonly NightPlayer[]) => {
+    setPlayersState(next);
+    setKit((k) => ({ ...k, pad: syncPlayers(k.pad, next.map((p) => p.id)), turn: 0, wheel: { target: null, turns: k.wheel.turns } }));
+    setFirstPlayer(null);
+    setPrefs((p) => (p.saveGroup ? { ...p, group: next } : p));
+  }, []);
+
+  const updateKit = useCallback((update: (k: KitState) => KitState) => setKit(update), []);
+  const words = useMemo(() => wordsFrom(new Set(prefs.packIds)), [prefs.packIds]);
+  const packNames = WORD_PACKS.filter((p) => prefs.packIds.includes(p.id)).map((p) => p.name);
+
+  const go = (next: NightView) => {
+    setReturnTo(view);
+    setView(next);
+  };
+
+  const dealImposter = () => {
+    const seat = firstPlayer ?? revealSeat;
+    const r = startRound(
+      { playerIds: players.map((p) => p.id), imposters: imposterSettings.imposters, tellCategory: imposterSettings.tellCategory, talkMs: imposterSettings.talkMs },
+      words,
+      usedWordsOf(match),
+      seat,
+      rng,
+    );
+    setRound(r);
+    setRevealSeat(seat + 1);
+    setFirstPlayer(null);
+    setView("imposter");
+  };
+
+  const finishRound = useCallback((r: ImposterRound) => setMatch((m) => recordRound(m, r)), []);
+
+  if (!active) return null;
+
+  const felt: Felt = view === "imposter-setup" || view === "imposter" ? "rose" : "night";
+  const wide = view === "kit" || (view === "imposter" && round !== null && round.phase.type !== "reveal" && round.phase.type !== "talk");
+  const firstName = players.length > 0 ? players[(firstPlayer ?? revealSeat) % players.length]?.name ?? null : null;
+
+  return (
+    <Screen felt={felt} stars maxWidth={wide ? 1240 : view === "home" ? 820 : 560} label="Game Night">
+      <style>{NIGHT_CSS}</style>
+      {view === "home" && (
+        <NightHome
+          players={players}
+          firstPlayer={firstPlayer !== null ? players[firstPlayer] ?? null : null}
+          onBack={onExit}
+          onPlayers={() => go("players")}
+          onKit={() => go("kit")}
+          onImposter={() => go("imposter-setup")}
+          onPacks={() => go("packs")}
+          onTonight={() => go("tonight")}
+        />
+      )}
+      {view === "players" && (
+        <PlayersScreen
+          players={players}
+          onPlayers={setPlayers}
+          saveGroup={prefs.saveGroup}
+          groupName={prefs.groupName}
+          onSaveGroup={(on) => setPrefs((p) => ({ ...p, saveGroup: on, group: on ? players : [] }))}
+          onGroupName={(groupName) => setPrefs((p) => ({ ...p, groupName }))}
+          onDone={() => setView(returnTo === "players" ? "home" : returnTo)}
+        />
+      )}
+      {view === "packs" && <PacksScreen packIds={prefs.packIds} onPackIds={(packIds) => setPrefs((p) => ({ ...p, packIds }))} onBack={() => setView(returnTo === "packs" ? "home" : returnTo)} />}
+      {view === "kit" && <KitScreen players={players} kit={kit} onKit={updateKit} rng={rng} onBack={() => setView("home")} onFirstPlayer={setFirstPlayer} />}
+      {view === "imposter-setup" && (
+        <ImposterSetup
+          players={players}
+          wordCount={words.length}
+          packNames={packNames}
+          settings={imposterSettings}
+          onSettings={setImposterSettings}
+          firstName={firstName}
+          onStart={dealImposter}
+          onPacks={() => go("packs")}
+          onPlayers={() => go("players")}
+          onBack={() => setView("home")}
+        />
+      )}
+      {view === "imposter" && round !== null && (
+        <ImposterRoundScreen
+          round={round}
+          onRound={setRound}
+          players={players}
+          match={match}
+          onFinish={finishRound}
+          onNextRound={dealImposter}
+          onQuit={() => {
+            setRound(null);
+            setView(BACK.imposter);
+          }}
+        />
+      )}
+      {view === "tonight" && <TonightScreen players={players} imposter={match} pad={kit.pad} onBack={() => setView("home")} />}
+    </Screen>
+  );
+}
