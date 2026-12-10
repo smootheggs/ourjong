@@ -12,6 +12,7 @@ export function NightHome({
   onPlayers,
   onKit,
   onImposter,
+  onWhoAmI,
   onPacks,
   onTonight,
 }: {
@@ -21,6 +22,7 @@ export function NightHome({
   onPlayers: () => void;
   onKit: () => void;
   onImposter: () => void;
+  onWhoAmI: () => void;
   onPacks: () => void;
   onTonight: () => void;
 }) {
@@ -74,7 +76,7 @@ export function NightHome({
       <SectionLabel>Party games · pass the device</SectionLabel>
       <div style={grid}>
         <Card onClick={onImposter} icon={<Mask width={86} />} name="Imposter" line="Everyone knows the word but one" tag="3–10 players" accent="rgba(232,106,122,0.7)" />
-        <Card icon={<QuestionTiles />} name="Who Am I?" line="Phone to the forehead, tilt to answer" tag="2+ players" accent="rgba(180,140,255,0.7)" soon="Arrives in 1.3" />
+        <Card onClick={onWhoAmI} icon={<QuestionTiles />} name="Who Am I?" line="Phone to the forehead, tilt to answer" tag="2+ players" accent="rgba(180,140,255,0.7)" />
       </div>
 
       <div style={{ flex: 1, minHeight: 24 }} />

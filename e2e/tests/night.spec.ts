@@ -60,3 +60,24 @@ test("a whole round of Imposter", async ({ page }) => {
   await expect(page.getByRole("region", { name: "The result" })).toBeVisible();
   await expect(page.getByRole("button", { name: "Next round" })).toBeVisible();
 });
+
+test("Who Am I? counts tilts and taps", async ({ page }) => {
+  await openNightWith(page, ["Mei", "Kai"]);
+  await page.getByRole("button", { name: "Open Who Am I?" }).click();
+  await page.getByRole("button", { name: "Mei, you're up" }).click();
+  await page.getByRole("button", { name: "Ready" }).click();
+  const card = page.getByRole("region", { name: "The card" });
+  await expect(card).toBeVisible({ timeout: 6000 });
+
+  const tilt = (z: number) =>
+    page.evaluate((zz) => {
+      window.dispatchEvent(new DeviceMotionEvent("devicemotion", { accelerationIncludingGravity: { x: 0, y: Math.sqrt(Math.max(0, 96.2 - zz * zz)), z: zz } }));
+    }, z);
+  await tilt(0); // upright: arms the reader
+  await tilt(-9.5); // head down: got it
+  await tilt(0);
+  await tilt(9.5); // head back: pass
+  await page.getByRole("button", { name: "Got it" }).click();
+  await expect(page.getByText("got it", { exact: true }).locator("..")).toContainText("2");
+  await expect(page.getByText("passed", { exact: true }).locator("..")).toContainText("1");
+});

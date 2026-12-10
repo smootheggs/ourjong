@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { EMPTY_MATCH, WORD_PACKS, recordRound, seededRng, startRound, syncPlayers, usedWordsOf, wordsFrom } from "@ourjong/night";
-import type { ImposterMatch, ImposterRound, NightPlayer, Rng } from "@ourjong/night";
+import { EMPTY_MATCH, EMPTY_WHO_AM_I, WORD_PACKS, newWhoAmIRound, recordRound, recordWhoAmI, seededRng, startRound, syncPlayers, usedWordsOf, wordsFrom, wordsSeen } from "@ourjong/night";
+import type { ImposterMatch, ImposterRound, NightPlayer, Rng, WhoAmIMatch, WhoAmIRound } from "@ourjong/night";
 import { Screen } from "../ui/kit";
 import type { Felt } from "../ui/theme";
 import { NIGHT_CSS } from "./parts";
@@ -15,12 +15,13 @@ import { KitScreen } from "./screens/KitScreen";
 import { DEFAULT_IMPOSTER, ImposterRoundScreen, ImposterSetup } from "./screens/ImposterScreens";
 import type { ImposterSettings } from "./screens/ImposterScreens";
 import { TonightScreen } from "./screens/TonightScreen";
+import { WhoAmIPlay, WhoAmISetup } from "./screens/WhoAmIScreens";
 import "@fontsource/caveat/latin-500.css";
 import "@fontsource/caveat/latin-ext-500.css";
 import "@fontsource/caveat/latin-700.css";
 import "@fontsource/caveat/latin-ext-700.css";
 
-type NightView = "home" | "players" | "packs" | "kit" | "imposter-setup" | "imposter" | "tonight";
+type NightView = "home" | "players" | "packs" | "kit" | "imposter-setup" | "imposter" | "whoami-setup" | "whoami" | "tonight";
 
 /** Where a screen sends "back" to, and what to show after setting up players. */
 const BACK: Record<NightView, NightView> = {
@@ -30,6 +31,8 @@ const BACK: Record<NightView, NightView> = {
   kit: "home",
   "imposter-setup": "home",
   imposter: "imposter-setup",
+  "whoami-setup": "home",
+  whoami: "whoami-setup",
   tonight: "home",
 };
 
@@ -61,6 +64,11 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
   const [round, setRound] = useState<ImposterRound | null>(null);
   const [match, setMatch] = useState<ImposterMatch>(EMPTY_MATCH);
   const [revealSeat, setRevealSeat] = useState(0);
+  const [guesser, setGuesser] = useState<string | null>(null);
+  const [whoMs, setWhoMs] = useState(60_000);
+  const [whoRound, setWhoRound] = useState<WhoAmIRound | null>(null);
+  const [whoMatch, setWhoMatch] = useState<WhoAmIMatch>(EMPTY_WHO_AM_I);
+  const [whoDeal, setWhoDeal] = useState(0);
   const rng = useMemo(() => freshRng(), []);
 
   useEffect(() => saveNightPrefs(browserStore(), prefs), [prefs]);
@@ -97,11 +105,25 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
   };
 
   const finishRound = useCallback((r: ImposterRound) => setMatch((m) => recordRound(m, r)), []);
+  const finishWho = useCallback((r: WhoAmIRound) => setWhoMatch((m) => recordWhoAmI(m, r)), []);
+
+  const dealWho = (who: string) => {
+    setGuesser(who);
+    setWhoRound(newWhoAmIRound(who, words, wordsSeen(whoMatch), whoMs, rng));
+    setWhoDeal((n) => n + 1);
+    setView("whoami");
+  };
+  const nextGuesser = () => {
+    const i = players.findIndex((p) => p.id === guesser);
+    const next = players[(i + 1) % Math.max(1, players.length)];
+    if (next) dealWho(next.id);
+  };
+  const activeGuesser = guesser !== null && players.some((p) => p.id === guesser) ? guesser : players[0]?.id ?? null;
 
   if (!active) return null;
 
-  const felt: Felt = view === "imposter-setup" || view === "imposter" ? "rose" : "night";
-  const wide = view === "kit" || (view === "imposter" && round !== null && round.phase.type !== "reveal" && round.phase.type !== "talk");
+  const felt: Felt = view === "imposter-setup" || view === "imposter" ? "rose" : view === "whoami-setup" || view === "whoami" ? "violet" : "night";
+  const wide = view === "kit" || view === "whoami" || (view === "imposter" && round !== null && round.phase.type !== "reveal" && round.phase.type !== "talk");
   const firstName = players.length > 0 ? players[(firstPlayer ?? revealSeat) % players.length]?.name ?? null : null;
 
   return (
@@ -115,6 +137,7 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
           onPlayers={() => go("players")}
           onKit={() => go("kit")}
           onImposter={() => go("imposter-setup")}
+          onWhoAmI={() => go("whoami-setup")}
           onPacks={() => go("packs")}
           onTonight={() => go("tonight")}
         />
@@ -160,7 +183,39 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
           }}
         />
       )}
-      {view === "tonight" && <TonightScreen players={players} imposter={match} pad={kit.pad} onBack={() => setView("home")} />}
+      {view === "whoami-setup" && (
+        <WhoAmISetup
+          players={players}
+          guesser={activeGuesser}
+          onGuesser={setGuesser}
+          durationMs={whoMs}
+          onDuration={setWhoMs}
+          packNames={packNames}
+          wordCount={words.length}
+          scores={whoMatch.scores}
+          onStart={() => activeGuesser && dealWho(activeGuesser)}
+          onPacks={() => go("packs")}
+          onPlayers={() => go("players")}
+          onBack={() => setView("home")}
+        />
+      )}
+      {view === "whoami" && whoRound !== null && (
+        <WhoAmIPlay
+          key={whoDeal}
+          round={whoRound}
+          onRound={setWhoRound}
+          guesserName={players.find((p) => p.id === whoRound.guesser)?.name ?? ""}
+          match={whoMatch}
+          players={players}
+          onFinish={finishWho}
+          onNext={nextGuesser}
+          onQuit={() => {
+            setWhoRound(null);
+            setView(BACK.whoami);
+          }}
+        />
+      )}
+      {view === "tonight" && <TonightScreen players={players} imposter={match} whoAmI={whoMatch} pad={kit.pad} onBack={() => setView("home")} />}
     </Screen>
   );
 }
