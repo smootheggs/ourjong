@@ -21,3 +21,5 @@ android/app/src/main/assets/www/
 
 .DS_Store
 *.log
+test-results/
+playwright-report/

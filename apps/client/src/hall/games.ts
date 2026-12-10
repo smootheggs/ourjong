@@ -1,0 +1,71 @@
+/**
+ * The tables in the Game Hall, in the order the menu shows them. A game that hasn't shipped yet
+ * is listed with when it arrives, so the hall reads like the roadmap.
+ */
+export type AreaId = "mahjong" | "rummy" | "chess" | "go";
+
+export interface HallGame {
+  readonly id: AreaId;
+  /** The coin's glyph. */
+  readonly glyph: string;
+  readonly name: string;
+  /** The game's own name, in serif under the English one. */
+  readonly native: string;
+  readonly blurb: string;
+  readonly chips: readonly string[];
+  /** Playable in this build. */
+  readonly available: boolean;
+  /** Shown instead of the status line while it isn't available. */
+  readonly arrives?: string;
+}
+
+export const HALL_GAMES: readonly HallGame[] = [
+  {
+    id: "mahjong",
+    glyph: "麻",
+    name: "Mahjong",
+    native: "麻將",
+    blurb: "Hong Kong Old Style, with bots at three strengths, a coach and Pass & Play.",
+    chips: ["香港"],
+    available: true,
+  },
+  {
+    id: "rummy",
+    glyph: "7",
+    name: "Rummy Tiles",
+    native: "Four players, one table",
+    blurb: "Runs and groups, a first meld of 30, and a table you rearrange as you go.",
+    chips: ["Pass & Play", "Bots"],
+    available: false,
+    arrives: "Arrives in 1.5",
+  },
+  {
+    id: "chess",
+    glyph: "♞",
+    name: "Chess",
+    native: "國際象棋",
+    blurb: "Clocks, three bot levels, and puzzles to train your eye.",
+    chips: ["Novice", "Intermediate", "Expert"],
+    available: false,
+    arrives: "Later on the roadmap",
+  },
+  {
+    id: "go",
+    glyph: "碁",
+    name: "Go",
+    native: "圍棋 · 囲碁",
+    blurb: "9, 13 or 19 lines. Capture, surround, and count the board at the end.",
+    chips: ["9×9", "13×13", "19×19"],
+    available: false,
+    arrives: "Later on the roadmap",
+  },
+];
+
+/** Game Night's own entry: available from 1.2. */
+export const GAME_NIGHT = {
+  glyph: "夜",
+  name: "Game Night",
+  blurb: "Score pads, dice and a bank for your board games; Imposter and Who Am I?",
+  available: false,
+  arrives: "Arrives in 1.2",
+} as const;
