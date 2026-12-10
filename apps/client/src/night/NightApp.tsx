@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { EMPTY_MATCH, EMPTY_WHO_AM_I, WORD_PACKS, newWhoAmIRound, recordRound, recordWhoAmI, seededRng, startRound, syncPlayers, usedWordsOf, wordsFrom, wordsSeen } from "@ourjong/night";
-import type { ImposterMatch, ImposterRound, NightPlayer, Rng, WhoAmIMatch, WhoAmIRound } from "@ourjong/night";
+import { EMPTY_MATCH, EMPTY_WHO_AM_I, WORD_PACKS, newCrossword, newWhoAmIRound, recordRound, recordWhoAmI, seededRng, startRound, syncPlayers, usedWordsOf, wordsFrom, wordsSeen, writeRound } from "@ourjong/night";
+import type { CrosswordGame, ImposterMatch, ImposterRound, NightPlayer, Rng, WhoAmIMatch, WhoAmIRound } from "@ourjong/night";
 import { Screen } from "../ui/kit";
 import type { Felt } from "../ui/theme";
 import { NIGHT_CSS } from "./parts";
@@ -12,6 +12,9 @@ import { NightHome } from "./screens/NightHome";
 import { PlayersScreen } from "./screens/PlayersScreen";
 import { PacksScreen } from "./screens/PacksScreen";
 import { KitScreen } from "./screens/KitScreen";
+import { NEW_SCORER, ScorerScreen } from "./screens/ScorerScreen";
+import type { ScorerState } from "./screens/ScorerScreen";
+import { CrosswordScreen } from "./screens/CrosswordScreen";
 import { DEFAULT_IMPOSTER, ImposterRoundScreen, ImposterSetup } from "./screens/ImposterScreens";
 import type { ImposterSettings } from "./screens/ImposterScreens";
 import { TonightScreen } from "./screens/TonightScreen";
@@ -21,7 +24,7 @@ import "@fontsource/caveat/latin-ext-500.css";
 import "@fontsource/caveat/latin-700.css";
 import "@fontsource/caveat/latin-ext-700.css";
 
-type NightView = "home" | "players" | "packs" | "kit" | "imposter-setup" | "imposter" | "whoami-setup" | "whoami" | "tonight";
+type NightView = "home" | "players" | "packs" | "kit" | "imposter-setup" | "imposter" | "whoami-setup" | "whoami" | "tonight" | "scorer" | "crossword";
 
 /** Where a screen sends "back" to, and what to show after setting up players. */
 const BACK: Record<NightView, NightView> = {
@@ -34,6 +37,8 @@ const BACK: Record<NightView, NightView> = {
   "whoami-setup": "home",
   whoami: "whoami-setup",
   tonight: "home",
+  scorer: "home",
+  crossword: "home",
 };
 
 /** A fresh, unguessable seed per round. */
@@ -69,6 +74,8 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
   const [whoRound, setWhoRound] = useState<WhoAmIRound | null>(null);
   const [whoMatch, setWhoMatch] = useState<WhoAmIMatch>(EMPTY_WHO_AM_I);
   const [whoDeal, setWhoDeal] = useState(0);
+  const [scorer, setScorer] = useState<ScorerState>(NEW_SCORER);
+  const [crossword, setCrossword] = useState<CrosswordGame>(() => newCrossword(Math.max(2, prefs.group.length)));
   const rng = useMemo(() => freshRng(), []);
 
   useEffect(() => saveNightPrefs(browserStore(), prefs), [prefs]);
@@ -80,6 +87,9 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
     setKit((k) => ({ ...k, pad: syncPlayers(k.pad, next.map((p) => p.id)), turn: 0, wheel: { target: null, turns: k.wheel.turns } }));
     setFirstPlayer(null);
     setPrefs((p) => (p.saveGroup ? { ...p, group: next } : p));
+    // A different table: the crossword game starts over; the scorer forgets who sat where.
+    setCrossword((c) => (c.players === Math.max(2, next.length) ? c : newCrossword(Math.max(2, next.length))));
+    setScorer((s) => ({ ...s, table: [], winner: null, discarder: null, dealer: null }));
   }, []);
 
   const updateKit = useCallback((update: (k: KitState) => KitState) => setKit(update), []);
@@ -138,6 +148,8 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
           onBack={onExit}
           onPlayers={() => go("players")}
           onKit={() => go("kit")}
+          onScorer={() => go("scorer")}
+          onCrossword={() => go("crossword")}
           onImposter={() => go("imposter-setup")}
           onWhoAmI={() => go("whoami-setup")}
           onPacks={() => go("packs")}
@@ -156,6 +168,21 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
         />
       )}
       {view === "packs" && <PacksScreen packIds={prefs.packIds} onPackIds={(packIds) => setPrefs((p) => ({ ...p, packIds }))} onBack={() => setView(returnTo === "packs" ? "home" : returnTo)} />}
+      {view === "scorer" && (
+        <ScorerScreen
+          players={players}
+          state={scorer}
+          onState={setScorer}
+          onRecord={(byPlayer) => {
+            const written = writeRound(kit.pad, byPlayer);
+            setKit((k) => ({ ...k, pad: written.pad }));
+            return written.round;
+          }}
+          onBack={() => setView("home")}
+          onPlayers={() => go("players")}
+        />
+      )}
+      {view === "crossword" && <CrosswordScreen players={players} game={crossword} onGame={setCrossword} onBack={() => setView("home")} onPlayers={() => go("players")} />}
       {view === "kit" && <KitScreen players={players} kit={kit} onKit={updateKit} rng={rng} onBack={() => setView("home")} onFirstPlayer={setFirstPlayer} onPlayers={() => go("players")} />}
       {view === "imposter-setup" && (
         <ImposterSetup

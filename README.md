@@ -9,7 +9,7 @@ around). No account, no ads, no network.
 | Folder | What it is |
 | --- | --- |
 | `packages/engine` | Mahjong rules (Hong Kong fan and Taiwanese tai): deal, flowers, claims, scoring, payments, bots and the coach. Pure TypeScript, no UI. |
-| `packages/night` | Game Night: players, dice, score pad, timer, word packs, Imposter and Who Am I?. Pure TypeScript. |
+| `packages/night` | Game Night: players, dice, score pad, timer, word packs, Imposter, Who Am I? and Crossword Tiles scoring. Pure TypeScript. |
 | `packages/rummy` | Rummy Tiles: tiles, runs and groups, turns checked as a whole, scoring and three bot levels. Pure TypeScript. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
 | `apps/server` | Online rooms (Socket.io). Written and tested, switched off in the app for now. |

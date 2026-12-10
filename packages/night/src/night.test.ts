@@ -263,3 +263,18 @@ describe("choosing dice", () => {
     expect(parseDice("junk", [6])).toEqual([6]);
   });
 });
+
+describe("recording a round from elsewhere", () => {
+  it("fills an empty last round, else adds one", async () => {
+    const { newScorePad, addRound, writeRound: recordRound, totals } = await import("./scorePad.ts");
+    let pad = addRound(newScorePad(["a", "b", "c"]));
+    const first = recordRound(pad, { a: 51, b: -17 });
+    expect(first.round).toBe(0);
+    expect(first.pad.rounds).toEqual([[51, -17, 0]]);
+    const second = recordRound(first.pad, { c: 9 });
+    expect(second.round).toBe(1);
+    expect(totals(second.pad)).toEqual([51, -17, 9]);
+    pad = second.pad;
+    expect(pad.rounds).toHaveLength(2);
+  });
+});

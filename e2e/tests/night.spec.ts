@@ -81,3 +81,43 @@ test("Who Am I? counts tilts and taps", async ({ page }) => {
   await expect(page.getByText("got it", { exact: true }).locator("..")).toContainText("2");
   await expect(page.getByText("passed", { exact: true }).locator("..")).toContainText("1");
 });
+
+test("the mahjong scorer scores a hand and writes the payments to the score pad", async ({ page }) => {
+  await openNightWith(page, ["Mei", "Kai", "Lin", "Ana"]);
+  await page.getByRole("button", { name: "Open Mahjong scorer" }).click();
+  await page.getByRole("button", { name: "Lin", exact: true }).first().click(); // the winner
+  const pick = async (tab: string, label: RegExp, times = 1) => {
+    await page.getByRole("tab", { name: tab }).click();
+    for (let i = 0; i < times; i++) await page.getByRole("button", { name: label }).last().click();
+  };
+  // 1 2 3, 4 4 4, 7 8 9 of dots; a pair of east; red dragons, the third one last.
+  for (const r of ["1", "2", "3"]) await pick("筒", new RegExp(`^${r} (of )?dots`, "i"));
+  await pick("筒", /^4 (of )?dots/i, 3);
+  for (const r of ["7", "8", "9"]) await pick("筒", new RegExp(`^${r} (of )?dots`, "i"));
+  await pick("字", /east/i, 2);
+  await pick("字", /red/i, 3);
+  const score = page.getByRole("region", { name: "Score" });
+  await expect(score).toContainText("Mixed One Suit");
+  await expect(score).toContainText("each player pays Lin 17");
+  await page.getByRole("button", { name: "Add to the score pad" }).click();
+  await expect(page.getByText("Added as round 1")).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Open Night kit" }).click();
+  await expect(page.getByLabel("Round 1, Lin")).toHaveValue("51");
+  await expect(page.getByLabel("Round 1, Mei")).toHaveValue("-17");
+});
+
+test("Crossword Tiles scores QUARTZ for 102 and checks the word", async ({ page }) => {
+  await openNightWith(page, ["You", "Mei", "Ana"]);
+  await page.getByRole("button", { name: "Open Crossword Tiles" }).click();
+  await page.getByRole("radio", { name: /Ana/ }).click();
+  await page.getByRole("textbox", { name: "The word" }).fill("quartz");
+  await page.getByRole("button", { name: /^Z: plain square/ }).click();
+  await page.getByRole("radiogroup", { name: "Word bonus" }).getByRole("radio", { name: "Triple" }).click();
+  await expect(page.getByText("QUARTZ is in the word list")).toBeVisible();
+  await page.getByRole("button", { name: "Add 102 to Ana" }).click();
+  await expect(page.getByRole("radio", { name: /Ana/ })).toContainText("102");
+  await expect(page.getByText("73 left")).toBeVisible();
+  await page.getByRole("textbox", { name: "The word" }).fill("qzx");
+  await expect(page.getByText("QZX isn't in the word list")).toBeVisible();
+});

@@ -21,6 +21,21 @@ export function removeRound(pad: ScorePad, round: number): ScorePad {
   return { ...pad, rounds: pad.rounds.filter((_, i) => i !== round) };
 }
 
+/**
+ * Writes a whole round of scores from elsewhere (the mahjong scorer, say), by player id. An empty
+ * last round is filled in; otherwise a new round is added. Players not mentioned score 0.
+ * Returns the pad and the round's index.
+ */
+export function writeRound(pad: ScorePad, byPlayer: Readonly<Record<string, number>>): { pad: ScorePad; round: number } {
+  const last = pad.rounds[pad.rounds.length - 1];
+  let next = last !== undefined && last.every((c) => c === null) ? pad : addRound(pad);
+  const round = next.rounds.length - 1;
+  next.playerIds.forEach((id, i) => {
+    next = setScore(next, round, i, byPlayer[id] ?? 0);
+  });
+  return { pad: next, round };
+}
+
 /** Sets one cell. Non-finite numbers clear it; values are clamped to ±999,999 and rounded. */
 export function setScore(pad: ScorePad, round: number, player: number, value: number | null): ScorePad {
   if (round < 0 || round >= pad.rounds.length || player < 0 || player >= pad.playerIds.length) return pad;

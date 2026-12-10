@@ -11,6 +11,8 @@ export function NightHome({
   onBack,
   onPlayers,
   onKit,
+  onScorer,
+  onCrossword,
   onImposter,
   onWhoAmI,
   onPacks,
@@ -21,6 +23,8 @@ export function NightHome({
   onBack: () => void;
   onPlayers: () => void;
   onKit: () => void;
+  onScorer: () => void;
+  onCrossword: () => void;
   onImposter: () => void;
   onWhoAmI: () => void;
   onPacks: () => void;
@@ -68,8 +72,8 @@ export function NightHome({
       <SectionLabel>On the table</SectionLabel>
       <div style={grid}>
         <Card onClick={onKit} icon={<div style={{ display: "flex", gap: 6 }}><DieFace sides={6} face={4} size={36} rotate={-8} /><div style={{ marginTop: 18 }}><DieFace sides={6} face={6} size={36} rotate={10} /></div></div>} name="Night kit" line="Dice, timers, a score pad and who goes first" />
-        <Card icon={<TileTrio />} name="Mahjong scorer" line="Tap in a winning hand from a real table" soon="Arrives in 1.6" />
-        <Card icon={<Letters />} name="Crossword Tiles" line="Score words, check them, count the bag" soon="Arrives in 1.6" />
+        <Card onClick={onScorer} icon={<TileTrio />} name="Mahjong scorer" line="Tap in a winning hand from a real table" tag="香港 · 台灣" />
+        <Card onClick={onCrossword} icon={<Letters />} name="Crossword Tiles" line="Score words, check them, count the bag" tag="Word check" />
         <Card icon={<House />} name="Property Tycoon" line="The bank: cash, rent and mortgages" soon="Arrives in 1.7" />
       </div>
 
