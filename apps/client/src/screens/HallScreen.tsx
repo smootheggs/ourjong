@@ -1,3 +1,4 @@
+import { PieceIcon } from "../chess/Pieces";
 import type { CSSProperties } from "react";
 import { GAME_NIGHT, HALL_GAMES } from "../hall/games";
 import type { AreaId, HallGame } from "../hall/games";
@@ -51,7 +52,15 @@ export function HallScreen({
         {resumes.map((resume) => (
           <section key={resume.id} aria-label={`Continue ${resume.title}`} style={{ ...glass, padding: "14px 14px 14px 20px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
             <div aria-hidden="true" style={{ display: "flex", gap: 4 }}>
-              {resume.id === "rummy" ? (
+              {resume.id === "chess" ? (
+                <span style={{ display: "flex", gap: 2, padding: 4, borderRadius: 8, background: "rgba(0,0,0,0.28)" }}>
+                  {(["n", "q", "k"] as const).map((k) => (
+                    <span key={k} style={{ width: 30, height: 30, display: "block" }}>
+                      <PieceIcon kind={k} white />
+                    </span>
+                  ))}
+                </span>
+              ) : resume.id === "rummy" ? (
                 <>
                   <NumberTile n={7} />
                   <NumberTile n={8} />

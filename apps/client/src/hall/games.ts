@@ -43,10 +43,9 @@ export const HALL_GAMES: readonly HallGame[] = [
     glyph: "♞",
     name: "Chess",
     native: "國際象棋",
-    blurb: "Clocks, three bot levels, and puzzles to train your eye.",
+    blurb: "Every rule, clocks if you want them, three bot strengths and a coach. Pass & Play too.",
     chips: ["Novice", "Intermediate", "Expert"],
-    available: false,
-    arrives: "Later on the roadmap",
+    available: true,
   },
   {
     id: "go",

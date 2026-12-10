@@ -2,6 +2,7 @@ import { useCallback, useState } from "react";
 import { MahjongApp } from "./MahjongApp";
 import { NightApp } from "./night/NightApp";
 import { RummyApp } from "./rummy/RummyApp";
+import { ChessApp } from "./chess/ChessApp";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HallScreen } from "./screens/HallScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -19,6 +20,7 @@ export default function App() {
   const [area, setArea] = useState<Area>("hall");
   const [mahjongInProgress, setMahjongInProgress] = useState(false);
   const [rummyInProgress, setRummyInProgress] = useState(false);
+  const [chessInProgress, setChessInProgress] = useState(false);
   const [resumeRequest, setResumeRequest] = useState(0);
   const toHall = useCallback(() => setArea("hall"), []);
 
@@ -32,7 +34,10 @@ export default function App() {
       <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
         <RummyApp active={area === "rummy"} onExit={toHall} onResumable={setRummyInProgress} />
       </ErrorBoundary>
-      {area !== "mahjong" && area !== "night" && area !== "rummy" && (
+      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
+        <ChessApp active={area === "chess"} onExit={toHall} onResumable={setChessInProgress} />
+      </ErrorBoundary>
+      {area !== "mahjong" && area !== "night" && area !== "rummy" && area !== "chess" && (
         <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
           {area === "hall" && (
             <HallScreen
@@ -54,6 +59,7 @@ export default function App() {
                     ]
                   : []),
                 ...(rummyInProgress ? [{ id: "rummy" as const, title: "Rummy Tiles", detail: "A round in progress", onResume: () => setArea("rummy") }] : []),
+                ...(chessInProgress ? [{ id: "chess" as const, title: "Chess", detail: "A game in progress", onResume: () => setArea("chess") }] : []),
               ]}
             />
           )}

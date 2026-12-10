@@ -11,6 +11,7 @@ around). No account, no ads, no network.
 | `packages/engine` | Mahjong rules (Hong Kong fan and Taiwanese tai): deal, flowers, claims, scoring, payments, bots and the coach. Pure TypeScript, no UI. |
 | `packages/night` | Game Night: players, dice, score pad, timer, word packs, Imposter, Who Am I?, Crossword Tiles scoring and the Property Tycoon bank. Pure TypeScript. |
 | `packages/rummy` | Rummy Tiles: tiles, runs and groups, turns checked as a whole, scoring and three bot levels. Pure TypeScript. |
+| `packages/chess` | Chess: every rule (castling, en passant, promotion, repetition, fifty moves), SAN and PGN, opening names, and its own bot at three strengths with a coach. Checked by perft. Pure TypeScript. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
 | `apps/server` | Online rooms (Socket.io). Written and tested, switched off in the app for now. |
 | `android` | A small WebView shell that carries the built game in its APK, with no permissions. |
