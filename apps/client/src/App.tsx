@@ -1,6 +1,7 @@
 import { useCallback, useState } from "react";
 import { MahjongApp } from "./MahjongApp";
 import { NightApp } from "./night/NightApp";
+import { RummyApp } from "./rummy/RummyApp";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HallScreen } from "./screens/HallScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -17,6 +18,7 @@ type Area = "hall" | "settings" | "night" | AreaId;
 export default function App() {
   const [area, setArea] = useState<Area>("hall");
   const [mahjongInProgress, setMahjongInProgress] = useState(false);
+  const [rummyInProgress, setRummyInProgress] = useState(false);
   const [resumeRequest, setResumeRequest] = useState(0);
   const toHall = useCallback(() => setArea("hall"), []);
 
@@ -27,25 +29,32 @@ export default function App() {
       <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
         <NightApp active={area === "night"} onExit={toHall} />
       </ErrorBoundary>
-      {area !== "mahjong" && area !== "night" && (
+      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
+        <RummyApp active={area === "rummy"} onExit={toHall} onResumable={setRummyInProgress} />
+      </ErrorBoundary>
+      {area !== "mahjong" && area !== "night" && area !== "rummy" && (
         <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
           {area === "hall" && (
             <HallScreen
               onOpen={(id) => setArea(id)}
               onGameNight={() => setArea("night")}
               onSettings={() => setArea("settings")}
-              resume={
-                mahjongInProgress
-                  ? {
-                      title: "Mahjong",
-                      detail: "A game in progress",
-                      onResume: () => {
-                        setResumeRequest((n) => n + 1);
-                        setArea("mahjong");
+              resumes={[
+                ...(mahjongInProgress
+                  ? [
+                      {
+                        id: "mahjong" as const,
+                        title: "Mahjong",
+                        detail: "A game in progress",
+                        onResume: () => {
+                          setResumeRequest((n) => n + 1);
+                          setArea("mahjong");
+                        },
                       },
-                    }
-                  : null
-              }
+                    ]
+                  : []),
+                ...(rummyInProgress ? [{ id: "rummy" as const, title: "Rummy Tiles", detail: "A round in progress", onResume: () => setArea("rummy") }] : []),
+              ]}
             />
           )}
           {area === "settings" && <SettingsScreen onBack={toHall} />}

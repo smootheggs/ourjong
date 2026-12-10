@@ -1,0 +1,325 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type { ReactNode } from "react";
+import { botTurn, commitTurn, drawTile, moveTile, newGame, nextRound, rackPenalty, startDraft } from "@ourjong/rummy";
+import type { Destination, Draft, RummyState } from "@ourjong/rummy";
+import { getSettings } from "../settings";
+import { haptic, chime } from "../feedback";
+import { Glass, GlassButton, GoldButton, TextButton } from "../ui/kit";
+import { CREAM, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
+import { RummySetupScreen } from "./RummySetupScreen";
+import { RummyTable } from "./RummyTable";
+import type { LastMove } from "./RummyTable";
+import { defaultSetup, peopleIn, seatConfigs, sortedOrder } from "./model";
+import type { RummySetup } from "./model";
+import { RummyCoin } from "./RummyTile";
+
+/** How long a bot "thinks" before its move shows, so people can follow the table. */
+const BOT_PAUSE_MS = 900;
+
+function freshSeed(): string {
+  const bytes = new Uint32Array(2);
+  try {
+    crypto.getRandomValues(bytes);
+  } catch {
+    bytes[0] = Math.floor(Math.random() * 2 ** 32);
+    bytes[1] = Math.floor(Math.random() * 2 ** 32);
+  }
+  return `${Date.now().toString(36)}-${bytes[0]!.toString(36)}${bytes[1]!.toString(36)}`;
+}
+
+/**
+ * Rummy Tiles: the setup, the table, Pass & Play's hand-over screen and the end of each round.
+ * The game is held here in memory, so it waits while you visit the hall and is gone when the app
+ * closes. Mounted all the time (like mahjong); off screen it draws nothing and the bots wait.
+ */
+export function RummyApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
+  const [setup, setSetup] = useState<RummySetup>(() => defaultSetup(getSettings().botLevel));
+  const [view, setView] = useState<"setup" | "table">("setup");
+  const [game, setGame] = useState<RummyState | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
+  /** The seat whose rack is on screen, once its player has said it's them. */
+  const [shown, setShown] = useState<number | null>(null);
+  const [orders, setOrders] = useState<Record<number, readonly number[]>>({});
+  const [lastMove, setLastMove] = useState<LastMove | null>(null);
+  const [deadline, setDeadline] = useState<number | null>(null);
+  const [now, setNow] = useState(() => Date.now());
+  const [menu, setMenu] = useState(false);
+  const [confirmEnd, setConfirmEnd] = useState(false);
+
+  const people = useMemo(() => (game ? peopleIn(game.seats) : []), [game]);
+  const shared = people.length > 1;
+  const onTurn = game && !game.end ? game.turn : null;
+  const personOnTurn = onTurn !== null && people.includes(onTurn);
+  // The rack on screen: the person on turn once revealed; with one person, always theirs.
+  const me = !shared ? (people[0] ?? 0) : (shown ?? people[0] ?? 0);
+
+  useEffect(() => onResumable?.(game !== null && game.end === null), [game, onResumable]);
+
+  /* ---------- Starting ---------- */
+
+  const deal = () => {
+    const g = newGame(seatConfigs(setup), freshSeed());
+    setGame(g);
+    setOrders({});
+    setLastMove(null);
+    setShown(null);
+    setDraft(null);
+    setView("table");
+  };
+  const nextRoundNow = () => {
+    if (!game) return;
+    setGame(nextRound(game, freshSeed()));
+    setOrders({});
+    setLastMove(null);
+    setShown(null);
+    setDraft(null);
+  };
+
+  /* ---------- Turns ---------- */
+
+  // A person's turn starts when their rack is on screen: the draft opens and the clock starts.
+  useEffect(() => {
+    if (!active || !game || game.end || !personOnTurn) return;
+    if (shared && shown !== game.turn) return;
+    if (draft === null) {
+      setDraft(startDraft(game));
+      setDeadline(setup.timer > 0 ? Date.now() + setup.timer * 1000 : null);
+    }
+  }, [active, game, personOnTurn, shared, shown, draft, setup.timer]);
+
+  const describe = (before: RummyState, after: RummyState, played: readonly number[]): string => {
+    const seat = before.seats[before.turn]!;
+    if (played.length > 0) {
+      const first = !seat.melded ? " (first meld)" : "";
+      return `${seat.name} played ${played.length} tile${played.length === 1 ? "" : "s"}${first}.`;
+    }
+    return after.seats[before.turn]!.rack.length > seat.rack.length ? `${seat.name} drew a tile.` : `${seat.name} passed.`;
+  };
+
+  const finishTurn = useCallback(
+    (before: RummyState, after: RummyState, played: readonly number[]) => {
+      setGame(after);
+      setDraft(null);
+      setDeadline(null);
+      setLastMove({ seat: before.turn, played, text: describe(before, after, played) });
+      if (shared) setShown(null);
+      if (after.end) chime();
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [shared],
+  );
+
+  // Bots move on their own, one at a time, while the table is on screen.
+  useEffect(() => {
+    if (!active || view !== "table" || !game || game.end || menu) return;
+    const seat = game.seats[game.turn]!;
+    if (!seat.bot) return;
+    const id = setTimeout(() => {
+      const plan = botTurn(game, seat.bot!);
+      if (plan) {
+        const played = seat.rack.filter((t) => !plan.rack.some((u) => u.id === t.id)).map((t) => t.id);
+        finishTurn(game, commitTurn(game, plan), played);
+      } else {
+        finishTurn(game, drawTile(game), []);
+      }
+    }, BOT_PAUSE_MS);
+    return () => clearTimeout(id);
+  }, [active, view, game, menu, finishTurn]);
+
+  const draw = useCallback(() => {
+    if (!game || !draft) return;
+    haptic(15);
+    finishTurn(game, drawTile(game), []);
+  }, [game, draft, finishTurn]);
+
+  const done = () => {
+    if (!game || !draft) return;
+    try {
+      const after = commitTurn(game, draft);
+      const played = game.seats[game.turn]!.rack.filter((t) => !draft.rack.some((u) => u.id === t.id)).map((t) => t.id);
+      haptic([10, 40, 10]);
+      finishTurn(game, after, played);
+    } catch {
+      // checkTurn already greys out Done; a race with the clock lands here, and the clock wins.
+    }
+  };
+
+  // The turn clock: time up undoes the turn and draws a tile.
+  useEffect(() => {
+    if (deadline === null || !active) return;
+    const id = setInterval(() => setNow(Date.now()), 250);
+    return () => clearInterval(id);
+  }, [deadline, active]);
+  useEffect(() => {
+    if (deadline !== null && now >= deadline && draft && game && !game.end) {
+      finishTurn(game, drawTile(game), []);
+      setLastMove((m) => (m ? { ...m, text: `Time's up: ${game.seats[game.turn]!.name}'s turn was undone and a tile drawn.` } : m));
+    }
+  }, [now, deadline, draft, game, finishTurn]);
+  // Away in the hall, the clock stops: coming back starts the turn's clock again.
+  useEffect(() => {
+    if (active && draft && setup.timer > 0) setDeadline(Date.now() + setup.timer * 1000);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [active]);
+
+  const move = (tileId: number, to: Destination) => {
+    if (!game || !draft) return;
+    const next = moveTile(game, draft, tileId, to);
+    if (next !== draft) haptic(8);
+    setDraft(next);
+  };
+  const sort = (by: "runs" | "groups") => {
+    if (!game) return;
+    const rack = draft?.rack ?? game.seats[me]!.rack;
+    setOrders((o) => ({ ...o, [me]: sortedOrder(rack, by) }));
+  };
+
+  if (!active) return null;
+
+  if (view === "setup" || !game) {
+    return (
+      <RummySetupScreen
+        setup={setup}
+        onSetup={setSetup}
+        onDeal={deal}
+        onHall={onExit}
+        onResume={game && !game.end ? () => setView("table") : null}
+      />
+    );
+  }
+
+  // Pass & Play: a person's turn, but their rack isn't up yet.
+  const handOver = shared && personOnTurn && shown !== game.turn;
+
+  return (
+    <>
+      {handOver ? (
+        <HandOver name={game.seats[game.turn]!.name} lastMove={lastMove?.text ?? null} onShow={() => setShown(game.turn)} onMenu={() => setMenu(true)} />
+      ) : (
+        <RummyTable
+          game={game}
+          draft={personOnTurn && game.turn === me ? draft : null}
+          me={me}
+          hideRack={shared && shown === null}
+          rackOrder={orders[me] ?? []}
+          lastMove={lastMove}
+          deadline={deadline}
+          timerMs={setup.timer * 1000}
+          now={now}
+          onMove={move}
+          onSort={sort}
+          onUndo={() => game && setDraft(startDraft(game))}
+          onDraw={draw}
+          onDone={done}
+          onMenu={() => setMenu(true)}
+        />
+      )}
+
+      {game.end && <RoundEnd game={game} onNext={nextRoundNow} onSetup={() => setView("setup")} onHall={onExit} />}
+
+      {menu && (
+        <Sheet label="Rummy menu" onClose={() => { setMenu(false); setConfirmEnd(false); }}>
+          <GlassButton onClick={() => { setMenu(false); onExit(); }}>Back to the Game Hall</GlassButton>
+          <GlassButton onClick={() => { setMenu(false); setView("setup"); }}>Setup and how it plays</GlassButton>
+          <GlassButton
+            onClick={() => {
+              if (!confirmEnd) return setConfirmEnd(true);
+              setMenu(false);
+              setConfirmEnd(false);
+              setGame(null);
+              setDraft(null);
+              setView("setup");
+            }}
+            style={confirmEnd ? { borderColor: "#f87171", color: "#fecaca" } : undefined}
+          >
+            {confirmEnd ? "Tap again to end the game" : "End this game"}
+          </GlassButton>
+          <TextButton onClick={() => { setMenu(false); setConfirmEnd(false); }}>Keep playing</TextButton>
+        </Sheet>
+      )}
+    </>
+  );
+}
+
+/** Pass & Play's privacy screen: the rack stays hidden until its owner taps. */
+function HandOver({ name, lastMove, onShow, onMenu }: { name: string; lastMove: string | null; onShow: () => void; onMenu: () => void }) {
+  return (
+    <main
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Pass the tablet to ${name}`}
+      style={{ position: "fixed", inset: 0, background: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%), #12382d", color: INK, fontFamily: SANS, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: 24, textAlign: "center" }}
+    >
+      <div style={{ position: "absolute", top: "max(14px, env(safe-area-inset-top))", left: "max(16px, env(safe-area-inset-left))" }}>
+        <RummyCoin onClick={onMenu} label="Rummy menu" size={48} />
+      </div>
+      <p style={{ margin: 0, fontSize: 14, letterSpacing: "1.3px", textTransform: "uppercase", color: INK_DIM }}>Pass the tablet to</p>
+      <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: "clamp(36px, 8vw, 56px)", color: CREAM }}>{name}</h1>
+      {lastMove && <p style={{ margin: 0, fontSize: 15, color: INK_DIM }}>{lastMove}</p>}
+      <GoldButton onClick={onShow} style={{ minWidth: 260 }}>
+        I'm {name}: show my tiles
+      </GoldButton>
+    </main>
+  );
+}
+
+/** The end of a round: who won, how, and the running scores. */
+function RoundEnd({ game, onNext, onSetup, onHall }: { game: RummyState; onNext: () => void; onSetup: () => void; onHall: () => void }) {
+  const end = game.end!;
+  const winner = game.seats[end.winner]!;
+  const order = game.seats.map((s, i) => ({ s, i })).sort((a, b) => game.scores[b.i]! - game.scores[a.i]!);
+  const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
+  return (
+    <div role="dialog" aria-modal="true" aria-label="Round over" style={{ fontFamily: SANS, color: INK, position: "fixed", inset: 0, zIndex: 40, background: "rgba(4,14,10,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
+      <Glass style={{ width: "min(520px, 100%)", padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
+          <RummyCoin size={52} />
+          <div>
+            <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 26, color: CREAM }}>{end.reason === "out" ? `${winner.name} went out!` : `${winner.name} wins the round`}</h2>
+            <p style={{ margin: "2px 0 0", fontSize: 14, color: INK_DIM }}>
+              {end.reason === "out" ? `Round ${game.round}: an empty rack.` : `Round ${game.round}: the pool ran dry and nobody could play, so the lowest rack wins.`}
+            </p>
+          </div>
+        </div>
+        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
+          <thead>
+            <tr style={{ color: INK_DIM, fontSize: 12, textTransform: "uppercase", letterSpacing: "1px" }}>
+              <th style={{ textAlign: "left", padding: "4px 0", fontWeight: 600 }}>Player</th>
+              <th style={{ textAlign: "right", fontWeight: 600 }}>Left</th>
+              <th style={{ textAlign: "right", fontWeight: 600 }}>Round</th>
+              <th style={{ textAlign: "right", fontWeight: 600 }}>Total</th>
+            </tr>
+          </thead>
+          <tbody>
+            {order.map(({ s, i }) => (
+              <tr key={i} style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+                <td style={{ padding: "8px 0", fontWeight: i === end.winner ? 700 : 500 }}>{s.name}</td>
+                <td style={{ textAlign: "right", color: INK_DIM }}>{rackPenalty(s.rack)}</td>
+                <td style={{ textAlign: "right", color: game.roundScores![i]! > 0 ? "#bbf7d0" : game.roundScores![i]! < 0 ? "#fecaca" : INK }}>{signed(game.roundScores![i]!)}</td>
+                <td style={{ textAlign: "right", fontWeight: 700 }}>{signed(game.scores[i]!)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <GoldButton onClick={onNext}>Next round</GoldButton>
+        <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
+          <TextButton onClick={onSetup}>New game</TextButton>
+          <TextButton onClick={onHall}>Game Hall</TextButton>
+        </div>
+      </Glass>
+    </div>
+  );
+}
+
+function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+  return (
+    <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.target === e.currentTarget && onClose()} style={{ fontFamily: SANS, color: INK, position: "fixed", inset: 0, zIndex: 50, background: "rgba(4,14,10,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
+      <Glass style={{ width: "min(380px, 100%)", padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>{children}</Glass>
+    </div>
+  );
+}

@@ -1,0 +1,230 @@
+import { describe, expect, it } from "vitest";
+import {
+  INITIAL_MELD,
+  TILE_COUNT,
+  allTiles,
+  botTurn,
+  buildTileSet,
+  checkTurn,
+  commitTurn,
+  drawTile,
+  moveTile,
+  newGame,
+  nextRound,
+  orderSet,
+  rackPenalty,
+  readSet,
+  runBots,
+  sortRack,
+  startDraft,
+} from "./index.ts";
+import type { Colour, Draft, RummyState, SeatConfig, Tile } from "./index.ts";
+
+let nextId = 500;
+const n = (colour: Colour, value: number): Tile => ({ id: nextId++, kind: "number", colour, value });
+const J = (): Tile => ({ id: nextId++, kind: "joker" });
+const values = (tiles: readonly Tile[]) => tiles.map((t) => (t.kind === "joker" ? "J" : t.value));
+
+const people: SeatConfig[] = [{ name: "Ava" }, { name: "Mum" }];
+const bots: SeatConfig[] = [
+  { name: "Novice", bot: 1 },
+  { name: "Intermediate", bot: 2 },
+  { name: "Expert", bot: 3 },
+  { name: "Expert 2", bot: 3 },
+];
+
+/** A state with chosen racks and table, for rule tests. */
+function rigged(racks: Tile[][], table: Tile[][] = [], melded = [false, false]): RummyState {
+  const base = newGame(people, "rig");
+  return {
+    ...base,
+    turn: 0,
+    seats: base.seats.map((s, i) => ({ ...s, rack: racks[i] ?? [], melded: melded[i] ?? false })),
+    table: table.map((tiles, i) => ({ id: `t${i}`, tiles })),
+    pool: base.pool.slice(0, 5),
+  };
+}
+
+/** Moves a list of rack tiles into one new set. */
+function meld(state: RummyState, draft: Draft, tiles: Tile[]): Draft {
+  const id = `s${draft.nextSetId}`;
+  let d = moveTile(state, draft, tiles[0]!.id, { kind: "new" });
+  for (const t of tiles.slice(1)) d = moveTile(state, d, t.id, { kind: "set", setId: id });
+  return d;
+}
+
+describe("tiles", () => {
+  it("has 106: two of 1-13 in four colours, and two jokers", () => {
+    const tiles = buildTileSet();
+    expect(tiles).toHaveLength(TILE_COUNT);
+    expect(new Set(tiles.map((t) => t.id)).size).toBe(TILE_COUNT);
+    expect(tiles.filter((t) => t.kind === "joker")).toHaveLength(2);
+  });
+
+  it("sorts a rack by runs or by groups, jokers last", () => {
+    const rack = [n("blue", 3), J(), n("red", 7), n("red", 3)];
+    expect(sortRack(rack, "runs").map((t) => (t.kind === "joker" ? "J" : `${t.colour}${t.value}`))).toEqual(["red3", "red7", "blue3", "J"]);
+    expect(sortRack(rack, "groups").map((t) => (t.kind === "joker" ? "J" : `${t.colour}${t.value}`))).toEqual(["red3", "blue3", "red7", "J"]);
+  });
+});
+
+describe("sets", () => {
+  it("reads runs and groups", () => {
+    expect(readSet([n("red", 5), n("red", 3), n("red", 4)])).toMatchObject({ ok: true, kind: "run", points: 12 });
+    expect(readSet([n("red", 9), n("blue", 9), n("black", 9)])).toMatchObject({ ok: true, kind: "group", points: 27 });
+    expect(readSet([n("red", 9), n("blue", 9), n("black", 9), n("orange", 9)]).ok).toBe(true);
+  });
+
+  it("refuses what isn't a set, and says why", () => {
+    expect(readSet([n("red", 7), n("red", 8)])).toEqual({ ok: false, reason: "Not a set yet: add a third tile" });
+    expect(readSet([n("red", 7), n("blue", 8), n("red", 9)]).ok).toBe(false);
+    expect(readSet([n("red", 9), n("red", 9), n("blue", 9)]).ok).toBe(false);
+    expect(readSet([n("red", 12), n("red", 13), n("red", 1)]).ok).toBe(false); // no wrapping
+    expect(readSet([n("red", 1), n("red", 2), n("red", 4)])).toEqual({ ok: false, reason: "There's a gap in this run" });
+  });
+
+  it("lets jokers fill gaps and ends, valued as what they stand for", () => {
+    const run = readSet([n("blue", 4), J(), n("blue", 6)]);
+    expect(run).toMatchObject({ ok: true, kind: "run", points: 15 });
+    expect(values(orderSet([n("blue", 6), J(), n("blue", 4)]))).toEqual([4, "J", 6]);
+    // A spare joker goes on the high end while there is room, then below.
+    expect(readSet([n("red", 12), n("red", 13), J()])).toMatchObject({ ok: true, start: 11, points: 36 });
+    expect(readSet([n("red", 8), J(), J()])).toMatchObject({ ok: true, points: 27 }); // 8 9 10 (27) beats 8 8 8 (24)
+    expect(readSet([n("red", 9), n("blue", 9), J()])).toMatchObject({ ok: true, kind: "group", points: 27 });
+  });
+
+  it("never lets a run pass 13", () => {
+    const thirteen = Array.from({ length: 13 }, (_, i) => n("black", i + 1));
+    expect(readSet(thirteen).ok).toBe(true);
+    expect(readSet([...thirteen, J()]).ok).toBe(false);
+  });
+});
+
+describe("a turn", () => {
+  it("needs a first meld of 30 from your own tiles", () => {
+    const low = [n("red", 1), n("red", 2), n("red", 3)];
+    const high = [n("blue", 10), n("blue", 11), n("blue", 12)];
+    const state = rigged([[...low, ...high, n("black", 5)], [n("red", 9)]]);
+    let draft = meld(state, startDraft(state), low);
+    expect(checkTurn(state, draft)).toMatchObject({ ok: false, meldPoints: 6, message: `First meld: 6 of ${INITIAL_MELD}` });
+    draft = meld(state, draft, high);
+    expect(checkTurn(state, draft)).toMatchObject({ ok: true, meldPoints: 39 });
+    const after = commitTurn(state, draft);
+    expect(after.seats[0]!.melded).toBe(true);
+    expect(after.seats[0]!.rack).toHaveLength(1);
+    expect(after.turn).toBe(1);
+  });
+
+  it("keeps the table off limits until you have melded", () => {
+    const onTable = [n("orange", 5), n("orange", 6), n("orange", 7)];
+    const mine = [n("orange", 8), n("blue", 10), n("blue", 11), n("blue", 12)];
+    const state = rigged([mine, [n("red", 9)]], [onTable]);
+    let draft = moveTile(state, startDraft(state), mine[0]!.id, { kind: "set", setId: "t0" });
+    draft = meld(state, draft, mine.slice(1));
+    expect(checkTurn(state, draft).ok).toBe(false);
+    expect(checkTurn(state, draft).message).toMatch(/first meld/i);
+  });
+
+  it("lets a melded player rearrange the table, as long as every set is whole at the end", () => {
+    const run = [n("black", 7), n("black", 8), n("black", 9), n("black", 10)];
+    const mine = [n("red", 10), n("blue", 10)];
+    const state = rigged([mine, [n("red", 1)]], [run], [true, false]);
+    // Take the black 10 off the run and make 10 10 10.
+    let draft = moveTile(state, startDraft(state), run[3]!.id, { kind: "new" });
+    expect(checkTurn(state, draft).ok).toBe(false); // the 10 alone isn't a set, and nothing played
+    draft = moveTile(state, draft, mine[0]!.id, { kind: "set", setId: "s1" });
+    expect(checkTurn(state, draft).problems.get("s1")).toBe("Not a set yet: add a third tile");
+    draft = moveTile(state, draft, mine[1]!.id, { kind: "set", setId: "s1" });
+    const check = checkTurn(state, draft);
+    expect(check.ok).toBe(true);
+    const after = commitTurn(state, draft);
+    expect(after.table).toHaveLength(2);
+    expect(after.end).toEqual({ reason: "out", winner: 0 });
+  });
+
+  it("never lets a table tile into a rack", () => {
+    const run = [n("black", 7), n("black", 8), n("black", 9)];
+    const state = rigged([[n("red", 1)], [n("red", 2)]], [run], [true, true]);
+    const start = startDraft(state);
+    expect(moveTile(state, start, run[0]!.id, { kind: "rack" })).toBe(start);
+    // A hand-built draft that does it anyway is refused.
+    const forged: Draft = { table: [{ id: "t0", tiles: run.slice(1) }], rack: [...state.seats[0]!.rack, run[0]!], nextSetId: 1 };
+    expect(checkTurn(state, forged).ok).toBe(false);
+    expect(() => commitTurn(state, forged)).toThrow();
+  });
+
+  it("draws a tile, passes on an empty pool, and ends a blocked round with the lowest rack", () => {
+    let state = rigged([[n("red", 13)], [n("blue", 2)]]);
+    state = drawTile(state);
+    expect(state.seats[0]!.rack).toHaveLength(2);
+    state = { ...state, pool: [] };
+    state = drawTile(state); // seat 1 passes
+    expect(state.end).toBeNull();
+    state = drawTile(state); // seat 0 passes: everyone has
+    expect(state.end).toEqual({ reason: "blocked", winner: 1 });
+    expect(state.roundScores!.reduce((a, b) => a + b, 0)).toBe(0);
+    expect(state.roundScores![1]).toBe(rackPenalty(state.seats[0]!.rack) - 2);
+  });
+
+  it("charges 30 for a joker left on the rack", () => {
+    expect(rackPenalty([J(), n("red", 4)])).toBe(34);
+  });
+});
+
+describe("bots", () => {
+  it("make a legal first meld when they can, and draw when they can't", () => {
+    const rack = [n("red", 10), n("blue", 10), n("black", 10), n("orange", 2), n("orange", 3)];
+    const state = rigged([rack, [n("red", 1)]]);
+    for (const level of [1, 2, 3] as const) {
+      const draft = botTurn(state, level)!;
+      expect(checkTurn(state, draft).ok).toBe(true);
+      expect(draft.rack).toHaveLength(2);
+    }
+    const poor = rigged([[n("red", 1), n("red", 2), n("red", 3), n("blue", 9)], [n("red", 1)]]);
+    expect(botTurn(poor, 3)).toBeNull();
+  });
+
+  it("add to the table once melded (intermediate and up), novices don't", () => {
+    const run = [n("black", 7), n("black", 8), n("black", 9)];
+    const state = rigged([[n("black", 10), n("red", 1)], [n("red", 2)]], [run], [true, true]);
+    expect(botTurn(state, 1)).toBeNull();
+    const draft = botTurn(state, 2)!;
+    expect(draft.rack.map((t) => t.id)).toEqual([state.seats[0]!.rack[1]!.id]);
+  });
+
+  it("rearranges the table to finish a pair (intermediate and up)", () => {
+    const four = [n("black", 7), n("black", 8), n("black", 9), n("black", 10)];
+    const pair = [n("red", 10), n("blue", 10)];
+    const state = rigged([[...pair, n("orange", 1)], [n("red", 2)]], [four], [true, true]);
+    expect(botTurn(state, 1)).toBeNull();
+    for (const level of [2, 3] as const) {
+      const draft = botTurn(state, level)!;
+      expect(checkTurn(state, draft).ok).toBe(true);
+      expect(draft.rack).toHaveLength(1);
+    }
+  });
+
+  it("play whole rounds to the end, keeping every tile and every point", { timeout: 60_000 }, () => {
+    for (let game = 0; game < 10; game++) {
+      const seats = bots.slice(0, 2 + (game % 3));
+      let state = newGame(seats, `sim-${game}`);
+      state = runBots(state);
+      expect(state.end).not.toBeNull();
+      expect(allTiles(state)).toHaveLength(TILE_COUNT);
+      expect(new Set(allTiles(state).map((t) => t.id)).size).toBe(TILE_COUNT);
+      expect(state.table.every((s) => readSet(s.tiles).ok)).toBe(true);
+      expect(state.scores.reduce((a, b) => a + b, 0)).toBe(0);
+      const again = runBots(nextRound(state, `sim-${game}-2`));
+      expect(again.round).toBe(2);
+      expect(again.scores.reduce((a, b) => a + b, 0)).toBe(0);
+    }
+  });
+
+  it("deals the same game from the same seed", () => {
+    const a = newGame(bots.slice(0, 3), "same");
+    const b = newGame(bots.slice(0, 3), "same");
+    expect(a).toEqual(b);
+    expect(a.seats.every((s) => s.rack.length === 14)).toBe(true);
+    expect(a.pool).toHaveLength(TILE_COUNT - 42);
+  });
+});

@@ -36,8 +36,7 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "Four players, one table",
     blurb: "Runs and groups, a first meld of 30, and a table you rearrange as you go.",
     chips: ["Pass & Play", "Bots"],
-    available: false,
-    arrives: "Arrives in 1.5",
+    available: true,
   },
   {
     id: "chess",

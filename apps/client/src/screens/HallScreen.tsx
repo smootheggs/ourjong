@@ -12,13 +12,13 @@ export function HallScreen({
   onOpen,
   onGameNight,
   onSettings,
-  resume,
+  resumes,
 }: {
   onOpen: (id: AreaId) => void;
   onGameNight: () => void;
   onSettings: () => void;
-  /** A game to resume, if any. */
-  resume: { title: string; detail: string; onResume: () => void } | null;
+  /** Games to pick up where they were left. */
+  resumes: readonly { id: AreaId; title: string; detail: string; onResume: () => void }[];
 }) {
   return (
     <main
@@ -48,24 +48,34 @@ export function HallScreen({
           <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline, on your tablet</p>
         </header>
 
-        {resume && (
-          <section aria-label="Continue" style={{ ...glass, padding: "14px 14px 14px 20px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
+        {resumes.map((resume) => (
+          <section key={resume.id} aria-label={`Continue ${resume.title}`} style={{ ...glass, padding: "14px 14px 14px 20px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
             <div aria-hidden="true" style={{ display: "flex", gap: 4 }}>
-              <MiniTile top="三" bottom="萬" />
-              <MiniTile top="五" bottom="筒" />
-              <Ivory w={30} h={40}>
-                <span style={{ fontFamily: SERIF, fontSize: 18, fontWeight: 700, color: "#c62828" }}>中</span>
-              </Ivory>
+              {resume.id === "rummy" ? (
+                <>
+                  <NumberTile n={7} />
+                  <NumberTile n={8} />
+                  <NumberTile n={9} />
+                </>
+              ) : (
+                <>
+                  <MiniTile top="三" bottom="萬" />
+                  <MiniTile top="五" bottom="筒" />
+                  <Ivory w={30} h={40}>
+                    <span style={{ fontFamily: SERIF, fontSize: 18, fontWeight: 700, color: "#c62828" }}>中</span>
+                  </Ivory>
+                </>
+              )}
             </div>
             <div style={{ flex: "1 1 160px", display: "flex", flexDirection: "column", gap: 3 }}>
               <span style={{ fontSize: 17, fontWeight: 600 }}>{resume.title}</span>
               <span style={{ fontSize: 14, color: INK_DIM }}>{resume.detail}</span>
             </div>
-            <GoldButton onClick={resume.onResume} style={{ minHeight: 52 }}>
+            <GoldButton onClick={resume.onResume} style={{ minHeight: 52 }} label={`Resume ${resume.title}`}>
               Resume
             </GoldButton>
           </section>
-        )}
+        ))}
 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 16 }}>
           {HALL_GAMES.map((game) => (
@@ -97,6 +107,14 @@ function MiniTile({ top, bottom }: { top: string; bottom: string }) {
     <Ivory w={30} h={40}>
       <span style={{ fontFamily: SERIF, fontSize: 12, lineHeight: 1, color: "#1f2430" }}>{top}</span>
       <span style={{ fontFamily: SERIF, fontSize: 12, lineHeight: 1, color: bottom === "萬" ? "#c62828" : "#1e5aa8" }}>{bottom}</span>
+    </Ivory>
+  );
+}
+
+function NumberTile({ n }: { n: number }) {
+  return (
+    <Ivory w={30} h={40}>
+      <span style={{ fontSize: 17, fontWeight: 800, color: "#1e5aa8", lineHeight: 1 }}>{n}</span>
     </Ivory>
   );
 }
