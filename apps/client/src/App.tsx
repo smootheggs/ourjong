@@ -9,7 +9,11 @@ import { PlayerSetupScreen } from "./components/PlayerSetup";
 import { TutorialSandbox } from "./components/TutorialSandbox";
 import { SessionProvider, resolveNames, useSession, useSessionStore } from "./session";
 import type { SeatNames } from "./session";
-import { DIFFICULTIES, loadDifficulty, saveDifficulty } from "./difficulty";
+import { DIFFICULTIES } from "./difficulty";
+import { getSettings, updateSettings, useSettings } from "./settings";
+import { SettingsScreen } from "./screens/SettingsScreen";
+import { ErrorBoundary } from "./ErrorBoundary";
+import { KitStyles } from "./ui/kit";
 import type { BotLevel } from "@ourjong/engine";
 import { INITIAL_DICE_FLOW, diceKeyOf, diceReducer, startRoll } from "./diceFlow";
 import { useMultiplayer } from "./network/useMultiplayer";
@@ -50,7 +54,7 @@ function createInitialState(seed: string = freshSeed(), names?: SeatNames): Game
 }
 
 /** "menu" is the landing screen; the rest are the pages the top bar switches between. */
-type View = "menu" | "setup" | "players" | "play" | "guide" | "tutorial";
+type View = "menu" | "setup" | "players" | "play" | "guide" | "tutorial" | "settings";
 // "online" is still here, switched off for now: the menu offers Local and Pass & Play only.
 type Mode = "local" | "hotseat" | "online";
 
@@ -106,15 +110,12 @@ function AppBody() {
   const [seatSetup, setSeatSetup] = useState<SeatSetup>(DEFAULT_SEAT_SETUP);
   const [hotseatView, setHotseatView] = useState<SeatIndex>(0);
   // Local-play aids. They live in the top bar and are handed to the table.
-  const [coachOn, setCoachOn] = useState(false);
+  const [coachOn, setCoachOn] = useState(() => getSettings().coachDefault);
   const [peekOn, setPeekOn] = useState(false);
   // How strong the bots are. One setting for the whole app, remembered between visits; the tables
   // read it live, so changing it mid-game applies from the bots' next move.
-  const [botLevel, setBotLevelState] = useState<BotLevel>(loadDifficulty);
-  const setBotLevel = useCallback((level: BotLevel) => {
-    setBotLevelState(level);
-    saveDifficulty(level);
-  }, []);
+  const { botLevel } = useSettings();
+  const setBotLevel = useCallback((level: BotLevel) => updateSettings({ botLevel: level }), []);
   // Emoji floating over each seat (absolute seat numbers). `id` changes on every send so the
   // same emoji can be sent twice in a row and restart its animation.
   const [emojis, setEmojis] = useState<Partial<Record<number, { id: number; emoji: string }>>>({});
@@ -172,6 +173,7 @@ function AppBody() {
       return;
     }
     if (mode === "local") {
+      setCoachOn(getSettings().coachDefault);
       dispatchToEngine({ type: "new-game", seed: freshSeed(), names: resolveNames(session.names) });
       sessionDispatch({ type: "clear-ledger" });
       setGameMode("local");
@@ -206,6 +208,18 @@ function AppBody() {
           botLevel={botLevel}
           onBotLevel={setBotLevel}
         />
+      </div>
+    );
+  }
+
+  if (view === "settings") {
+    return (
+      <div style={styles.app}>
+        <style>{GLOBAL_CSS}</style>
+        <KitStyles />
+        <ErrorBoundary onRecover={() => setView("menu")}>
+          <SettingsScreen onBack={() => setView("menu")} />
+        </ErrorBoundary>
       </div>
     );
   }
@@ -260,6 +274,7 @@ function AppBody() {
         onGo={setView}
       />
 
+      <ErrorBoundary onRecover={() => setView("menu")}>
       <main style={view === "play" && !(gameMode === "online" && !seated) ? styles.mainFixed : styles.mainPage}>
         {view === "play" && gameMode === "hotseat" && (
           <PassAndPlayTable
@@ -312,6 +327,7 @@ function AppBody() {
         {view === "guide" && <ReferenceGuide />}
         {view === "tutorial" && <TutorialSandbox />}
       </main>
+      </ErrorBoundary>
     </div>
   );
 }
@@ -748,6 +764,12 @@ function MainMenu({
           </span>
           <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("players")}>
             Players
+          </button>
+          <span style={styles.menuDot} aria-hidden="true">
+            ·
+          </span>
+          <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("settings")}>
+            Settings
           </button>
         </div>
       </div>

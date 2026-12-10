@@ -3,10 +3,16 @@
   "private": true,
   "workspaces": [
     "packages/*",
-    "apps/*"
+    "apps/*",
+    "e2e"
   ],
   "devDependencies": {
     "typescript": "^7.0.2",
     "vitest": "^5.0.5"
+  },
+  "scripts": {
+    "test": "npm test --workspaces --if-present",
+    "build": "npm run build -w client",
+    "e2e": "npm test -w e2e"
   }
 }

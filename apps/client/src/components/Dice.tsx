@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import type { AnimationEvent } from "react";
 import type { CSSProperties } from "react";
 import { playSound } from "../audio";
+import { haptic } from "../feedback";
 
 /*
  * The numbers are not chosen here. The engine decides the roll (generateDiceRoll) and hands it in
@@ -22,11 +23,7 @@ const IMPACTS: readonly number[] = [0.36, 0.7];
 
 /** Haptic burst: strong on the first landing, lighter on the bounce. Silent where unsupported. */
 function diceHaptic(strength: 1 | 2): void {
-  try {
-    navigator.vibrate?.(strength === 1 ? [16, 24, 8] : 6);
-  } catch {
-    // Unsupported or blocked.
-  }
+  haptic(strength === 1 ? [16, 24, 8] : 6);
 }
 
 /* ---------- A die ---------- */

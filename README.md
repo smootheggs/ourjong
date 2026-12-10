@@ -1,0 +1,35 @@
+# Ourjong
+
+A game hall for one tablet or phone, fully offline: Hong Kong mahjong (Taiwanese to follow),
+Rummy Tiles, and Game Night (helpers for the board games on your table, and party games to pass
+around). No account, no ads, no network.
+
+## The repository
+
+| Folder | What it is |
+| --- | --- |
+| `packages/engine` | Mahjong rules: deal, claims, scoring, payments, bots and the coach. Pure TypeScript, no UI. |
+| `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
+| `apps/server` | Online rooms (Socket.io). Written and tested, switched off in the app for now. |
+| `android` | A small WebView shell that carries the built game in its APK, with no permissions. |
+| `e2e` | Browser smoke tests: the built game driven in Chromium at tablet and phone sizes. |
+
+## Working on it
+
+```
+npm ci                                   # exactly what package-lock.json lists
+npm test                                 # every workspace's unit tests
+npm run dev -w client                    # the game at http://localhost:5173
+OURJONG_APK=1 npm run build -w client    # the build the APK carries
+npm run e2e -w e2e                       # smoke tests against that build
+```
+
+The version lives in `apps/client/package.json`; the About screen, the PWA and the APK
+(`versionCode` 1.2.3 → 10203) all read it. Bump it for each release.
+
+## Releases
+
+Every push to `main` builds the APK on GitHub Actions (`.github/workflows/android.yml`). With
+the `SLOTH_KEYSTORE_B64` and `SLOTH_KEYSTORE_PASSWORD` secrets set, the build is signed with your
+key and published as a release (`ourjong-v<version>`) for Obtainium; without them CI makes the
+debug build (Ourjong Dev) and publishes nothing.

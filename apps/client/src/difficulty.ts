@@ -1,4 +1,5 @@
 import type { BotLevel } from "@ourjong/engine";
+import { getSettings, updateSettings } from "./settings";
 
 /** The three bot strengths the menu offers, weakest first. The numbers are the engine's levels. */
 export const DIFFICULTIES: readonly { level: BotLevel; label: string; hint: string }[] = [
@@ -9,22 +10,11 @@ export const DIFFICULTIES: readonly { level: BotLevel; label: string; hint: stri
 
 export const DEFAULT_DIFFICULTY: BotLevel = 1;
 
-const KEY = "ourjong.difficulty";
-
-/** The saved choice, or the default; browser storage can be blocked or empty, so it never throws. */
+/** The saved choice, or the default (see settings.ts: it never throws). */
 export function loadDifficulty(): BotLevel {
-  try {
-    const n = Number(window.localStorage.getItem(KEY));
-    return n === 1 || n === 2 || n === 3 ? n : DEFAULT_DIFFICULTY;
-  } catch {
-    return DEFAULT_DIFFICULTY;
-  }
+  return getSettings().botLevel;
 }
 
 export function saveDifficulty(level: BotLevel): void {
-  try {
-    window.localStorage.setItem(KEY, String(level));
-  } catch {
-    /* private window or blocked storage: the choice just lasts for this visit */
-  }
+  updateSettings({ botLevel: level });
 }

@@ -1,3 +1,5 @@
+import { getSettings } from "./settings";
+
 /**
  * Central sound hook for the table. Game code calls `playSound("discard")` (and friends) at the
  * moment something happens; which file backs each name lives only here, so swapping in the
@@ -25,6 +27,7 @@ const VOLUME: Partial<Record<SoundName, number>> = { pass: 0.35, draw: 0.5, dice
 
 /** Fire-and-forget sound effect. */
 export function playSound(name: SoundName): void {
+  if (!getSettings().sound) return;
   try {
     const audio = new Audio(SOUND_FILES[name]);
     audio.volume = VOLUME[name] ?? 0.8;

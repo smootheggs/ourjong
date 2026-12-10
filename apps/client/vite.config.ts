@@ -1,12 +1,20 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 import { VitePWA } from "vite-plugin-pwa";
+import { readFileSync } from "node:fs";
+
+// One version for everything: the About screen, the PWA and the Android app (see
+// android/app/build.gradle.kts) all read apps/client/package.json.
+const { version } = JSON.parse(readFileSync(new URL("./package.json", import.meta.url), "utf8")) as { version: string };
 
 // Colours shared with the app's dark green glass look.
 const THEME = "#0a241c"; // the browser / status bar colour
 const BACKGROUND = "#12382d"; // the splash screen behind the icon while the app starts
 
 export default defineConfig({
+  define: {
+    __APP_VERSION__: JSON.stringify(version),
+  },
   plugins: [
     react(),
     VitePWA({
@@ -20,7 +28,7 @@ export default defineConfig({
       // Files from /public that must be in the offline cache even though no code imports them.
       includeAssets: [
         "favicon.ico",
-        "apple-touch-icon.png",
+        "apple-touch-icon-180x180.png",
         "sounds/*.mp3",
         "sounds/*.wav",
       ],
@@ -29,7 +37,7 @@ export default defineConfig({
         id: "/",
         name: "Ourjong",
         short_name: "Ourjong",
-        description: "Hong Kong Old Style Mahjong. Play offline, alone or passing one device around.",
+        description: "Mahjong, Rummy Tiles and Game Night. Play offline, alone or passing one device around.",
         lang: "en",
         start_url: "/",
         scope: "/",
@@ -42,7 +50,7 @@ export default defineConfig({
           { src: "pwa-192x192.png", sizes: "192x192", type: "image/png" },
           { src: "pwa-512x512.png", sizes: "512x512", type: "image/png" },
           // The same artwork with extra margin, so Android can crop it to a circle or squircle.
-          { src: "pwa-maskable-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+          { src: "maskable-icon-512x512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
         ],
       },
 

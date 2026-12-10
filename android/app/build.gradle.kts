@@ -1,6 +1,23 @@
+import groovy.json.JsonSlurper
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
+}
+
+// One version for everything: the web game's apps/client/package.json. versionCode follows from
+// it (1.2.3 -> 10203), so every release installs over the last one and Obtainium sees it.
+val appVersion: String = run {
+    val pkg = rootProject.file("../apps/client/package.json")
+    @Suppress("UNCHECKED_CAST")
+    val json = JsonSlurper().parse(pkg) as Map<String, Any?>
+    json["version"] as? String ?: error("apps/client/package.json has no version")
+}
+
+fun versionCodeOf(version: String): Int {
+    val parts = version.substringBefore("-").split(".").map { it.toInt() }
+    require(parts.size == 3 && parts[1] < 100 && parts[2] < 100) { "Version must be major.minor.patch with minor and patch under 100: $version" }
+    return parts[0] * 10000 + parts[1] * 100 + parts[2]
 }
 
 android {
@@ -11,8 +28,8 @@ android {
         applicationId = "app.ourjong"
         minSdk = 29
         targetSdk = 35
-        versionCode = 1
-        versionName = "1.0.0"
+        versionCode = versionCodeOf(appVersion)
+        versionName = appVersion
         manifestPlaceholders["appLabel"] = "Ourjong"
     }
 

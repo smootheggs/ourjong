@@ -1,5 +1,6 @@
 # Builds Ourjong for Android on GitHub's servers, so no computer is needed.
-#   web:     installs packages from package-lock.json, runs the engine's tests, builds the game.
+#   web:     installs packages from package-lock.json, runs every workspace's tests, builds the
+#            game and drives the built game in a real browser (e2e/).
 #            No secrets here, so nothing an npm package does can reach the signing key.
 #   android: packs that build into the APK and signs it with your key (SLOTH_KEYSTORE_* secrets;
 #            without them, the debug build). Fails if the APK asks for any permission.
@@ -13,6 +14,7 @@ on:
       - "apps/client/**"
       - "packages/**"
       - "android/**"
+      - "e2e/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/android.yml"
@@ -44,15 +46,16 @@ jobs:
       - name: Install packages
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      - name: Engine tests
+      # Engines, client and server: the same command as on a computer (npm test).
+      - name: Unit tests
         id: tests
         continue-on-error: true
         run: |
-          if npm test -w @ourjong/engine; then
-            echo "### ✅ Engine tests passed" >> "$GITHUB_STEP_SUMMARY"
+          if npm test; then
+            echo "### ✅ Unit tests passed" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "### ⚠️ Engine tests failed: open the \"Engine tests\" step's log" >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::Engine tests failed"
+            echo "### ⚠️ Unit tests failed: open the \"Unit tests\" step's log" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Unit tests failed"
             exit 1
           fi
 
@@ -60,6 +63,20 @@ jobs:
         env:
           OURJONG_APK: "1"
         run: npm run build -w client
+
+      # The built game, in Chromium at a tablet and a phone size: menus, a deal, Pass & Play,
+      # settings. Like the unit tests, a failure is flagged on the run without holding back the APK.
+      - name: Browser smoke tests
+        continue-on-error: true
+        run: |
+          npx playwright install --with-deps chromium
+          if npm run e2e -w e2e; then
+            echo "### ✅ Browser smoke tests passed" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "### ⚠️ Browser smoke tests failed: open the \"Browser smoke tests\" step's log" >> "$GITHUB_STEP_SUMMARY"
+            echo "::warning::Browser smoke tests failed"
+            exit 1
+          fi
 
       - name: Upload the game
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4

@@ -46,6 +46,7 @@ import type {
 import { WALL_STACKS_PER_SIDE, describeLedgerEntry } from "@ourjong/engine";
 import type { DiceRollResult } from "@ourjong/engine";
 import { playSound } from "../audio";
+import { haptic, soundOn } from "../feedback";
 import { useSession } from "../session";
 import { DiceRoll } from "./Dice";
 import type { DiceAction, DiceFlowState } from "../diceFlow";
@@ -156,6 +157,7 @@ function primeTickAudio(): void {
 }
 
 function playCeramicTick(strength = 0.5): void {
+  if (!soundOn()) return;
   try {
     const ctx = tickContext;
     if (!ctx || ctx.state !== "running") return;
@@ -186,11 +188,7 @@ function playCeramicTick(strength = 0.5): void {
 
 /** A 5 ms buzz on phones that have a vibration motor; everywhere else this does nothing. */
 function microHaptic(): void {
-  try {
-    navigator.vibrate?.(5);
-  } catch {
-    // Unsupported or blocked.
-  }
+  haptic(5);
 }
 
 /* ---------- Pull-and-snap tile fidget ---------- */
