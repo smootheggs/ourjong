@@ -52,10 +52,9 @@ export const HALL_GAMES: readonly HallGame[] = [
     glyph: "碁",
     name: "Go",
     native: "圍棋 · 囲碁",
-    blurb: "9, 13 or 19 lines. Capture, surround, and count the board at the end.",
+    blurb: "9, 13 or 19 lines, a bot at three strengths and a coach. Capture, surround, and count the board at the end.",
     chips: ["9×9", "13×13", "19×19"],
-    available: false,
-    arrives: "Later on the roadmap",
+    available: true,
   },
 ];
 

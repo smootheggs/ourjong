@@ -12,6 +12,7 @@ around). No account, no ads, no network.
 | `packages/night` | Game Night: players, dice, score pad, timer, word packs, Imposter, Who Am I?, Crossword Tiles scoring and the Property Tycoon bank. Pure TypeScript. |
 | `packages/rummy` | Rummy Tiles: tiles, runs and groups, turns checked as a whole, scoring and three bot levels. Pure TypeScript. |
 | `packages/chess` | Chess: every rule (castling, en passant, promotion, repetition, fifty moves), SAN and PGN, opening names, and its own bot at three strengths with a coach. Checked by perft. Pure TypeScript. |
+| `packages/go` | Go: 9×9, 13×13 and 19×19, captures, ko, area scoring with komi, dead-stone estimates, SGF, and its own Monte Carlo tree search bot at three strengths with a coach. Pure TypeScript. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
 | `apps/server` | Online rooms (Socket.io). Written and tested, switched off in the app for now. |
 | `android` | A small WebView shell that carries the built game in its APK, with no permissions. |
