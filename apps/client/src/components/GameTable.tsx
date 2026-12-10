@@ -2889,7 +2889,7 @@ const TABLE_CSS = `
 .ourjong-scrim {
   position: fixed; inset: 0; z-index: 10;
   display: flex; align-items: center; justify-content: center;
-  padding: max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left));
+  padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
   box-sizing: border-box;
   overflow: hidden; overflow: clip; /* a pop-up never scrolls, in either direction (clip cannot even scroll by script) */
   container: ojscrim / inline-size; /* the card sizes its contents to the screen (cqi, @container) */
@@ -3301,7 +3301,7 @@ const styles: Record<string, CSSProperties> = {
     gridTemplateAreas: '". top ." "left center right" "me me me"',
     gap: "calc(var(--t) * 0.15)",
     padding:
-      "max(calc(var(--t) * 0.1), env(safe-area-inset-top)) max(calc(var(--t) * 0.2), env(safe-area-inset-right)) max(calc(var(--t) * 0.2), env(safe-area-inset-bottom)) max(calc(var(--t) * 0.2), env(safe-area-inset-left))",
+      "max(calc(var(--t) * 0.1), var(--safe-top)) max(calc(var(--t) * 0.2), var(--safe-right)) max(calc(var(--t) * 0.2), var(--safe-bottom)) max(calc(var(--t) * 0.2), var(--safe-left))",
   },
   seatArea: { position: "relative", display: "flex", alignItems: "center", justifyContent: "center", minWidth: 0, minHeight: 0 },
   seatCell: {

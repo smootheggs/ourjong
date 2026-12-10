@@ -121,3 +121,27 @@ test("Crossword Tiles scores QUARTZ for 102 and checks the word", async ({ page 
   await page.getByRole("textbox", { name: "The word" }).fill("qzx");
   await expect(page.getByText("QZX isn't in the word list")).toBeVisible();
 });
+
+test("the Property Tycoon bank buys, charges rent, keeps the book and undoes", async ({ page }) => {
+  await openNightWith(page, ["You", "Mei", "Kai", "Lin"]);
+  await page.getByRole("button", { name: "Open Property Tycoon" }).click();
+  await page.getByRole("button", { name: "Open the bank" }).click();
+  const turn = page.getByRole("radiogroup", { name: "Whose turn" });
+  await expect(turn.getByRole("radio")).toHaveCount(4);
+  await page.getByRole("radiogroup", { name: "Property" }).getByRole("radio", { name: /Lantern Lane/ }).click();
+  await page.getByRole("button", { name: "You buys it for $140" }).click();
+  await expect(turn.getByRole("radio", { name: /You/ })).toContainText("$1,360");
+  await turn.getByRole("radio", { name: /Kai/ }).click();
+  await page.getByRole("button", { name: "Kai pays $10" }).click();
+  await expect(turn.getByRole("radio", { name: /Kai/ })).toContainText("$1,490");
+  await expect(page.getByRole("region", { name: "The bank's book" })).toContainText("Kai paid You rent on Lantern Lane");
+  await page.getByRole("button", { name: /Kai passed Start/ }).click();
+  await expect(turn.getByRole("radio", { name: /Kai/ })).toContainText("$1,690");
+  await page.getByRole("button", { name: "Undo the last one" }).click();
+  await expect(turn.getByRole("radio", { name: /Kai/ })).toContainText("$1,490");
+  // Tax into the middle pot, then the pot taken.
+  await page.getByRole("radiogroup", { name: "Bank action" }).getByRole("radio", { name: "Pay" }).click();
+  await page.getByLabel("Amount").fill("75");
+  await page.getByRole("button", { name: "Tax into the pot" }).click();
+  await expect(page.getByRole("button", { name: /Middle pot \$75/ })).toBeVisible();
+});

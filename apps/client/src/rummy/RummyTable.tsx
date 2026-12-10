@@ -226,7 +226,7 @@ export function RummyTable({
         fontFamily: SANS,
         boxSizing: "border-box",
         padding:
-          "max(14px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(14px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))",
+          "max(14px, var(--safe-top)) max(16px, var(--safe-right)) max(14px, var(--safe-bottom)) max(16px, var(--safe-left))",
         display: "flex",
         flexDirection: "column",
         gap: 12,

@@ -107,7 +107,7 @@ const ps: Record<string, CSSProperties> = {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
-    padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))",
+    padding: "max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom))",
     background: "radial-gradient(120% 90% at 50% 0%, #1f5a47, #12382d 60%, #0a241c)",
     color: "#f4efe0",
   },

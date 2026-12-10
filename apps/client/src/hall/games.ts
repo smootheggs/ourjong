@@ -64,7 +64,7 @@ export const HALL_GAMES: readonly HallGame[] = [
 export const GAME_NIGHT = {
   glyph: "夜",
   name: "Game Night",
-  blurb: "Dice, score pads, a mahjong scorer and Crossword Tiles for your table; Imposter and Who Am I?",
+  blurb: "Dice, score pads, a mahjong scorer, Crossword Tiles and a Property Tycoon bank; Imposter and Who Am I?",
   available: true,
   arrives: "",
 } as const;

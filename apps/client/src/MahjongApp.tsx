@@ -927,8 +927,8 @@ const styles: Record<string, CSSProperties> = {
   // ---- Quick chat ----
   socialRoot: {
     position: "fixed",
-    top: "max(8px, env(safe-area-inset-top))",
-    right: "max(8px, env(safe-area-inset-right))",
+    top: "max(8px, var(--safe-top))",
+    right: "max(8px, var(--safe-right))",
     zIndex: 50,
   },
   socialButton: {
@@ -984,8 +984,8 @@ const styles: Record<string, CSSProperties> = {
   // ---- Corner coin and its menu ----
   cornerRoot: {
     position: "fixed",
-    top: "max(8px, env(safe-area-inset-top))",
-    left: "max(8px, env(safe-area-inset-left))",
+    top: "max(8px, var(--safe-top))",
+    left: "max(8px, var(--safe-left))",
     zIndex: 50,
   },
   cornerCoin: {
@@ -1243,8 +1243,8 @@ const styles: Record<string, CSSProperties> = {
   menuDot: { opacity: 0.35 },
   menuHall: {
     position: "absolute",
-    top: "max(10px, env(safe-area-inset-top))",
-    left: "max(10px, env(safe-area-inset-left))",
+    top: "max(10px, var(--safe-top))",
+    left: "max(10px, var(--safe-left))",
     zIndex: 2,
     display: "inline-flex",
     alignItems: "center",

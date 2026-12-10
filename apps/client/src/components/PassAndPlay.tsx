@@ -293,7 +293,7 @@ const pp: Record<string, CSSProperties> = {
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
-    padding: "max(16px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(16px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))",
+    padding: "max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left))",
     // Opaque on purpose: the frost is only for looks, nothing behind it may show through.
     background:
       "radial-gradient(120% 90% at 50% 20%, rgba(30,66,56,0.99), rgba(7,20,16,1) 70%)",
@@ -368,7 +368,7 @@ const pp: Record<string, CSSProperties> = {
     display: "flex",
     justifyContent: "center",
     alignItems: "center",
-    padding: "max(16px, env(safe-area-inset-top)) 16px max(16px, env(safe-area-inset-bottom))",
+    padding: "max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom))",
     background: "radial-gradient(120% 90% at 50% 0%, #1f5a47, #12382d 60%, #0a241c)",
     color: "#f4efe0",
   },

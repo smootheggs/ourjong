@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { EMPTY_MATCH, EMPTY_WHO_AM_I, WORD_PACKS, newCrossword, newWhoAmIRound, recordRound, recordWhoAmI, seededRng, startRound, syncPlayers, usedWordsOf, wordsFrom, wordsSeen, writeRound } from "@ourjong/night";
-import type { CrosswordGame, ImposterMatch, ImposterRound, NightPlayer, Rng, WhoAmIMatch, WhoAmIRound } from "@ourjong/night";
+import type { Bank, CrosswordGame, ImposterMatch, ImposterRound, NightPlayer, Rng, WhoAmIMatch, WhoAmIRound } from "@ourjong/night";
 import { Screen } from "../ui/kit";
 import type { Felt } from "../ui/theme";
 import { NIGHT_CSS } from "./parts";
@@ -15,6 +15,9 @@ import { KitScreen } from "./screens/KitScreen";
 import { NEW_SCORER, ScorerScreen } from "./screens/ScorerScreen";
 import type { ScorerState } from "./screens/ScorerScreen";
 import { CrosswordScreen } from "./screens/CrosswordScreen";
+import { TycoonScreen } from "./screens/TycoonScreen";
+import { loadTycoonPrefs, saveTycoonPrefs } from "./tycoonStore";
+import type { TycoonPrefs } from "./tycoonStore";
 import { DEFAULT_IMPOSTER, ImposterRoundScreen, ImposterSetup } from "./screens/ImposterScreens";
 import type { ImposterSettings } from "./screens/ImposterScreens";
 import { TonightScreen } from "./screens/TonightScreen";
@@ -24,7 +27,7 @@ import "@fontsource/caveat/latin-ext-500.css";
 import "@fontsource/caveat/latin-700.css";
 import "@fontsource/caveat/latin-ext-700.css";
 
-type NightView = "home" | "players" | "packs" | "kit" | "imposter-setup" | "imposter" | "whoami-setup" | "whoami" | "tonight" | "scorer" | "crossword";
+type NightView = "home" | "players" | "packs" | "kit" | "imposter-setup" | "imposter" | "whoami-setup" | "whoami" | "tonight" | "scorer" | "crossword" | "tycoon";
 
 /** Where a screen sends "back" to, and what to show after setting up players. */
 const BACK: Record<NightView, NightView> = {
@@ -39,6 +42,7 @@ const BACK: Record<NightView, NightView> = {
   tonight: "home",
   scorer: "home",
   crossword: "home",
+  tycoon: "home",
 };
 
 /** A fresh, unguessable seed per round. */
@@ -76,6 +80,9 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
   const [whoDeal, setWhoDeal] = useState(0);
   const [scorer, setScorer] = useState<ScorerState>(NEW_SCORER);
   const [crossword, setCrossword] = useState<CrosswordGame>(() => newCrossword(Math.max(2, prefs.group.length)));
+  const [tycoonPrefs, setTycoonPrefs] = useState<TycoonPrefs>(() => loadTycoonPrefs(browserStore()));
+  const [bank, setBank] = useState<Bank | null>(null);
+  useEffect(() => saveTycoonPrefs(browserStore(), tycoonPrefs), [tycoonPrefs]);
   const rng = useMemo(() => freshRng(), []);
 
   useEffect(() => saveNightPrefs(browserStore(), prefs), [prefs]);
@@ -135,7 +142,7 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
   if (!active) return null;
 
   const felt: Felt = view === "imposter-setup" || view === "imposter" ? "rose" : view === "whoami-setup" || view === "whoami" ? "violet" : "night";
-  const wide = view === "kit" || view === "whoami" || (view === "imposter" && round !== null && round.phase.type !== "reveal" && round.phase.type !== "talk");
+  const wide = view === "kit" || (view === "tycoon" && bank !== null) || view === "whoami" || (view === "imposter" && round !== null && round.phase.type !== "reveal" && round.phase.type !== "talk");
   const firstName = players.length > 0 ? players[(firstPlayer ?? revealSeat) % players.length]?.name ?? null : null;
 
   return (
@@ -150,6 +157,8 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
           onKit={() => go("kit")}
           onScorer={() => go("scorer")}
           onCrossword={() => go("crossword")}
+          onTycoon={() => go("tycoon")}
+          bankOpen={bank !== null}
           onImposter={() => go("imposter-setup")}
           onWhoAmI={() => go("whoami-setup")}
           onPacks={() => go("packs")}
@@ -181,6 +190,9 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
           onBack={() => setView("home")}
           onPlayers={() => go("players")}
         />
+      )}
+      {view === "tycoon" && (
+        <TycoonScreen players={players} prefs={tycoonPrefs} onPrefs={setTycoonPrefs} bank={bank} onBank={setBank} rng={rng} onBack={() => setView("home")} onPlayers={() => go("players")} />
       )}
       {view === "crossword" && <CrosswordScreen players={players} game={crossword} onGame={setCrossword} onBack={() => setView("home")} onPlayers={() => go("players")} />}
       {view === "kit" && <KitScreen players={players} kit={kit} onKit={updateKit} rng={rng} onBack={() => setView("home")} onFirstPlayer={setFirstPlayer} onPlayers={() => go("players")} />}

@@ -7,5 +7,14 @@
   -moz-osx-font-smoothing: grayscale;
   -webkit-text-size-adjust: 100%;
 }
+/* Safe areas: the browser's own (iOS, Chrome), or what the Android app measures for the camera
+   cut-out and hands in as --oj-safe-* (MainActivity.pushSafeArea), whichever is larger. Screens
+   paint their felt edge to edge and keep their content inside these. */
+:root {
+  --safe-top: max(env(safe-area-inset-top, 0px), var(--oj-safe-top, 0px));
+  --safe-right: max(env(safe-area-inset-right, 0px), var(--oj-safe-right, 0px));
+  --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--oj-safe-bottom, 0px));
+  --safe-left: max(env(safe-area-inset-left, 0px), var(--oj-safe-left, 0px));
+}
 html, body, #root { margin: 0; padding: 0; height: 100%; background: #12382d; }
 *, *::before, *::after { box-sizing: border-box; }

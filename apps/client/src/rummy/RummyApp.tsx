@@ -279,7 +279,7 @@ function HandOver({ name, lastMove, onShow, onMenu }: { name: string; lastMove: 
       aria-label={`Pass the tablet to ${name}`}
       style={{ position: "fixed", inset: 0, background: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%), #12382d", color: INK, fontFamily: SANS, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: 24, textAlign: "center" }}
     >
-      <div style={{ position: "absolute", top: "max(14px, env(safe-area-inset-top))", left: "max(16px, env(safe-area-inset-left))" }}>
+      <div style={{ position: "absolute", top: "max(14px, var(--safe-top))", left: "max(16px, var(--safe-left))" }}>
         <RummyCoin onClick={onMenu} label="Rummy menu" size={48} />
       </div>
       <p style={{ margin: 0, fontSize: 14, letterSpacing: "1.3px", textTransform: "uppercase", color: INK_DIM }}>Pass the tablet to</p>

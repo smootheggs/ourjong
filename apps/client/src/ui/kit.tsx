@@ -88,7 +88,7 @@ export function Screen({
           minHeight: "100%",
           boxSizing: "border-box",
           padding:
-            "max(12px, env(safe-area-inset-top)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left))",
+            "max(12px, var(--safe-top)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left))",
           display: "flex",
           flexDirection: "column",
         }}

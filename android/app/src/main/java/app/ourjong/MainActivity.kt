@@ -2,6 +2,7 @@ package app.ourjong
 
 import android.annotation.SuppressLint
 import android.graphics.Color
+import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.WebResourceRequest
@@ -55,20 +56,38 @@ class MainActivity : ComponentActivity() {
 
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                     request.url.host != HOST
+
+                // A fresh page doesn't know the safe areas yet: tell it again.
+                override fun onPageFinished(view: WebView, url: String) = pushSafeArea()
             }
         }
-        // Full screen for the table: the system bars hide (a swipe from the edge shows them for a
-        // moment), and the page is kept clear of camera cut-outs.
+        // Full screen, edge to edge: the system bars hide (a swipe from the edge shows them for a
+        // moment) and the page's own felt runs right up to the screen's edges, camera cut-out
+        // included. The page keeps its buttons and text clear of the cut-out itself, using the
+        // safe-area sizes this activity hands it as CSS variables (see pushSafeArea).
         val frame = FrameLayout(this).apply {
             setBackgroundColor(BACKGROUND)
             addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         setContentView(frame)
         WindowCompat.setDecorFitsSystemWindows(window, false)
-        ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
-            val b = insets.getInsets(WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout())
-            v.setPadding(b.left, b.top, b.right, b.bottom)
-            WindowInsetsCompat.CONSUMED
+        window.attributes = window.attributes.apply {
+            layoutInDisplayCutoutMode =
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS
+                else WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+        }
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { _, insets ->
+            val cut = insets.getInsets(WindowInsetsCompat.Type.displayCutout())
+            val bars = insets.getInsets(WindowInsetsCompat.Type.systemBars())
+            val density = resources.displayMetrics.density
+            safeArea = floatArrayOf(
+                maxOf(cut.top, bars.top) / density,
+                maxOf(cut.right, bars.right) / density,
+                maxOf(cut.bottom, bars.bottom) / density,
+                maxOf(cut.left, bars.left) / density,
+            )
+            pushSafeArea()
+            insets
         }
         hideSystemBars()
 
@@ -92,6 +111,23 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         web.onResume()
         hideSystemBars()
+    }
+
+    /** The safe areas in CSS pixels: top, right, bottom, left. */
+    private var safeArea = floatArrayOf(0f, 0f, 0f, 0f)
+
+    /**
+     * Hands the page the space taken by the camera cut-out (and any bars on screen) as the CSS
+     * variables --oj-safe-top/right/bottom/left, which the page's --safe-* sizes read.
+     */
+    private fun pushSafeArea() {
+        if (!::web.isInitialized) return
+        val (top, right, bottom, left) = safeArea.map { "%.1fpx".format(java.util.Locale.ROOT, it) }
+        web.evaluateJavascript(
+            "(function(s){s.setProperty('--oj-safe-top','$top');s.setProperty('--oj-safe-right','$right');" +
+                "s.setProperty('--oj-safe-bottom','$bottom');s.setProperty('--oj-safe-left','$left');})(document.documentElement.style)",
+            null,
+        )
     }
 
     private fun hideSystemBars() {

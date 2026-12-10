@@ -190,7 +190,7 @@ export function WhoAmIPlay({
   const got = round.results.filter((r) => r.got).length;
   const passed = round.results.length - got;
   return (
-    <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", alignItems: "stretch", padding: "max(10px, env(safe-area-inset-top)) max(16px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(16px, env(safe-area-inset-left))", gap: 10, background: flash === "got" ? "rgba(126,226,161,0.35)" : flash === "pass" ? "rgba(255,180,192,0.3)" : "transparent", transition: "background 200ms ease", fontFamily: SANS, color: INK }}>
+    <div style={{ position: "fixed", inset: 0, display: "flex", flexDirection: "column", alignItems: "stretch", padding: "max(10px, var(--safe-top)) max(16px, var(--safe-right)) max(10px, var(--safe-bottom)) max(16px, var(--safe-left))", gap: 10, background: flash === "got" ? "rgba(126,226,161,0.35)" : flash === "pass" ? "rgba(255,180,192,0.3)" : "transparent", transition: "background 200ms ease", fontFamily: SANS, color: INK }}>
       <AnswerBar label="Pass" hint={sensing === false ? "Tap to pass" : "Tilt up to pass"} arrow="up" onClick={() => respond("pass")} />
       <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 18 }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>

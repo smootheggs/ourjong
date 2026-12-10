@@ -7,3 +7,4 @@ export * from "./packs.ts";
 export * from "./imposter.ts";
 export * from "./whoAmI.ts";
 export * from "./crossword.ts";
+export * from "./tycoon.ts";

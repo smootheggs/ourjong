@@ -36,7 +36,7 @@ export function HallScreen({
           minHeight: "100%",
           boxSizing: "border-box",
           padding:
-            "max(40px, calc(env(safe-area-inset-top) + 24px)) max(18px, env(safe-area-inset-right)) max(24px, env(safe-area-inset-bottom)) max(18px, env(safe-area-inset-left))",
+            "max(40px, calc(var(--safe-top) + 24px)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left))",
           display: "flex",
           flexDirection: "column",
           gap: 18,
