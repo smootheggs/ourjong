@@ -30,8 +30,10 @@ export interface LedgerEntry {
   readonly winner: SeatIndex | null;
   /** The seat whose discard the winner took; null for a self-draw or a drawn hand. */
   readonly loser: SeatIndex | null;
-  /** Fan of the winning hand (0 for a drawn hand). */
+  /** Fan (or, under Taiwanese rules, tai) of the winning hand (0 for a drawn hand). */
   readonly fan: number;
+  /** What `fan` counts: Hong Kong fan, or Taiwanese tai. Missing on entries made before 1.4: fan. */
+  readonly unit?: "fan" | "tai";
   /** Points the winner took in total. */
   readonly points: number;
   /** What each seat gained or lost this hand, indexed by seat. */
@@ -54,6 +56,7 @@ export function ledgerEntryOf(state: GameState): LedgerEntry | null {
     handNumber,
     dealerSeat,
     dealerRepeats,
+    unit: state.rules.scoringSystem === "tw-tai" ? ("tai" as const) : ("fan" as const),
   };
 
   const winner = phase.winners?.[0] ?? null;
@@ -111,7 +114,7 @@ export function describeLedgerEntry(
   const label = `${WIND_WORDS[entry.prevailingWind]} ${entry.handNumber}`;
   if (entry.winner === null) return { label, text: "Drawn hand, no winner.", payouts: [] };
 
-  const fan = `${entry.fan} Faan`;
+  const fan = entry.unit === "tai" ? `${entry.fan} Tai` : `${entry.fan} Faan`;
   const winner = nameOf(entry.winner);
   const paid = ([0, 1, 2, 3] as const).filter((seat) => entry.deltas[seat]! < 0);
   const gain = `${winner}: ${signed(entry.deltas[entry.winner]!)}`;

@@ -43,7 +43,7 @@ import type {
   WindName,
   WinContext,
 } from "@ourjong/engine";
-import { WALL_STACKS_PER_SIDE, describeLedgerEntry } from "@ourjong/engine";
+import { dealerTai, describeLedgerEntry, wallStacksPerSide } from "@ourjong/engine";
 import type { DiceRollResult } from "@ourjong/engine";
 import { playSound } from "../audio";
 import { haptic, soundOn } from "../feedback";
@@ -490,7 +490,7 @@ function parsePatternLabel(label: string): { name: string; fan: number | null } 
 }
 
 /** One pattern as a pill: [Mixed One Suit • 3 Fan]. Limit hands are gold. */
-function PatternPill({ label }: { label: string }) {
+function PatternPill({ label, unit = "Fan" }: { label: string; unit?: "Fan" | "Tai" }) {
   const { name, fan } = parsePatternLabel(label);
   const limit = (LIMIT_HANDS as readonly string[]).includes(name);
   return (
@@ -505,7 +505,7 @@ function PatternPill({ label }: { label: string }) {
             •
           </span>
           <span style={limit ? styles.pillFanLimit : styles.pillFan}>
-            {fan} Fan
+            {fan} {unit}
           </span>
         </>
       )}
@@ -565,6 +565,64 @@ function FanSummary({
   );
 }
 
+/**
+ * Taiwanese scoring at a glance: the tai as pills, then the money. Each payer owes the base plus
+ * so much per tai, and a payment between the dealer and the winner carries the dealer's extra tai
+ * (1, plus 2 for every hand kept, 連莊).
+ */
+function TaiSummary({
+  totalTai,
+  patterns,
+  selfDrawn,
+  base,
+  perTai,
+  dealerRepeats,
+  dealerInvolved,
+}: {
+  totalTai: number;
+  patterns: readonly string[];
+  selfDrawn: boolean;
+  base: number;
+  perTai: number;
+  dealerRepeats: number;
+  /** The winner is the dealer, so every payment carries the dealer's tai. */
+  dealerInvolved: "winner" | "maybe" | "none";
+}) {
+  const plain = base + totalTai * perTai;
+  const extra = dealerTai(dealerRepeats);
+  return (
+    <div style={styles.fanBlock} aria-label="Scoring">
+      {patterns.length > 0 ? (
+        <ul style={styles.patternPills} aria-label="Tai">
+          {patterns.map((label, i) => (
+            <PatternPill key={`${label}-${i}`} label={label} unit="Tai" />
+          ))}
+        </ul>
+      ) : (
+        <p style={styles.cardMuted}>No tai: a plain win (屁胡) pays the base.</p>
+      )}
+
+      <div style={styles.totalBox}>
+        <div style={styles.totalTop}>
+          <span style={styles.totalLabel}>Total</span>
+          <span style={styles.totalFan}>{totalTai} Tai</span>
+        </div>
+        <div style={styles.totalMath}>
+          {base} + {totalTai} × {perTai} = <strong style={styles.totalPoints}>{plain}</strong>
+          {selfDrawn ? " from each player" : " from the discarder"}
+        </div>
+        {dealerInvolved !== "none" && (
+          <div style={styles.totalNote}>
+            {dealerInvolved === "winner" ? "Dealer won" : "Dealer pays"}: +{extra} tai
+            {dealerRepeats > 0 ? ` (連莊 ${dealerRepeats})` : ""}, so {plain + extra * perTai}
+            {dealerInvolved === "maybe" ? " from the dealer" : selfDrawn ? " each" : ""}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
 const ORDINALS = ["1st", "2nd", "3rd", "4th"];
 
 /** The final table: best score first, ties sharing a place. */
@@ -612,6 +670,12 @@ interface WinSummary {
 }
 
 /** Scores the hand when it ended on a win (claimed or self-drawn); null in every other phase. */
+/** A number from the rule set's options, or the fallback when the house hasn't set one. */
+function numberRule(state: GameState, key: string, fallback: number): number {
+  const value = state.rules.options?.[key];
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
 function scoreWin(state: GameState): WinSummary | null {
   const phase = state.phase;
   if (
@@ -635,13 +699,11 @@ function scoreWin(state: GameState): WinSummary | null {
   if (tile === undefined) return null;
 
   const hand = winner.hand.filter((t) => t.id !== tile.id);
-  const result = calculateFan(
-    hand,
-    winner.melds,
-    tile,
-    winner.seatWind,
-    state.round.prevailingWind,
-  );
+  // The engine's own scoring is final (and is the only one that knows Taiwanese tai); working the
+  // fan out here is a fallback for states saved before it recorded the result.
+  const result =
+    phase.result ??
+    calculateFan(hand, winner.melds, tile, winner.seatWind, state.round.prevailingWind);
   return {
     seat,
     tile,
@@ -1399,7 +1461,6 @@ function useRollNote(state: GameState, settled: DiceRollResult | null): string |
  */
 const WALL_GAP_DEG = 8; // empty space at each corner
 const WALL_SPAN_DEG = 90 - WALL_GAP_DEG;
-const WALL_PITCH_DEG = WALL_SPAN_DEG / WALL_STACKS_PER_SIDE;
 const WALL_R = 45.2; // middle of the stacks, in a 100 x 100 hub
 const STACK_DEPTH = 4.2; // across the wall (in toward the middle of the hub)
 const STACK_WIDTH = 3.1; // along the wall
@@ -1418,18 +1479,19 @@ interface StackSpot {
  * person sitting there sees it (which runs clockwise on screen); the engine's `breakIndex` uses
  * the same count, so it lands on the same stack.
  */
-function wallSpots(mySeat: SeatIndex): StackSpot[] {
+function wallSpots(mySeat: SeatIndex, perSide: number): StackSpot[] {
   const spots: StackSpot[] = [];
-  for (let index = 0; index < WALL_STACKS_PER_SIDE * 4; index++) {
-    const seat = Math.floor(index / WALL_STACKS_PER_SIDE);
-    const stack = index % WALL_STACKS_PER_SIDE;
+  const pitch = WALL_SPAN_DEG / perSide;
+  for (let index = 0; index < perSide * 4; index++) {
+    const seat = Math.floor(index / perSide);
+    const stack = index % perSide;
     const side = (seat - mySeat + 4) % 4; // 0 bottom, 1 right, 2 top, 3 left
     const centre = 90 - 90 * side;
     spots.push({
       index,
-      deg: centre - WALL_SPAN_DEG / 2 + (stack + 0.5) * WALL_PITCH_DEG,
+      deg: centre - WALL_SPAN_DEG / 2 + (stack + 0.5) * pitch,
       // Walking clockwise from the bottom wall you meet the left wall, then the top, then the right.
-      pos: ((4 - side) % 4) * WALL_STACKS_PER_SIDE + stack,
+      pos: ((4 - side) % 4) * perSide + stack,
     });
   }
   return spots;
@@ -1438,16 +1500,16 @@ function wallSpots(mySeat: SeatIndex): StackSpot[] {
 const wallTransform = (deg: number) => `rotate(${deg.toFixed(2)}) translate(${WALL_R} 0)`;
 
 /** Where the wall opens, as a position round the ring (same count as StackSpot.pos). */
-const breakPosOf = (roll: DiceRollResult, mySeat: SeatIndex): number =>
-  wallSpots(mySeat).find((s) => s.index === roll.breakIndex)!.pos;
+const breakPosOf = (roll: DiceRollResult, mySeat: SeatIndex, perSide: number): number =>
+  wallSpots(mySeat, perSide).find((s) => s.index === roll.breakIndex)!.pos;
 
 /** How thick a stack is once only its bottom tile is left (of a full stack's depth). */
 const HALF_STACK = 0.5;
 
 /** Two tiles to a stack. */
 const TILES_PER_STACK = 2;
-/** The deal: four hands of 13, taken from the wall as soon as it is broken. */
-const DEALT_TILES = 52;
+/** The deal: four hands of 13 (or 16), taken from the wall as soon as it is broken. */
+const dealtTiles = (handSize: number) => handSize * 4;
 const DEAL_REVEAL_MS = 1000;
 const DEAL_WAVE_MS = 1600;
 const DEAL_SHOWN = new WeakSet<DiceRollResult>();
@@ -1487,34 +1549,38 @@ function useDealReveal(settled: DiceRollResult | null): { dealt: boolean; wave: 
  *    The dead wall stays 16 tiles (the engine moves a live tile in to top it up), so the ghosted
  *    stretch slides one tile toward the draw as replacements are taken, and is never drawn from.
  *
- * Positions are in tiles counted from the break, 0 to 135; a stack is two of them.
+ * Positions are in tiles counted from the break (0 to 135, or 143 with flowers); a stack is two of them.
  */
 function WallRing({
   roll,
   mySeat,
   wall,
+  perSide,
+  handSize,
   dealt,
   wave,
 }: {
   roll: DiceRollResult;
   mySeat: SeatIndex;
   wall: GameState["wall"];
+  perSide: number;
+  handSize: number;
   dealt: boolean;
   wave: boolean;
 }) {
-  const stacks = WALL_STACKS_PER_SIDE * 4;
+  const stacks = perSide * 4;
   const tiles = stacks * TILES_PER_STACK;
-  const breakPos = breakPosOf(roll, mySeat);
+  const breakPos = breakPosOf(roll, mySeat, perSide);
 
   const fromBack = wall.deadDrawCount; // tiles taken from the far end
   const fromFront = tiles - wall.deadWallSize - fromBack - wall.liveTiles.length; // deal + draws
-  const gone = dealt ? fromFront : Math.max(0, fromFront - DEALT_TILES);
+  const gone = dealt ? fromFront : Math.max(0, fromFront - dealtTiles(handSize));
   const deadStart = tiles - fromBack - wall.deadWallSize; // first tile of the dead wall
   const head = gone < deadStart ? gone : -1; // the next tile to be drawn, if any are left
 
   return (
     <svg className="ourjong-wall-ring" viewBox="-50 -50 100 100" style={styles.wallRing} aria-hidden="true">
-      {wallSpots(mySeat).map((spot) => {
+      {wallSpots(mySeat, perSide).map((spot) => {
         if (spot.index === roll.breakIndex) return null; // drawn on top, see WallBreakMark
         const ahead = (spot.pos - breakPos + stacks) % stacks; // 0 is the stack at the break
         // The wall parts at the break: stacks just after it slide on, stacks just before slide back.
@@ -1567,8 +1633,8 @@ function WallRing({
  * The stack where the wall opens, in gold and a little longer than the rest. It is drawn above
  * the wind discs, which cover the middle of each wall, so it can always be seen.
  */
-function WallBreakMark({ roll, mySeat }: { roll: DiceRollResult; mySeat: SeatIndex }) {
-  const spot = wallSpots(mySeat).find((s) => s.index === roll.breakIndex)!;
+function WallBreakMark({ roll, mySeat, perSide }: { roll: DiceRollResult; mySeat: SeatIndex; perSide: number }) {
+  const spot = wallSpots(mySeat, perSide).find((s) => s.index === roll.breakIndex)!;
   const open = BREAK_OPEN_DEG; // it is the first live stack, so it sits on the far side of the gap
   return (
     <svg className="ourjong-wall-break-layer" viewBox="-50 -50 100 100" style={styles.wallRing} aria-hidden="true">
@@ -1623,6 +1689,8 @@ function Compass({
   const outcomeKnown = dice === undefined || settled !== null;
   const rollNote = useRollNote(state, settled);
   const deal = useDealReveal(settled);
+  const perSide = wallStacksPerSide(state.rules);
+  const taiwanese = state.rules.id === "taiwanese";
   const phase = state.phase;
   const deciding =
     phase.type === "claim-window"
@@ -1631,7 +1699,17 @@ function Compass({
 
   return (
     <div style={styles.compass} role="group" aria-label="Table compass">
-      {settled && <WallRing roll={settled} mySeat={mySeat} wall={state.wall} dealt={deal.dealt} wave={deal.wave} />}
+      {settled && (
+        <WallRing
+          roll={settled}
+          mySeat={mySeat}
+          wall={state.wall}
+          perSide={perSide}
+          handSize={state.rules.handSize}
+          dealt={deal.dealt}
+          wave={deal.wave}
+        />
+      )}
       {COMPASS_EDGES.map(({ offset, style, name: nameStyle }) => {
         const seat = ((mySeat + offset) % 4) as SeatIndex;
         const player = state.players[seat];
@@ -1666,6 +1744,16 @@ function Compass({
                 莊
               </span>
             )}
+            {taiwanese && player.bonusTiles.length > 0 && (
+              <span
+                style={styles.compassFlowers}
+                title={`${player.bonusTiles.length} flower${player.bonusTiles.length === 1 ? "" : "s"}`}
+                role="img"
+                aria-label={`${player.bonusTiles.length} flowers`}
+              >
+                花{player.bonusTiles.length}
+              </span>
+            )}
           </span>
           {(
             // The row only places the name outside the circle (below you, above the player across,
@@ -1696,7 +1784,7 @@ function Compass({
         );
       })}
 
-      {settled && <WallBreakMark roll={settled} mySeat={mySeat} />}
+      {settled && <WallBreakMark roll={settled} mySeat={mySeat} perSide={perSide} />}
 
       <div
         className="ourjong-hub"
@@ -1721,7 +1809,12 @@ function Compass({
         <div style={styles.compassRound}>{WIND_NAMES[status.prevailingWind]} Round</div>
         <div style={styles.compassHand}>
           Hand {status.handNumber}
-          {status.dealerRepeats > 0 ? ` ×${status.dealerRepeats + 1}` : ""} · Wall {state.wall.liveTiles.length}
+          {status.dealerRepeats > 0
+            ? taiwanese
+              ? ` · 連莊 ${status.dealerRepeats}`
+              : ` ×${status.dealerRepeats + 1}`
+            : ""}{" "}
+          · Wall {state.wall.liveTiles.length}
         </div>
         {timer && <TurnTimer key={timer.deadline} {...timer} offsetMs={clockOffsetMs} compact />}
       </div>
@@ -2042,7 +2135,7 @@ export function GameTable({
   // Your own 14 tiles are a complete hand, but worth under the minimum.
   const heldWinTile = me.drawnTile ?? heldTiles[heldTiles.length - 1];
   const heldComplete =
-    canDiscard && heldTiles.length > 0 && shanten(heldTiles, me.melds.length) === -1;
+    myContext.minimumFan > 0 && canDiscard && heldTiles.length > 0 && shanten(heldTiles, me.melds.length) === -1;
   const heldTooCheap =
     heldComplete &&
     fanForWin(
@@ -2062,6 +2155,7 @@ export function GameTable({
         ? state.lastDiscard.tile
         : undefined;
   const cheapDiscardId =
+    myContext.minimumFan > 0 &&
     offeredTile !== undefined &&
     !myClaims.some((c) => c.kind === "win") &&
     canWin(me.hand, offeredTile) &&
@@ -2393,7 +2487,7 @@ export function GameTable({
           </div>
         </div>
       )}
-      <div className="ourjong-stage">
+      <div className="ourjong-stage" data-hand={state.rules.handSize}>
 
         <div className="ourjong-board" style={styles.board}>
           {/* Opponents are face down; "Peek" turns their concealed tiles over. */}
@@ -2567,9 +2661,21 @@ export function GameTable({
               {/* Your meld track is always there, at a fixed size, even while empty. */}
               <div
                 className="ourjong-melds"
-                style={me.melds.length > 0 ? styles.melds : { ...styles.melds, ...styles.meldsEmpty }}
+                style={
+                  me.melds.length > 0 || me.bonusTiles.length > 0
+                    ? styles.melds
+                    : { ...styles.melds, ...styles.meldsEmpty }
+                }
                 aria-label="Your melds"
               >
+                {/* Flowers and seasons sit at the head of the track, set aside as they were drawn. */}
+                {me.bonusTiles.length > 0 && (
+                  <div style={{ ...styles.meld, ...styles.flowerRack }} aria-label="Your flowers" title="花 Flowers">
+                    {me.bonusTiles.map((tile) => (
+                      <TileView key={tile.id} tile={tile} />
+                    ))}
+                  </div>
+                )}
                 {me.melds.map((meld, i) => (
                   <div key={i} style={styles.meld}>
                     {meld.tiles.map((tile) => (
@@ -2696,7 +2802,25 @@ export function GameTable({
               <TileView tile={win.tile} isDrawn />
             </div>
           </div>
-          <FanSummary totalFan={totalFan} patterns={patternLines} selfDrawn={win.selfDrawn} />
+          {state.rules.id === "taiwanese" ? (
+            <TaiSummary
+              totalTai={totalFan}
+              patterns={patternLines}
+              selfDrawn={win.selfDrawn}
+              base={numberRule(state, "base", 50)}
+              perTai={numberRule(state, "perTai", 20)}
+              dealerRepeats={state.round.dealerRepeats}
+              dealerInvolved={
+                win.seat === state.round.dealerSeat
+                  ? "winner"
+                  : win.selfDrawn || payments.some((p) => p.from === state.round.dealerSeat)
+                    ? "maybe"
+                    : "none"
+              }
+            />
+          ) : (
+            <FanSummary totalFan={totalFan} patterns={patternLines} selfDrawn={win.selfDrawn} />
+          )}
           <PaymentList payments={payments} state={state} mySeat={mySeat} />
         </ResultCard>
       )}
@@ -2729,6 +2853,18 @@ const TABLE_CSS = `
   grid-template-columns: minmax(0, 1fr);
   grid-template-rows: minmax(0, 1fr);
   overflow: hidden;
+}
+/* Taiwanese hands hold 16 (17 with the draw), three more than Hong Kong's, so every tile is a
+   little smaller to keep the hand on one line. */
+.ourjong-stage[data-hand="16"] {
+  --t: max(16px, min(calc(100cqw / 19.5), calc(100cqh / 18.5)));
+}
+/* Five melds and up to eight flowers can outgrow one line: let the track wrap and grow. */
+.ourjong-stage[data-hand="16"] .ourjong-melds {
+  flex-wrap: wrap !important;
+  row-gap: calc(var(--t) * 0.12);
+  height: auto !important;
+  min-height: calc(var(--tm, var(--t)) * 1.06);
 }
 /* ---------- One overlay language: notices, the roll pill and the result cards ----------
    Dark glass, one blur, one hairline, two radii (panel, and the smaller one that matches the
@@ -2890,6 +3026,12 @@ const TABLE_CSS = `
        plus the bottom row have to fit it. The rivers take whatever height is left over. */
     --o: max(11px, min(calc(var(--tm) * 0.9), calc((100cqh - var(--oj-corner, 0px) - var(--tm) * 1.9) / 16.2)));
   }
+  .ourjong-stage[data-hand="16"] {
+    --tm: max(18px, min(calc(100cqw / 26), calc(100cqh / 11)));
+    --t: calc(var(--tm) * 0.75);
+    --o: max(10px, min(calc(var(--tm) * 0.9), calc((100cqh - var(--oj-corner, 0px) - var(--tm) * 1.9) / 19.2)));
+  }
+  .ourjong-stage[data-hand="16"] .ourjong-melds { min-height: calc(var(--tm) * 1.4); }
   /* The menu coin floats over the top-left corner; both side columns start below it. */
   .ourjong-seat-side { padding-top: var(--oj-corner, 0px); box-sizing: border-box; }
   .ourjong-board {
@@ -3487,6 +3629,21 @@ const styles: Record<string, CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
   },
+  compassFlowers: {
+    position: "absolute",
+    zIndex: 4,
+    bottom: "-18%",
+    right: "-30%",
+    padding: "0.08em 0.3em",
+    borderRadius: 9999,
+    background: "linear-gradient(180deg, #f7d77a, #c9971f)",
+    color: "#3b2a06",
+    fontSize: "0.34em",
+    fontWeight: 800,
+    lineHeight: 1.2,
+    boxShadow: "0 1px 3px rgba(0,0,0,0.5)",
+    whiteSpace: "nowrap",
+  },
   compassNameRow: {
     position: "absolute",
     zIndex: 5,
@@ -3623,6 +3780,11 @@ const styles: Record<string, CSSProperties> = {
     boxShadow: "inset 0 0 0 1px rgba(244,239,224,0.14)",
   },
   meldsEmpty: { background: "transparent", boxShadow: "none" },
+  flowerRack: {
+    borderRadius: 6,
+    boxShadow: "0 0 0 1.5px rgba(242,177,52,0.75)",
+    background: "rgba(242,177,52,0.12)",
+  },
   meld: { display: "flex", flex: "none", gap: "calc(var(--tm, var(--t)) * 0.04)" },
   hand: {
     ["--tile-width" as string]: "var(--tm, var(--t))",

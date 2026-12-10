@@ -1,5 +1,5 @@
 import type { CSSProperties, ReactNode } from "react";
-import { LIMIT_FAN, calculateFan, isLimitFan } from "@ourjong/engine";
+import { LIMIT_FAN, TW_RULES, TW_TAI, TW_TAI_NATIVE, calculateFan, isLimitFan } from "@ourjong/engine";
 import type {
   DragonName,
   SuitName,
@@ -33,6 +33,24 @@ const wind = (name: WindName, n: number): Tile[] =>
   Array.from({ length: n }, () => mk({ kind: "wind", wind: name }));
 const dragon = (name: DragonName, n: number): Tile[] =>
   Array.from({ length: n }, () => mk({ kind: "dragon", dragon: name }));
+const bonus = (kind: "flower" | "season"): Tile[] =>
+  ([1, 2, 3, 4] as const).map((number) => mk({ kind, number }));
+
+/** Taiwanese payments, as the rule set defines them. */
+const twOption = (key: string, fallback: number): number => {
+  const value = TW_RULES.options[key];
+  return typeof value === "number" ? value : fallback;
+};
+const TW_BASE = twOption("base", 50);
+const TW_PER_TAI = twOption("perTai", 20);
+
+/** The tai table, grouped the way players think about them. Every name is checked against TW_TAI. */
+export const TAI_GROUPS: readonly { title: string; names: readonly (keyof typeof TW_TAI)[] }[] = [
+  { title: "How you won", names: ["Self-drawn", "Concealed hand", "Concealed self-draw", "Fully melded", "Kong replacement win", "Robbing a kong", "Last tile drawn", "Last tile discarded"] },
+  { title: "Shape of the hand", names: ["All chows", "All pungs", "Three concealed pungs", "Four concealed pungs", "Five concealed pungs"] },
+  { title: "Suits and honours", names: ["Half flush", "Full flush", "All honors", "Red dragon", "Green dragon", "White dragon", "Small three dragons", "Big three dragons", "Seat wind", "Round wind", "Small four winds", "Big four winds"] },
+  { title: "Flowers", names: ["Own flower", "All four flowers", "All four seasons"] },
+];
 
 /* ---------- Pattern data ---------- */
 
@@ -432,7 +450,8 @@ export function ReferenceGuide() {
             <span style={styles.h1zh}>規則</span> Reference Guide
           </h1>
           <p style={styles.text}>
-            How Hong Kong Old Style Mahjong plays here, and what each winning pattern is worth.
+            How Hong Kong Old Style Mahjong plays here, what each winning pattern is worth, and how
+            Taiwanese 16-tile differs.
           </p>
           <nav style={styles.jump} aria-label="Jump to a section">
             <button type="button" style={styles.jumpButton} onClick={() => scrollTo("rules")}>
@@ -440,6 +459,9 @@ export function ReferenceGuide() {
             </button>
             <button type="button" style={styles.jumpButton} onClick={() => scrollTo("scoring")}>
               Scoring Patterns
+            </button>
+            <button type="button" style={styles.jumpButton} onClick={() => scrollTo("taiwanese")}>
+              Taiwanese 16-tile
             </button>
           </nav>
         </header>
@@ -554,8 +576,8 @@ export function ReferenceGuide() {
                 maximum of {LIMIT_FAN}.
               </li>
               <li>
-                Hong Kong Old Style normally needs at least <strong>3 fan</strong> to win. The game
-                shows your fan but doesn't enforce that minimum yet.
+                Hong Kong Old Style needs at least <strong>3 fan</strong> to win. When a complete
+                hand falls short, the table tells you so instead of offering Hu.
               </li>
               <li>If the wall runs out with no winner, the hand is a draw.</li>
             </ul>
@@ -569,6 +591,65 @@ export function ReferenceGuide() {
           </p>
           {PATTERNS.map((pattern) => (
             <PatternCard key={pattern.id} pattern={pattern} />
+          ))}
+        </Section>
+
+        <Section id="taiwanese" title="Taiwanese 16-tile" zh="台灣">
+          <p style={styles.text}>
+            Pick 台灣 on the Mahjong menu. The table, the bots and the coach play the same way; these
+            are the differences.
+          </p>
+          <RuleCard title="The hand">
+            <p style={styles.text}>
+              You hold <strong>16 tiles</strong> and win with <strong>17</strong>: <strong>5 melds</strong>{" "}
+              and <strong>1 pair</strong>. Chows are still taken only from the player on your left.
+              There is no minimum: any complete hand may win.
+            </p>
+          </RuleCard>
+
+          <RuleCard title="Flowers and seasons 花">
+            <p style={styles.text}>
+              144 tiles: the 136 above plus four flowers and four seasons. Draw one and it is set
+              aside at the head of your melds at once, with a replacement taken from the back of the
+              wall (補花). Each seat owns flower and season number 1 to 4 (East 1, South 2, West 3,
+              North 4).
+            </p>
+            <div style={styles.tileRows}>
+              <div style={styles.tileRow}>
+                {bonus("flower").map(renderTile)}
+                <span style={styles.rowGap} />
+                {bonus("season").map(renderTile)}
+              </div>
+            </div>
+          </RuleCard>
+
+          <RuleCard title="Paying out">
+            <ul style={styles.list}>
+              <li>
+                A hand is worth a number of <strong>tai</strong> (台). Each payer owes{" "}
+                <strong>{TW_BASE}</strong> plus <strong>{TW_PER_TAI}</strong> per tai.
+              </li>
+              <li>On a self-draw everyone pays; on a discard only the discarder does.</li>
+              <li>
+                When the dealer wins or pays, that payment carries <strong>1 extra tai</strong>, plus{" "}
+                <strong>2</strong> for every hand the dealer has kept the deal (連莊).
+              </li>
+            </ul>
+          </RuleCard>
+
+          {TAI_GROUPS.map((group) => (
+            <RuleCard key={group.title} title={group.title}>
+              <ul style={styles.taiList}>
+                {group.names.map((name) => (
+                  <li key={name} style={styles.taiRow}>
+                    <span>
+                      {name} <span style={styles.taiZh}>{TW_TAI_NATIVE[name]}</span>
+                    </span>
+                    <strong style={styles.taiValue}>{TW_TAI[name]} tai</strong>
+                  </li>
+                ))}
+              </ul>
+            </RuleCard>
           ))}
         </Section>
       </div>
@@ -626,6 +707,17 @@ const styles: Record<string, CSSProperties> = {
   },
   h2zh: { fontFamily: SERIF, color: "#f2b134", marginRight: 4 },
   h3: { margin: 0, fontSize: "1.05rem", color: "#f2b134" },
+  taiList: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 4 },
+  taiRow: {
+    display: "flex",
+    justifyContent: "space-between",
+    gap: 12,
+    padding: "5px 0",
+    borderBottom: "1px solid rgba(244,239,224,0.1)",
+    fontSize: "0.95rem",
+  },
+  taiZh: { fontFamily: SERIF, color: "rgba(244,239,224,0.7)", marginLeft: 4 },
+  taiValue: { color: "#f2b134", whiteSpace: "nowrap" },
   card: {
     display: "flex",
     flexDirection: "column",

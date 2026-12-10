@@ -1,5 +1,5 @@
 import { seededRandom } from "./game.ts";
-import type { GameState, SeatIndex } from "./types.ts";
+import type { GameState, RuleSetConfig, SeatIndex } from "./types.ts";
 
 /**
  * The opening dice roll of a hand, worked out by the engine.
@@ -24,6 +24,17 @@ export type DiceTuple = [number, number];
 export const WALL_STACKS_PER_SIDE = 17;
 export const WALL_STACKS = WALL_STACKS_PER_SIDE * 4;
 
+/**
+ * Stacks along each side for a rule set: its whole tile set, two high, in four walls. 17 for
+ * Hong Kong's 136 tiles, 18 for Taiwanese 144 (the eight flowers and seasons add a stack a side).
+ */
+export function wallStacksPerSide(rules: RuleSetConfig): number {
+  const t = rules.tileSet;
+  const faces = t.suits.length * 9 + (t.includeWinds ? 4 : 0) + (t.includeDragons ? 3 : 0);
+  const bonus = (t.includeFlowers ? 4 : 0) + (t.includeSeasons ? 4 : 0);
+  return Math.ceil((faces * t.copiesPerFace + bonus) / 8);
+}
+
 export interface DiceRollResult {
   /** The two dice, in the order they are thrown. */
   readonly dice: DiceTuple;
@@ -35,7 +46,7 @@ export interface DiceRollResult {
   readonly breakerSeat: SeatIndex;
   /** Which stack of that wall opens, 1 to 12, counted from the right-hand end as that seat sees it. */
   readonly breakStack: number;
-  /** The same place on the whole ring of 68 stacks (0-based): breakerSeat * 17 + breakStack - 1. */
+  /** The same place on the whole ring (0-based): breakerSeat * stacks per side + breakStack - 1. */
   readonly breakIndex: number;
 }
 
@@ -48,11 +59,15 @@ export function generateDiceRoll(state: GameState): DiceRollResult {
   const random = seededRandom(`${state.random.seed}|dice|${handNumber}|${dealerRepeats}`);
   const die = () => Math.floor(random() * 6) + 1;
   const dice: DiceTuple = [die(), die()];
-  return resolveDiceRoll(dice, dealerSeat);
+  return resolveDiceRoll(dice, dealerSeat, wallStacksPerSide(state.rules));
 }
 
 /** Works out who breaks the wall, and where, from two dice and the dealer. */
-export function resolveDiceRoll(dice: DiceTuple, dealerSeat: SeatIndex): DiceRollResult {
+export function resolveDiceRoll(
+  dice: DiceTuple,
+  dealerSeat: SeatIndex,
+  stacksPerSide: number = WALL_STACKS_PER_SIDE,
+): DiceRollResult {
   const total = dice[0] + dice[1];
   const breakerSeat = ((dealerSeat + total - 1) % 4) as SeatIndex;
   return {
@@ -61,6 +76,6 @@ export function resolveDiceRoll(dice: DiceTuple, dealerSeat: SeatIndex): DiceRol
     rollerSeat: dealerSeat,
     breakerSeat,
     breakStack: total,
-    breakIndex: breakerSeat * WALL_STACKS_PER_SIDE + total - 1,
+    breakIndex: breakerSeat * stacksPerSide + total - 1,
   };
 }

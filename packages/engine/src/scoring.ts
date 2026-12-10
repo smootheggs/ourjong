@@ -53,15 +53,15 @@ export const LIMIT_HANDS: readonly PatternName[] = ["All Honors", "Thirteen Orph
 const SUIT_ORDER: readonly SuitName[] = ["bamboo", "characters", "dots"];
 const WIND_ORDER: readonly WindName[] = ["east", "south", "west", "north"];
 const DRAGON_ORDER: readonly DragonName[] = ["red", "green", "white"];
-const WIND_BASE = 27;
-const DRAGON_BASE = 31;
+export const WIND_BASE = 27;
+export const DRAGON_BASE = 31;
 const FACE_COUNT = 34;
 
-const isSuitIndex = (i: number) => i < WIND_BASE;
-const isWindIndex = (i: number) => i >= WIND_BASE && i < DRAGON_BASE;
-const isDragonIndex = (i: number) => i >= DRAGON_BASE;
+export const isSuitIndex = (i: number) => i < WIND_BASE;
+export const isWindIndex = (i: number) => i >= WIND_BASE && i < DRAGON_BASE;
+export const isDragonIndex = (i: number) => i >= DRAGON_BASE;
 
-function faceIndex(face: TileFace): number | null {
+export function faceIndex(face: TileFace): number | null {
   switch (face.kind) {
     case "suit":
       return SUIT_ORDER.indexOf(face.suit) * 9 + face.rank - 1;
@@ -77,12 +77,12 @@ function faceIndex(face: TileFace): number | null {
 /* ---------- Groups and decomposition ---------- */
 
 /** A meld reduced to its shape. Kongs count as pungs. A chow's index is its lowest tile. */
-interface Group {
+export interface Group {
   readonly kind: "chow" | "pung";
   readonly index: number;
 }
 
-function meldToGroup(meld: Meld): Group | null {
+export function meldToGroup(meld: Meld): Group | null {
   const indices = meld.tiles.map((t) => faceIndex(t.face));
   if (indices.length === 0 || indices.some((i) => i === null)) return null;
   const nums = indices as number[];
@@ -128,7 +128,7 @@ function splitMelds(counts: number[]): Group[][] {
 }
 
 /** Every pair + melds reading of the concealed tiles. */
-function readings(counts: number[]): Array<{ pair: number; groups: Group[] }> {
+export function readings(counts: number[]): Array<{ pair: number; groups: Group[] }> {
   const out: Array<{ pair: number; groups: Group[] }> = [];
   for (let pair = 0; pair < FACE_COUNT; pair++) {
     if (counts[pair] < 2) continue;

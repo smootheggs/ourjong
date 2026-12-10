@@ -1,3 +1,4 @@
+import { replaceBonus } from "./drawing.ts";
 import type {
   DragonName,
   GameState,
@@ -8,6 +9,7 @@ import type {
   SuitRank,
   Tile,
   TileFace,
+  Wall,
   WindName,
 } from "./types.ts";
 
@@ -41,7 +43,37 @@ export const HKOS_RULES: RuleSetConfig = {
   options: {},
 };
 
+/**
+ * Taiwanese 16-tile (台灣麻將): 144 tiles with four flowers and four seasons, 16-tile hands of five
+ * sets and a pair, chows from the left only, no minimum to win, and payments of a base plus so
+ * much per tai (see scoring-tw.ts). `options.base` and `options.perTai` are the house's numbers.
+ */
+export const TW_RULES: RuleSetConfig = {
+  id: "taiwanese",
+  playerCount: 4,
+  tileSet: {
+    suits: ["bamboo", "characters", "dots"],
+    includeWinds: true,
+    includeDragons: true,
+    includeFlowers: true,
+    includeSeasons: true,
+    copiesPerFace: 4,
+  },
+  handSize: 16,
+  deadWallSize: 16,
+  allowedChows: true,
+  chowFrom: "left-only",
+  multipleWinsOnDiscard: "head-bump",
+  minimumScore: 0,
+  scoringSystem: "tw-tai",
+  options: { base: 50, perTai: 20 },
+};
+
+/** The rule sets the app offers, by id. */
+export const RULE_SETS = { "hk-old-style": HKOS_RULES, taiwanese: TW_RULES } as const;
+
 const SEAT_WINDS: readonly WindName[] = ["east", "south", "west", "north"];
+const FLOWER_NUMBERS = [1, 2, 3, 4] as const;
 const DRAGONS: readonly DragonName[] = ["red", "green", "white"];
 const RANKS: readonly SuitRank[] = [1, 2, 3, 4, 5, 6, 7, 8, 9];
 
@@ -94,6 +126,9 @@ function buildTileSet(rules: RuleSetConfig): Tile[] {
       tiles.push({ id: tiles.length, face, copy });
     }
   }
+  // Flowers and seasons: one of each, after the playing tiles (so HK ids stay 0..135).
+  if (tileSet.includeFlowers) for (const number of FLOWER_NUMBERS) tiles.push({ id: tiles.length, face: { kind: "flower", number }, copy: 0 });
+  if (tileSet.includeSeasons) for (const number of FLOWER_NUMBERS) tiles.push({ id: tiles.length, face: { kind: "season", number }, copy: 0 });
   return tiles;
 }
 
@@ -121,7 +156,7 @@ export function dealNextHand(
   seed: string,
 ): GameState {
   const ids = previous.players.map((p) => p.id) as [string, string, string, string];
-  const fresh = initializeHKOSGame(previous.id, ids, seed);
+  const fresh = initializeGame(previous.rules, previous.id, ids, seed, undefined, round.dealerSeat);
 
   return {
     ...fresh,
@@ -162,7 +197,23 @@ export function initializeHKOSGame(
   seed: string,
   names?: readonly [string, string, string, string],
 ): GameState {
-  const rules = HKOS_RULES;
+  return initializeGame(HKOS_RULES, id, playerIds, seed, names);
+}
+
+/**
+ * A pristine game under any rule set: the HK one above, or Taiwanese 16-tile. With flowers in
+ * the set, every flower dealt is set aside and replaced from the back of the wall before play,
+ * dealer first and round the table (補花), so the hands start as `rules.handSize` playable tiles.
+ * `dealerSeat` only sets that order; dealNextHand re-cuts the winds afterwards.
+ */
+export function initializeGame(
+  rules: RuleSetConfig,
+  id: string,
+  playerIds: readonly [string, string, string, string],
+  seed: string,
+  names?: readonly [string, string, string, string],
+  dealerSeat: SeatIndex = 0,
+): GameState {
   const wall = shuffled(buildTileSet(rules), seededRandom(seed));
 
   const deadWall = wall.slice(0, rules.deadWallSize);
@@ -191,6 +242,26 @@ export function initializeHKOSGame(
     };
   });
 
+  let tiles: Wall = {
+    liveTiles: wall.slice(next),
+    deadWall,
+    deadWallSize: rules.deadWallSize,
+    drawCount: 0,
+    deadDrawCount: 0,
+  };
+  // 補花: flowers dealt into a hand are set aside and replaced, dealer first.
+  for (let k = 0; k < players.length; k++) {
+    const player = players[(dealerSeat + k) % players.length]!;
+    const keep: Tile[] = [];
+    for (const tile of player.hand) {
+      const r = replaceBonus(tile, tiles);
+      tiles = r.wall;
+      player.bonusTiles.push(...r.bonus);
+      if (r.tile !== null) keep.push(r.tile);
+    }
+    player.hand = keep;
+  }
+
   return {
     id,
     rules,
@@ -198,13 +269,7 @@ export function initializeHKOSGame(
     phase: { type: "setup" },
     currentTurn: 0,
     players,
-    wall: {
-      liveTiles: wall.slice(next),
-      deadWall,
-      deadWallSize: rules.deadWallSize,
-      drawCount: 0,
-      deadDrawCount: 0,
-    },
+    wall: tiles,
     lastDiscard: null,
     history: [],
     random: { seed },

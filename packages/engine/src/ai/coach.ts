@@ -1,7 +1,7 @@
 import type { GameState, SeatIndex, Tile } from "../types.ts";
 import { assessThreat, dangerBreakdown, tableViewOf } from "./danger.ts";
 import type { Threat } from "./danger.ts";
-import { evaluateDiscardsExpert } from "./evaluate.ts";
+import { bestDiscard, evaluateDiscardsExpert } from "./evaluate.ts";
 import type { Stance } from "./evaluate.ts";
 import { faceIndexOf } from "./shanten.ts";
 
@@ -81,6 +81,11 @@ function coachPick<T extends { danger: number }>(ranked: readonly T[]): T {
 export function recommendDiscard(state: GameState, seat: SeatIndex): Tile | null {
   const player = state.players[seat];
   if (player.hand.length === 0 && player.drawnTile === null) return null;
+  if (state.rules.handSize >= 16) {
+    // Taiwanese: the most efficient discard toward five sets and a pair.
+    const held = player.drawnTile ? [...player.hand, player.drawnTile] : [...player.hand];
+    return bestDiscard(held, player.melds, 5).tile;
+  }
   return coachPick(rankDiscards(state, seat).ranked).tile;
 }
 

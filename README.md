@@ -1,6 +1,6 @@
 # Ourjong
 
-A game hall for one tablet or phone, fully offline: Hong Kong mahjong (Taiwanese to follow),
+A game hall for one tablet or phone, fully offline: mahjong (Hong Kong Old Style and Taiwanese 16-tile),
 Rummy Tiles, and Game Night (helpers for the board games on your table, and party games to pass
 around). No account, no ads, no network.
 
@@ -8,7 +8,7 @@ around). No account, no ads, no network.
 
 | Folder | What it is |
 | --- | --- |
-| `packages/engine` | Mahjong rules: deal, claims, scoring, payments, bots and the coach. Pure TypeScript, no UI. |
+| `packages/engine` | Mahjong rules (Hong Kong fan and Taiwanese tai): deal, flowers, claims, scoring, payments, bots and the coach. Pure TypeScript, no UI. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
 | `apps/server` | Online rooms (Socket.io). Written and tested, switched off in the app for now. |
 | `android` | A small WebView shell that carries the built game in its APK, with no permissions. |

@@ -56,3 +56,22 @@ test("the hall keeps a mahjong game to resume", async ({ page }) => {
   await page.getByRole("button", { name: "Resume" }).click();
   await expect(page.getByLabel("Your hand")).toBeVisible();
 });
+
+test("Taiwanese deals sixteen-tile hands and keeps the choice", async ({ page }) => {
+  await openMahjong(page);
+  await page.getByRole("radio", { name: /Taiwanese/ }).click();
+  await expect(page.getByText("Taiwanese 16-tile Mahjong")).toBeVisible();
+  await page.getByRole("button", { name: "Start Game" }).click();
+  const hand = page.getByLabel("Your hand");
+  await expect(hand.getByRole("img").first()).toBeVisible();
+  await expect(page.locator(".ourjong-stage")).toHaveAttribute("data-hand", "16");
+  // Sixteen tiles, seventeen while the dealer holds the draw.
+  await expect.poll(async () => hand.getByRole("img").count()).toBeGreaterThanOrEqual(16);
+  expect(await hand.getByRole("img").count()).toBeLessThanOrEqual(17);
+  // No flower stays in a hand: they go to the rack beside the melds.
+  await expect(hand.getByRole("img", { name: /flower|season/i })).toHaveCount(0);
+
+  await page.reload();
+  await page.getByRole("button", { name: "Open Mahjong" }).click();
+  await expect(page.getByRole("radio", { name: /Taiwanese/ })).toHaveAttribute("aria-checked", "true");
+});

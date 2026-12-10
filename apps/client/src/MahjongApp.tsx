@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState } from "react";
 import type { CSSProperties, ReactNode } from "react";
-import { initializeHKOSGame, processAction } from "@ourjong/engine";
+import { RULE_SETS, initializeGame, processAction } from "@ourjong/engine";
 import type { GameAction, GameState, SeatIndex } from "@ourjong/engine";
 import { GameTable } from "./components/GameTable";
 import { Lobby } from "./components/Lobby";
@@ -11,6 +11,7 @@ import { SessionProvider, resolveNames, useSession, useSessionStore } from "./se
 import type { SeatNames } from "./session";
 import { DIFFICULTIES } from "./difficulty";
 import { getSettings, updateSettings, useSettings } from "./settings";
+import type { MahjongRules } from "./settings";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { KitStyles } from "./ui/kit";
@@ -24,11 +25,11 @@ import type { SeatSetup } from "./components/PassAndPlay";
  * Thin wrapper over the engine's pure reducer. The engine throws on illegal moves,
  * so the wrapper keeps the previous state instead of crashing the UI.
  */
-type AppAction = GameAction | { type: "new-game"; seed: string; names?: SeatNames };
+type AppAction = GameAction | { type: "new-game"; seed: string; names?: SeatNames; rules?: MahjongRules };
 
 function gameReducer(state: GameState, action: AppAction): GameState {
   // Starting from the menu always deals a fresh game.
-  if (action.type === "new-game") return createInitialState(action.seed, action.names);
+  if (action.type === "new-game") return createInitialState(action.seed, action.names, action.rules);
   try {
     return processAction(state, action);
   } catch (error) {
@@ -49,8 +50,17 @@ function freshSeed(): string {
   return `${Date.now().toString(36)}-${bytes[0].toString(36)}${bytes[1].toString(36)}`;
 }
 
-function createInitialState(seed: string = freshSeed(), names?: SeatNames): GameState {
-  return initializeHKOSGame("demo-game", ["p1", "p2", "p3", "p4"], seed, names);
+/** The engine's rule set for each choice in Settings. */
+const ENGINE_RULES = { hk: RULE_SETS["hk-old-style"], tw: RULE_SETS.taiwanese } as const;
+
+/** The menu's two rule sets, as the tagline and the picker name them. */
+export const RULES_CHOICES: readonly { id: MahjongRules; label: string; native: string; tagline: string; hint: string }[] = [
+  { id: "hk", label: "Hong Kong", native: "香港", tagline: "Hong Kong Old Style Mahjong", hint: "13 tiles, fan scoring, 3 fan to win" },
+  { id: "tw", label: "Taiwanese", native: "台灣", tagline: "Taiwanese 16-tile Mahjong", hint: "16 tiles, flowers, tai scoring, any hand wins" },
+];
+
+function createInitialState(seed: string = freshSeed(), names?: SeatNames, rules: MahjongRules = "hk"): GameState {
+  return initializeGame(ENGINE_RULES[rules], "demo-game", ["p1", "p2", "p3", "p4"], seed, names);
 }
 
 /** "menu" is the landing screen; the rest are the pages the top bar switches between. */
@@ -128,7 +138,8 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
   const [peekOn, setPeekOn] = useState(false);
   // How strong the bots are. One setting for the whole app, remembered between visits; the tables
   // read it live, so changing it mid-game applies from the bots' next move.
-  const { botLevel } = useSettings();
+  const { botLevel, mahjongRules } = useSettings();
+  const setMahjongRules = useCallback((rules: MahjongRules) => updateSettings({ mahjongRules: rules }), []);
   const setBotLevel = useCallback((level: BotLevel) => updateSettings({ botLevel: level }), []);
   // Emoji floating over each seat (absolute seat numbers). `id` changes on every send so the
   // same emoji can be sent twice in a row and restart its animation.
@@ -189,7 +200,7 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
     if (mode === "local") {
       setCoachOn(getSettings().coachDefault);
       setDealt(true);
-      dispatchToEngine({ type: "new-game", seed: freshSeed(), names: resolveNames(session.names) });
+      dispatchToEngine({ type: "new-game", seed: freshSeed(), names: resolveNames(session.names), rules: getSettings().mahjongRules });
       sessionDispatch({ type: "clear-ledger" });
       setGameMode("local");
     }
@@ -198,7 +209,7 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
   // Pass & Play: the seats are chosen, deal a fresh game.
   const dealHotseat = () => {
     setDealt(true);
-    dispatchToEngine({ type: "new-game", seed: freshSeed(), names: resolveNames(session.names) });
+    dispatchToEngine({ type: "new-game", seed: freshSeed(), names: resolveNames(session.names), rules: getSettings().mahjongRules });
     sessionDispatch({ type: "clear-ledger" });
     setGameMode("hotseat");
     setView("play");
@@ -234,6 +245,8 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
           onOpen={setView}
           botLevel={botLevel}
           onBotLevel={setBotLevel}
+          rules={mahjongRules}
+          onRules={setMahjongRules}
           onHall={onExit}
         />
       </div>
@@ -730,6 +743,8 @@ function MainMenu({
   onOpen,
   botLevel,
   onBotLevel,
+  rules,
+  onRules,
   onHall,
 }: {
   mode: Mode;
@@ -739,8 +754,11 @@ function MainMenu({
   onOpen: (view: View) => void;
   botLevel: BotLevel;
   onBotLevel: (level: BotLevel) => void;
+  rules: MahjongRules;
+  onRules: (rules: MahjongRules) => void;
   onHall: () => void;
 }) {
+  const ruleChoice = RULES_CHOICES.find((r) => r.id === rules) ?? RULES_CHOICES[0];
   return (
     <main className="oj-menu" style={styles.menu}>
       <button type="button" className="oj-link" style={styles.menuHall} onClick={onHall} aria-label="Back to the Game Hall">
@@ -757,7 +775,26 @@ function MainMenu({
           麻
         </div>
         <h1 style={styles.menuTitle}>Ourjong</h1>
-        <p style={styles.menuTagline}>Hong Kong Old Style Mahjong</p>
+        <p style={styles.menuTagline}>{ruleChoice.tagline}</p>
+
+        <div style={styles.menuRules} role="radiogroup" aria-label="Rules">
+          {RULES_CHOICES.map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              role="radio"
+              aria-checked={rules === item.id}
+              title={item.hint}
+              onClick={() => onRules(item.id)}
+              style={rules === item.id ? styles.menuModeOn : styles.menuMode}
+            >
+              <span lang={item.id === "hk" ? "zh-HK" : "zh-TW"} style={styles.menuRuleNative}>
+                {item.native}
+              </span>{" "}
+              {item.label}
+            </button>
+          ))}
+        </div>
 
         <button type="button" className="oj-start" style={styles.menuStart} onClick={onStart}>
           Start Game
@@ -1125,6 +1162,16 @@ const styles: Record<string, CSSProperties> = {
     cursor: "pointer",
     padding: "4px 8px",
   },
+  menuRules: {
+    display: "flex",
+    gap: 3,
+    padding: 3,
+    marginBottom: "clamp(4px, 1.2vmin, 12px)",
+    borderRadius: 9999,
+    background: "rgba(0,0,0,0.3)",
+    boxShadow: "inset 0 1px 3px rgba(0,0,0,0.4)",
+  },
+  menuRuleNative: { fontFamily: '"Noto Serif TC", "Songti TC", serif', fontWeight: 600 },
   menuModes: {
     display: "flex",
     gap: 3,

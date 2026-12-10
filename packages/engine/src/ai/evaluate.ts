@@ -52,13 +52,13 @@ function scoreOf(delta: number, ukeire: number, face: number): number {
 }
 
 /** Tiles that would lower the shanten of `counts` (a hand with a free slot), summed by copies left. */
-function ukeireOf(counts: Uint8Array, meldCount: number, base: number): number {
+function ukeireOf(counts: Uint8Array, meldCount: number, base: number, sets = 4): number {
   let total = 0;
   for (let face = 0; face < FACE_COUNT; face++) {
     const left = 4 - counts[face];
     if (left <= 0) continue;
     counts[face]++;
-    if (shantenOfCounts(counts, meldCount) < base) total += left;
+    if (shantenOfCounts(counts, meldCount, true, sets) < base) total += left;
     counts[face]--;
   }
   return total;
@@ -69,10 +69,10 @@ function ukeireOf(counts: Uint8Array, meldCount: number, base: number): number {
  * best first. Equal scores keep later tiles first, so a freshly drawn tile goes before an
  * identical one already in the hand.
  */
-export function evaluateDiscards(hand: readonly Tile[], melds: readonly Meld[]): DiscardScore[] {
+export function evaluateDiscards(hand: readonly Tile[], melds: readonly Meld[], sets = 4): DiscardScore[] {
   const meldCount = melds.length;
   const counts = countsOfTiles(hand);
-  const before = shantenOfCounts(counts, meldCount);
+  const before = shantenOfCounts(counts, meldCount, true, sets);
 
   // Work per distinct face: a hand holds at most 14 tiles, so at most 14 faces.
   const shantenByFace = new Map<number, number>();
@@ -81,7 +81,7 @@ export function evaluateDiscards(hand: readonly Tile[], melds: readonly Meld[]):
     const face = faceIndexOf(tile.face);
     if (face < 0 || shantenByFace.has(face)) continue;
     counts[face]--;
-    const after = shantenOfCounts(counts, meldCount);
+    const after = shantenOfCounts(counts, meldCount, true, sets);
     counts[face]++;
     shantenByFace.set(face, after);
     if (after < best) best = after;
@@ -91,7 +91,7 @@ export function evaluateDiscards(hand: readonly Tile[], melds: readonly Meld[]):
   for (const [face, after] of shantenByFace) {
     if (after !== best) continue;
     counts[face]--;
-    ukeireByFace.set(face, ukeireOf(counts, meldCount, after));
+    ukeireByFace.set(face, ukeireOf(counts, meldCount, after, sets));
     counts[face]++;
   }
 
@@ -112,9 +112,9 @@ export function evaluateDiscards(hand: readonly Tile[], melds: readonly Meld[]):
 }
 
 /** The discard Level 1 plays: the top of `evaluateDiscards`. */
-export function bestDiscard(hand: readonly Tile[], melds: readonly Meld[]): DiscardScore {
+export function bestDiscard(hand: readonly Tile[], melds: readonly Meld[], sets = 4): DiscardScore {
   if (hand.length === 0) throw new Error("Cannot discard from an empty hand");
-  return evaluateDiscards(hand, melds)[0];
+  return evaluateDiscards(hand, melds, sets)[0];
 }
 
 /**
@@ -122,23 +122,23 @@ export function bestDiscard(hand: readonly Tile[], melds: readonly Meld[]): Disc
  * needs none (its replacement tile comes from the dead wall). `hand` is the concealed tiles
  * WITHOUT the claimed discard, as in `ClaimOption.usingTiles`.
  */
-export function shantenAfterClaim(hand: readonly Tile[], melds: readonly Meld[], option: ClaimOption): number {
+export function shantenAfterClaim(hand: readonly Tile[], melds: readonly Meld[], option: ClaimOption, sets = 4): number {
   const counts = countsOfTiles(hand);
   for (const tile of option.usingTiles) {
     const face = faceIndexOf(tile.face);
     if (face >= 0) counts[face]--;
   }
   const meldCount = melds.length + 1;
-  if (option.kind === "kong") return shantenOfCounts(counts, meldCount);
+  if (option.kind === "kong") return shantenOfCounts(counts, meldCount, true, sets);
 
   let best = Infinity;
   for (let face = 0; face < FACE_COUNT; face++) {
     if (counts[face] === 0) continue;
     counts[face]--;
-    best = Math.min(best, shantenOfCounts(counts, meldCount));
+    best = Math.min(best, shantenOfCounts(counts, meldCount, true, sets));
     counts[face]++;
   }
-  return best === Infinity ? shantenOfCounts(counts, meldCount) : best;
+  return best === Infinity ? shantenOfCounts(counts, meldCount, true, sets) : best;
 }
 
 /** When two claims are equally close to winning, the bigger meld goes first. */

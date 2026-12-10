@@ -66,30 +66,34 @@ let sCounts: Uint8Array = new Uint8Array(0);
 let sBase = 0;
 let sLen = 0;
 let sSuited = false;
-let sOut = new Int8Array(10);
+let sOut = new Int8Array(12);
+/** Sets a winning hand needs: 4 (13-tile rules) or 5 (Taiwanese 16-tile). */
+let S = 4;
+/** Stride of the tables: one slot per set count, 0..S. */
+let W = 5;
 
 /**
- * `out[pair * 5 + sets]` = the most partials that can sit beside `sets` complete sets in this
+ * `out[pair * W + sets]` = the most partials that can sit beside `sets` complete sets in this
  * group, with (`pair` = 1) or without a pair taken from it; -1 when that combination is
- * impossible. Sets and partials are capped at four between them, which is all a hand can use.
+ * impossible. Sets and partials are capped at S between them, which is all a hand can use.
  */
 function dfs(i: number, sets: number, partials: number, pair: number): void {
   while (i < sLen && sCounts[sBase + i] === 0) i++;
   if (i >= sLen) {
-    const k = pair * 5 + sets;
+    const k = pair * W + sets;
     if (partials > sOut[k]) sOut[k] = partials;
     return;
   }
   const at = sBase + i;
   const n = sCounts[at];
-  const room = sets + partials < 4;
+  const room = sets + partials < S;
 
-  if (n >= 3 && sets < 4) {
+  if (n >= 3 && sets < S) {
     sCounts[at] -= 3;
     dfs(i, sets + 1, partials, pair);
     sCounts[at] += 3;
   }
-  if (sSuited && sets < 4 && i + 2 < sLen && sCounts[at + 1] > 0 && sCounts[at + 2] > 0) {
+  if (sSuited && sets < S && i + 2 < sLen && sCounts[at + 1] > 0 && sCounts[at + 2] > 0) {
     sCounts[at]--;
     sCounts[at + 1]--;
     sCounts[at + 2]--;
@@ -125,9 +129,9 @@ function dfs(i: number, sets: number, partials: number, pair: number): void {
   sCounts[at]++;
 }
 
-const tab = new Int8Array(10);
-let dpA = new Int8Array(10);
-let dpB = new Int8Array(10);
+const tab = new Int8Array(12);
+let dpA = new Int8Array(12);
+let dpB = new Int8Array(12);
 
 function scanGroup(counts: Uint8Array, base: number, len: number, suited: boolean): boolean {
   let any = false;
@@ -161,7 +165,9 @@ export function orphansShanten(counts: Uint8Array): number {
  *
  * Note: it reads `counts` but leaves it unchanged when it returns.
  */
-export function shantenOfCounts(counts: Uint8Array, meldCount = 0, special = true): number {
+export function shantenOfCounts(counts: Uint8Array, meldCount = 0, special = true, targetSets = 4): number {
+  S = targetSets === 5 ? 5 : 4;
+  W = S + 1;
   dpA.fill(-1);
   dpA[0] = 0; // no pair, no sets, no partials yet
 
@@ -170,14 +176,14 @@ export function shantenOfCounts(counts: Uint8Array, meldCount = 0, special = tru
     if (!found) continue;
     dpB.fill(-1);
     for (let p1 = 0; p1 < 2; p1++) {
-      for (let m1 = 0; m1 < 5; m1++) {
-        const a = dpA[p1 * 5 + m1];
+      for (let m1 = 0; m1 < W; m1++) {
+        const a = dpA[p1 * W + m1];
         if (a < 0) continue;
         for (let p2 = 0; p1 + p2 < 2; p2++) {
-          for (let m2 = 0; m1 + m2 < 5; m2++) {
-            const b = tab[p2 * 5 + m2];
+          for (let m2 = 0; m1 + m2 < W; m2++) {
+            const b = tab[p2 * W + m2];
             if (b < 0) continue;
-            const k = (p1 | p2) * 5 + m1 + m2;
+            const k = (p1 | p2) * W + m1 + m2;
             if (a + b > dpB[k]) dpB[k] = a + b;
           }
         }
@@ -188,24 +194,25 @@ export function shantenOfCounts(counts: Uint8Array, meldCount = 0, special = tru
     dpB = swap;
   }
 
-  let best = 8;
-  const maxSets = Math.max(0, 4 - meldCount);
+  let best = 2 * S;
+  const maxSets = Math.max(0, S - meldCount);
   for (let p = 0; p < 2; p++) {
     for (let m = 0; m <= maxSets; m++) {
-      const partials = dpA[p * 5 + m];
+      const partials = dpA[p * W + m];
       if (partials < 0) continue;
       const sets = m + meldCount;
-      const usable = Math.min(partials, Math.max(0, 4 - sets));
-      const value = 8 - 2 * sets - usable - p;
+      const usable = Math.min(partials, Math.max(0, S - sets));
+      const value = 2 * S - 2 * sets - usable - p;
       if (value < best) best = value;
     }
   }
 
-  if (special && meldCount === 0) best = Math.min(best, orphansShanten(counts));
+  // Thirteen Orphans only exists in 13-tile rules.
+  if (special && meldCount === 0 && S === 4) best = Math.min(best, orphansShanten(counts));
   return best;
 }
 
 /** Shanten of a list of tiles. See `shantenOfCounts`. Named apart from the older `shanten` in ai.ts. */
-export function calcShanten(tiles: readonly Tile[], meldCount = 0, special = true): number {
-  return shantenOfCounts(countsOfTiles(tiles), meldCount, special);
+export function calcShanten(tiles: readonly Tile[], meldCount = 0, special = true, targetSets = 4): number {
+  return shantenOfCounts(countsOfTiles(tiles), meldCount, special, targetSets);
 }

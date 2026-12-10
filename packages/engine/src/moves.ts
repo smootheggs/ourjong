@@ -7,7 +7,9 @@ import {
   pongTiles,
 } from "./evaluator.ts";
 import { dealNextHand } from "./game.ts";
+import { replaceBonus, takeDeadWallTile } from "./drawing.ts";
 import { applyPayments, calculateFan, patternLabels, settleWin } from "./scoring.ts";
+import { calculateTai, settleTai, taiLabels } from "./scoring-tw.ts";
 import type {
   ClaimAction,
   ClaimOption,
@@ -75,6 +77,38 @@ function startDraw(state: GameState, seat: SeatIndex): GameState {
   return state.wall.liveTiles.length === 0
     ? { ...next, phase: { type: "hand-end", reason: "exhaustive-draw" } }
     : { ...next, phase: { type: "draw", seat } };
+}
+
+/* ---------- Drawing (with flower replacement) ---------- */
+
+/**
+ * A draw for `seat`: from the front of the live wall, or a replacement from the back after a
+ * kong. Flowers and seasons drawn either way are set aside and replaced (補花). `tile` is null
+ * when the wall ran out while replacing.
+ */
+function drawFor(state: GameState, from: "live" | "dead"): { tile: Tile | null; wall: Wall; bonus: Tile[] } {
+  let tile: Tile;
+  let wall: Wall;
+  if (from === "live") {
+    const [top, ...liveTiles] = state.wall.liveTiles;
+    if (top === undefined) throw new Error("Cannot draw: live wall is empty");
+    tile = top;
+    wall = { ...state.wall, liveTiles, drawCount: state.wall.drawCount + 1 };
+  } else {
+    const taken = takeDeadWallTile(state.wall);
+    tile = taken.tile;
+    wall = taken.wall;
+  }
+  return replaceBonus(tile, wall);
+}
+
+/** Adds flowers set aside during a draw to `seat`'s bonus tiles. */
+const withBonus = (players: readonly Player[], seat: SeatIndex, bonus: readonly Tile[]): Player[] =>
+  bonus.length === 0 ? [...players] : players.map((p) => (p.seat === seat ? { ...p, bonusTiles: [...p.bonusTiles, ...bonus] } : p));
+
+/** The wall ran dry while replacing flowers: the hand is a draw (流局). */
+function wallRanDry(state: GameState, wall: Wall, players: Player[], history: GameAction[]): GameState {
+  return { ...state, wall, players, history, phase: { type: "hand-end", reason: "exhaustive-draw" } };
 }
 
 /* ---------- Clocks ---------- */
@@ -207,15 +241,19 @@ function handleHandStart(state: GameState, action: SystemAction): GameState {
   }
 
   const seat = state.currentTurn;
-  const [tile, ...liveTiles] = state.wall.liveTiles;
-  if (tile === undefined) {
+  if (state.wall.liveTiles.length === 0) {
     throw new Error("Cannot draw: live wall is empty");
   }
+  const drawn = drawFor(state, "live");
 
   // Timestamps are optional and never generated here, so the reducer stays deterministic.
   // A caller may supply one via the system action's payload.
   const ts = action.payload?.timestamp;
   const timestamp = typeof ts === "number" ? ts : undefined;
+
+  const players = withBonus(state.players, seat, drawn.bonus);
+  if (drawn.tile === null) return wallRanDry(state, drawn.wall, players, state.history);
+  const tile = drawn.tile;
 
   const draw: DrawAction = {
     type: "draw",
@@ -223,18 +261,14 @@ function handleHandStart(state: GameState, action: SystemAction): GameState {
     seat,
     ...(timestamp !== undefined ? { timestamp } : {}),
     tile,
-    fromDeadWall: false,
+    fromDeadWall: drawn.bonus.length > 0,
   };
 
   return {
     ...state,
     phase: { type: "action", seat, ...turnClock(state, timestamp) },
-    wall: {
-      ...state.wall,
-      liveTiles,
-      drawCount: state.wall.drawCount + 1,
-    },
-    players: state.players.map((p) => (p.seat === seat ? { ...p, drawnTile: tile } : p)),
+    wall: drawn.wall,
+    players: players.map((p) => (p.seat === seat ? { ...p, drawnTile: tile } : p)),
     history: [...state.history, draw],
   };
 }
@@ -264,22 +298,22 @@ function handleDraw(state: GameState, action: DrawAction): GameState {
     throw new Error("Player already holds a drawn tile");
   }
 
-  const [tile, ...liveTiles] = state.wall.liveTiles;
-  if (tile === undefined) {
+  if (state.wall.liveTiles.length === 0) {
     throw new Error("Cannot draw: live wall is empty");
   }
+  const drawn = drawFor(state, "live");
+  const players = withBonus(state.players, seat, drawn.bonus);
+  if (drawn.tile === null) return wallRanDry(state, drawn.wall, players, [...state.history, action]);
+  const tile = drawn.tile;
 
-  const recorded: DrawAction = { ...action, tile, fromDeadWall: false };
+  // A flower replacement comes from the back of the wall: recorded as such.
+  const recorded: DrawAction = { ...action, tile, fromDeadWall: drawn.bonus.length > 0 };
 
   return {
     ...state,
     phase: { type: "action", seat, ...turnClock(state, action.timestamp) },
-    wall: {
-      ...state.wall,
-      liveTiles,
-      drawCount: state.wall.drawCount + 1,
-    },
-    players: state.players.map((p) => (p.seat === seat ? { ...p, drawnTile: tile } : p)),
+    wall: drawn.wall,
+    players: players.map((p) => (p.seat === seat ? { ...p, drawnTile: tile } : p)),
     history: [...state.history, recorded],
   };
 }
@@ -311,7 +345,54 @@ export function canWinWithMinimum(
   rules: RuleSetConfig,
   round: RoundInfo,
 ): boolean {
-  return canWin(player.hand, tile) && seatFanForWin(player, tile, round) >= rules.minimumScore;
+  if (!canWin(player.hand, tile)) return false;
+  if (isTaiwanese(rules)) {
+    // No minimum: any five sets and a pair (calculateTai checks the shape).
+    return calculateTai(player.hand, player.melds, tile, { seatWind: player.seatWind, prevailingWind: round.prevailingWind, selfDrawn: false }) !== null;
+  }
+  return seatFanForWin(player, tile, round) >= rules.minimumScore;
+}
+
+/** A number from the rules' free-form options, or `fallback`. */
+const numberOption = (rules: RuleSetConfig, key: string, fallback: number): number => {
+  const v = rules.options[key];
+  return typeof v === "number" && Number.isFinite(v) ? v : fallback;
+};
+
+/** Taiwanese 16-tile scores in tai (scoring-tw.ts); everything else in Hong Kong fan. */
+export const isTaiwanese = (rules: RuleSetConfig): boolean => rules.scoringSystem === "tw-tai";
+
+/** A scored win, whichever system: the total, the pattern names and labels ready to print. */
+interface ScoredWin {
+  readonly result: ScoringResult;
+  readonly labels: string[];
+}
+
+/** How a win happened, for the systems that care (Taiwanese). */
+interface WinHow {
+  readonly selfDrawn: boolean;
+  readonly robbingKong?: boolean;
+  readonly afterKong?: boolean;
+}
+
+/** Scores `seat` winning on `tile` (not yet in its concealed hand). Null: not a winning shape. */
+function scoreWinFor(state: GameState, seat: SeatIndex, tile: Tile, how: WinHow): ScoredWin | null {
+  const player = state.players[seat];
+  if (isTaiwanese(state.rules)) {
+    const tai = calculateTai(player.hand, player.melds, tile, {
+      seatWind: player.seatWind,
+      prevailingWind: state.round.prevailingWind,
+      selfDrawn: how.selfDrawn,
+      ...(how.robbingKong ? { robbingKong: true } : {}),
+      ...(how.afterKong ? { afterKong: true } : {}),
+      lastTile: state.wall.liveTiles.length === 0,
+      flowers: player.bonusTiles,
+    });
+    if (tai === null) return null;
+    return { result: { totalFan: tai.totalTai, patterns: tai.items.map((i) => i.name) }, labels: taiLabels(tai) };
+  }
+  const result = calculateFan([...player.hand], [...player.melds], tile, player.seatWind, state.round.prevailingWind);
+  return { result, labels: patternLabels(result) };
 }
 
 /**
@@ -328,15 +409,8 @@ export function canSelfDrawWin(state: GameState, seat: SeatIndex): boolean {
 }
 
 /** What `seat` scores by winning on `tile`, which has not joined its concealed hand yet. */
-function scoreClaimedWin(state: GameState, seat: SeatIndex, tile: Tile): ScoringResult {
-  const player = state.players[seat];
-  return calculateFan(
-    [...player.hand],
-    [...player.melds],
-    tile,
-    player.seatWind,
-    state.round.prevailingWind,
-  );
+function scoreClaimedWin(state: GameState, seat: SeatIndex, tile: Tile, robbingKong = false): ScoredWin {
+  return scoreWinFor(state, seat, tile, { selfDrawn: false, robbingKong }) ?? { result: { totalFan: 0, patterns: [] }, labels: [] };
 }
 
 /**
@@ -352,18 +426,31 @@ function endHandWithWin(
     chucker?: SeatIndex;
     winningTile?: Tile;
     /** What the hand scored; it sets the payout. */
-    result: ScoringResult;
+    scored: ScoredWin;
   },
   players: Player[],
   currentTurn: SeatIndex,
   history: GameAction[],
 ): GameState {
-  const payments = settleWin(state.rules.playerCount, {
-    winners: [end.winner],
-    selfDrawn: end.reason === "win-self-draw",
-    ...(end.chucker !== undefined ? { chucker: end.chucker } : {}),
-    result: end.result,
-  });
+  const selfDrawn = end.reason === "win-self-draw";
+  const payments = isTaiwanese(state.rules)
+    ? settleTai({
+        playerCount: state.rules.playerCount,
+        winner: end.winner,
+        selfDrawn,
+        ...(end.chucker !== undefined ? { chucker: end.chucker } : {}),
+        handTai: end.scored.result.totalFan,
+        dealerSeat: state.round.dealerSeat,
+        dealerRepeats: state.round.dealerRepeats,
+        base: numberOption(state.rules, "base", 50),
+        perTai: numberOption(state.rules, "perTai", 20),
+      })
+    : settleWin(state.rules.playerCount, {
+        winners: [end.winner],
+        selfDrawn,
+        ...(end.chucker !== undefined ? { chucker: end.chucker } : {}),
+        result: end.scored.result,
+      });
   const scores = applyPayments(state.round.scores, payments);
 
   return {
@@ -376,9 +463,9 @@ function endHandWithWin(
       reason: end.reason,
       winners: [end.winner],
       ...(end.winningTile !== undefined ? { winningTile: end.winningTile } : {}),
-      result: end.result,
-      totalFan: end.result.totalFan,
-      patterns: patternLabels(end.result),
+      result: end.scored.result,
+      totalFan: end.scored.result.totalFan,
+      patterns: end.scored.labels,
       payments,
     },
     history,
@@ -412,22 +499,17 @@ function handleSelfDrawWin(state: GameState, action: WinAction): GameState {
     throw new Error("The hand is not complete");
   }
 
-  const result = calculateFan(
-    [...player.hand],
-    [...player.melds],
-    tile,
-    player.seatWind,
-    state.round.prevailingWind,
-  );
-  if (result.totalFan < state.rules.minimumScore) {
+  const scored = scoreWinFor(state, seat, tile, { selfDrawn: true, afterKong: phase.afterKong === true });
+  if (scored === null) throw new Error("The hand is not complete");
+  if (scored.result.totalFan < state.rules.minimumScore) {
     throw new Error(
-      `Minimum ${state.rules.minimumScore} fan required to win (this hand scores ${result.totalFan})`,
+      `Minimum ${state.rules.minimumScore} fan required to win (this hand scores ${scored.result.totalFan})`,
     );
   }
 
   return endHandWithWin(
     state,
-    { reason: "win-self-draw", winner: seat, winningTile: tile, result },
+    { reason: "win-self-draw", winner: seat, winningTile: tile, scored },
     state.players.map((p) =>
       p.seat === seat ? { ...p, hand: [...p.hand, tile], drawnTile: null } : p,
     ),
@@ -602,36 +684,6 @@ const sameTiles = (a: readonly Tile[], b: readonly Tile[]): boolean => {
 
 const rankOf = (tile: Tile): number => (tile.face.kind === "suit" ? tile.face.rank : 0);
 
-/**
- * Replacement draw after a kong: the last tile of the dead wall (the back of the wall),
- * and `deadDrawCount` goes up.
- *
- * Dead wall balancing: the dead wall is always the final `deadWallSize` tiles of the wall,
- * so after a draw the last tile of the live wall joins its front, keeping it at exactly
- * `deadWallSize` tiles (replacements keep coming from the back). When the live wall is
- * already empty there is nothing to move and the dead wall simply shrinks.
- */
-function takeDeadWallTile(wall: Wall): { tile: Tile; wall: Wall } {
-  const tile = wall.deadWall[wall.deadWall.length - 1];
-  if (tile === undefined) {
-    throw new Error("Cannot draw a replacement tile: the dead wall is empty");
-  }
-
-  const remainingDead = wall.deadWall.slice(0, -1);
-  const lastLive = wall.liveTiles[wall.liveTiles.length - 1];
-  const balanced = lastLive !== undefined;
-
-  return {
-    tile,
-    wall: {
-      ...wall,
-      liveTiles: balanced ? wall.liveTiles.slice(0, -1) : wall.liveTiles,
-      deadWall: balanced ? [lastLive, ...remainingDead] : remainingDead,
-      deadDrawCount: wall.deadDrawCount + 1,
-    },
-  };
-}
-
 /** The history entry for a dead-wall replacement draw. */
 function replacementDrawOf(
   seq: number,
@@ -704,7 +756,7 @@ function handleClaim(state: GameState, action: ClaimAction): GameState {
         winner: seat,
         chucker: declarer,
         winningTile: tile,
-        result: scoreClaimedWin(state, seat, tile),
+        scored: scoreClaimedWin(state, seat, tile, true),
       },
       state.players.map((p) => {
         if (p.seat === seat) return { ...p, hand: [...p.hand, tile] };
@@ -734,7 +786,7 @@ function handleClaim(state: GameState, action: ClaimAction): GameState {
         reason: "win-discard",
         winner: seat,
         chucker: phase.discardedBy,
-        result: scoreClaimedWin(state, seat, tile),
+        scored: scoreClaimedWin(state, seat, tile),
       },
       state.players.map((p) =>
         p.seat === seat ? { ...p, hand: [...p.hand, tile] } : markClaimed(p),
@@ -779,17 +831,20 @@ function handleClaim(state: GameState, action: ClaimAction): GameState {
   }
 
   // Exposed kong: replacement draw from the back of the wall, then back to the action phase.
-  const replacement = takeDeadWallTile(state.wall);
+  const replacement = drawFor(state, "dead");
+  const withFlowers = withBonus(players, seat, replacement.bonus);
+  if (replacement.tile === null) return wallRanDry({ ...state, currentTurn: seat, lastDiscard: null }, replacement.wall, withFlowers, history);
+  const replacementTile = replacement.tile;
   return {
     ...state,
     currentTurn: seat,
     lastDiscard: null,
     wall: replacement.wall,
-    players: players.map((p) => (p.seat === seat ? { ...p, drawnTile: replacement.tile } : p)),
+    players: withFlowers.map((p) => (p.seat === seat ? { ...p, drawnTile: replacementTile } : p)),
     phase: { type: "action", seat, afterKong: true, ...turnClock(state, action.timestamp) },
     history: [
       ...history,
-      replacementDrawOf(history.length, seat, replacement.tile, action.timestamp),
+      replacementDrawOf(history.length, seat, replacementTile, action.timestamp),
     ],
   };
 }
@@ -874,18 +929,19 @@ function finishKong(
   at: number | undefined = action.timestamp,
 ): GameState {
   const seat = state.currentTurn;
-  const replacement = takeDeadWallTile(state.wall);
+  const replacement = drawFor(state, "dead");
+  const players = withBonus(state.players, seat, replacement.bonus).map((p) =>
+    p.seat === seat ? { ...p, hand: plan.remaining, melds: plan.melds } : p,
+  );
+  if (replacement.tile === null) return wallRanDry(state, replacement.wall, players, history);
+  const tile = replacement.tile;
 
   return {
     ...state,
     wall: replacement.wall,
-    players: state.players.map((p) =>
-      p.seat === seat
-        ? { ...p, hand: plan.remaining, drawnTile: replacement.tile, melds: plan.melds }
-        : p,
-    ),
+    players: players.map((p) => (p.seat === seat ? { ...p, drawnTile: tile } : p)),
     phase: { type: "action", seat, afterKong: true, ...turnClock(state, at) },
-    history: [...history, replacementDrawOf(history.length, seat, replacement.tile, at)],
+    history: [...history, replacementDrawOf(history.length, seat, tile, at)],
   };
 }
 

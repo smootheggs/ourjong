@@ -56,6 +56,9 @@ const faanContextOf = (state: GameState, seat: SeatIndex): FaanContext => ({
   minimumFan: state.rules.minimumScore,
 });
 
+/** Sets a winning hand needs under these rules: five for a 16-tile hand, else four. */
+const setsOf = (state: GameState): 4 | 5 => (state.rules.handSize >= 16 ? 5 : 4);
+
 function stamp(state: GameState, options: BotOptions) {
   return {
     seq: state.history.length,
@@ -120,19 +123,22 @@ function chooseClaim(
   const melds = options.filter((o) => o.kind !== "win");
   if (melds.length === 0 || phase.isRobbingKong) return "pass";
 
-  if (level === 2) return chooseFaanClaim(state, seat, melds);
+  // Taiwanese 16-tile: no fan plans to chase (any complete hand wins), so every level claims
+  // by tile efficiency toward five sets and a pair.
+  const sets = setsOf(state);
+  if (sets === 4 && level === 2) return chooseFaanClaim(state, seat, melds);
 
-  if (level === 3) {
+  if (sets === 4 && level === 3) {
     // Folding: far from a win with the table turning dangerous, so do not open the hand up.
     if (isFolding(state, seat)) return "pass";
     return chooseFaanClaim(state, seat, melds);
   }
 
   // Level 1: shanten only, no fan.
-  const current = calcShanten(player.hand, player.melds.length);
+  const current = calcShanten(player.hand, player.melds.length, true, sets);
   let best: { option: ClaimOption; after: number } | null = null;
   for (const option of melds) {
-    const after = shantenAfterClaim(player.hand, player.melds, option);
+    const after = shantenAfterClaim(player.hand, player.melds, option, sets);
     if (after > current + NOVICE_CLAIM_SLACK) continue;
     if (
       best === null ||
@@ -183,6 +189,12 @@ export function getBotAction(
 
     const candidates = player.drawnTile ? [...player.hand, player.drawnTile] : [...player.hand];
     if (candidates.length === 0) return null;
+
+    if (setsOf(state) === 5) {
+      // Taiwanese: discard by tile efficiency toward five sets and a pair (all levels for now).
+      const tile = bestDiscard(candidates, player.melds, 5).tile;
+      return { type: "discard", ...base, seat, tile, fromDraw: player.drawnTile?.id === tile.id };
+    }
     const ctx = faanContextOf(state, seat);
 
     // Level 3 reads the table once: the same view feeds the fold decision and the discard.

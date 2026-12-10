@@ -8,3 +8,5 @@ export * from "./ai.ts";
 export * from "./dice.ts";
 export * from "./ai/index.ts";
 export * from "./ledger.ts";
+export * from "./drawing.ts";
+export * from "./scoring-tw.ts";
