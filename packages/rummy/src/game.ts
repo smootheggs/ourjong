@@ -148,6 +148,23 @@ export function moveTile(state: RummyState, draft: Draft, tileId: number, to: De
   return { table, rack, nextSetId };
 }
 
+/**
+ * Moves several tiles to one place in a single step: a new destination of "new" makes them one
+ * new set together. Tiles that may not go there are skipped, the same as with `moveTile`.
+ */
+export function moveTiles(state: RummyState, draft: Draft, tileIds: readonly number[], to: Destination): Draft {
+  if (tileIds.length === 0) return draft;
+  let d = draft;
+  let target = to;
+  for (const id of tileIds) {
+    const before = d;
+    d = moveTile(state, d, id, target);
+    // The first tile to land founds the new set; the rest join it.
+    if (target.kind === "new" && d !== before) target = { kind: "set", setId: `s${before.nextSetId}` };
+  }
+  return d;
+}
+
 /* ---------- Checking a turn ---------- */
 
 export interface TurnCheck {

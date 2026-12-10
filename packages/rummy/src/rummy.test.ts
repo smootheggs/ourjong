@@ -9,9 +9,11 @@ import {
   commitTurn,
   drawTile,
   moveTile,
+  moveTiles,
   newGame,
   nextRound,
   orderSet,
+  planRack,
   rackPenalty,
   readSet,
   runBots,
@@ -142,6 +144,17 @@ describe("a turn", () => {
     expect(after.end).toEqual({ reason: "out", winner: 0 });
   });
 
+  it("moves several tiles at once, into one new set", () => {
+    const mine = [n("blue", 10), n("blue", 11), n("blue", 12), n("red", 1)];
+    const state = rigged([mine, [n("red", 2)]]);
+    const draft = moveTiles(state, startDraft(state), mine.slice(0, 3).map((t) => t.id), { kind: "new" });
+    expect(draft.table).toHaveLength(1);
+    expect(values(draft.table[0]!.tiles)).toEqual([10, 11, 12]);
+    expect(checkTurn(state, draft)).toMatchObject({ ok: true, meldPoints: 33 });
+    const back = moveTiles(state, draft, [mine[0]!.id, mine[1]!.id], { kind: "rack" });
+    expect(back.rack).toHaveLength(3);
+  });
+
   it("never lets a table tile into a rack", () => {
     const run = [n("black", 7), n("black", 8), n("black", 9)];
     const state = rigged([[n("red", 1)], [n("red", 2)]], [run], [true, true]);
@@ -228,3 +241,36 @@ describe("bots", () => {
     expect(a.pool).toHaveLength(TILE_COUNT - 42);
   });
 });
+
+describe("the rack's sort buttons", () => {
+  it("gathers groups (7 7 7): sets of three or four colours, then pairs, then the rest", () => {
+    const rack = [n("red", 7), n("blue", 7), n("black", 7), n("red", 7), n("red", 3), n("blue", 3), n("orange", 9), J()];
+    const plan = readyPlan(planRack(rack, "groups"));
+    expect(plan.sets).toEqual([["red7", "blue7", "black7"]]);
+    expect(plan.pairs).toEqual([["red3", "blue3"]]);
+    expect(plan.rest).toEqual(["red7", "orange9", "J"]);
+  });
+
+  it("finds runs (7 8 9) in each colour, using a second copy for a second run", () => {
+    const rack = [n("blue", 5), n("blue", 4), n("blue", 6), n("blue", 9), n("blue", 10), n("blue", 5), n("red", 1)];
+    const plan = readyPlan(planRack(rack, "runs"));
+    expect(plan.sets).toEqual([["blue4", "blue5", "blue6"]]);
+    expect(plan.pairs).toEqual([["blue9", "blue10"]]);
+    expect(plan.rest).toEqual(["red1", "blue5"]);
+  });
+
+  it("keeps every tile exactly once", () => {
+    const rack = newGame(people, "plan").seats[0]!.rack;
+    for (const by of ["runs", "groups"] as const) {
+      const plan = planRack(rack, by);
+      const all = [...plan.sets.flat(), ...plan.pairs.flat(), ...plan.rest].map((t) => t.id).sort((a, b) => a - b);
+      expect(all).toEqual(rack.map((t) => t.id).sort((a, b) => a - b));
+      expect(plan.sets.every((s) => readSet(s).ok)).toBe(true);
+    }
+  });
+});
+
+function readyPlan(plan: ReturnType<typeof planRack>) {
+  const name = (t: Tile) => (t.kind === "joker" ? "J" : `${t.colour}${t.value}`);
+  return { sets: plan.sets.map((s) => s.map(name)), pairs: plan.pairs.map((s) => s.map(name)), rest: plan.rest.map(name) };
+}

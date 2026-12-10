@@ -33,6 +33,25 @@ export function removeDie(dice: DiceSet, index: number): DiceSet {
   return dice.filter((_, i) => i !== index);
 }
 
+/** Changes one die to another kind (a d6 to a d20, say). */
+export function setDie(dice: DiceSet, index: number, sides: number): DiceSet {
+  if (index < 0 || index >= dice.length || !(DIE_SIDES as readonly number[]).includes(sides)) return dice;
+  return dice.map((s, i) => (i === index ? sides : s));
+}
+
+/** The next kind of die after this one, round the list: d4 → d6 → … → d20 → d4. */
+export function nextSides(sides: number): number {
+  const i = (DIE_SIDES as readonly number[]).indexOf(sides);
+  return DIE_SIDES[(i + 1) % DIE_SIDES.length]!;
+}
+
+/** A dice set read back from storage: known kinds only, one to six of them, else the fallback. */
+export function parseDice(raw: unknown, fallback: DiceSet): DiceSet {
+  if (!Array.isArray(raw)) return fallback;
+  const dice = raw.filter((s): s is number => (DIE_SIDES as readonly number[]).includes(s as number)).slice(0, MAX_DICE);
+  return dice.length > 0 ? dice : fallback;
+}
+
 /** "2 × d6 + d20" */
 export function describeDice(dice: DiceSet): string {
   const counts = new Map<number, number>();

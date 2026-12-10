@@ -1,16 +1,19 @@
-import { WORD_PACKS, defaultPackIds, parsePlayers } from "@ourjong/night";
-import type { NightPlayer } from "@ourjong/night";
+import { WORD_PACKS, defaultPackIds, parseDice, parsePlayers } from "@ourjong/night";
+import type { DiceSet, NightPlayer } from "@ourjong/night";
 import type { KeyValueStore } from "../settings";
 
 /**
  * What Game Night keeps on the device, and only by choice: the regular group (when "Save as a
- * regular group" is on) and which word packs are on. Tonight's scores and rounds stay in memory.
+ * regular group" is on), which word packs are on, and the dice you last set up. Tonight's scores and
+ * rounds stay in memory.
  */
 export interface NightPrefs {
   readonly saveGroup: boolean;
   readonly groupName: string;
   readonly group: readonly NightPlayer[];
   readonly packIds: readonly string[];
+  /** The Night kit's dice, as you left them: the next night starts with the same set. */
+  readonly dice: DiceSet;
 }
 
 export const NIGHT_KEY = "ourjong.night.v1";
@@ -20,6 +23,7 @@ export const DEFAULT_NIGHT: NightPrefs = {
   groupName: "",
   group: [],
   packIds: [...defaultPackIds()],
+  dice: [6, 6],
 };
 
 export function parseNightPrefs(raw: unknown): NightPrefs {
@@ -32,6 +36,7 @@ export function parseNightPrefs(raw: unknown): NightPrefs {
     groupName: typeof o.groupName === "string" ? o.groupName.slice(0, 24) : "",
     group: saveGroup ? parsePlayers(o.group) : [],
     packIds: [...new Set(packIds)],
+    dice: parseDice(o.dice, DEFAULT_NIGHT.dice),
   };
 }
 

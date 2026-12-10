@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { ReactNode } from "react";
-import { botTurn, commitTurn, drawTile, moveTile, newGame, nextRound, rackPenalty, startDraft } from "@ourjong/rummy";
+import { botTurn, commitTurn, drawTile, moveTiles, newGame, nextRound, rackPenalty, startDraft } from "@ourjong/rummy";
 import type { Destination, Draft, RummyState } from "@ourjong/rummy";
 import { getSettings } from "../settings";
 import { haptic, chime } from "../feedback";
+import { clack } from "../sfx";
+import type { FloatingEmoji } from "../ui/QuickChat";
 import { Glass, GlassButton, GoldButton, TextButton } from "../ui/kit";
 import { CREAM, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
 import { RummySetupScreen } from "./RummySetupScreen";
 import { RummyTable } from "./RummyTable";
-import type { LastMove } from "./RummyTable";
-import { defaultSetup, peopleIn, seatConfigs, sortedOrder } from "./model";
+import type { LastMove, RackSort } from "./RummyTable";
+import { botReaction, defaultSetup, peopleIn, seatConfigs } from "./model";
 import type { RummySetup } from "./model";
 import { RummyCoin } from "./RummyTile";
 
@@ -40,6 +42,19 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   /** The seat whose rack is on screen, once its player has said it's them. */
   const [shown, setShown] = useState<number | null>(null);
   const [orders, setOrders] = useState<Record<number, readonly number[]>>({});
+  /** Each person's rack layout, kept for the whole game. */
+  const [sorts, setSorts] = useState<Record<number, RackSort>>({});
+  const [emojis, setEmojis] = useState<Partial<Record<number, FloatingEmoji>>>({});
+  const showEmoji = useCallback((seat: number, emoji: string) => {
+    setEmojis((current) => ({ ...current, [seat]: { id: (current[seat]?.id ?? 0) + 1, emoji } }));
+  }, []);
+  const clearEmoji = useCallback((seat: number) => {
+    setEmojis((current) => {
+      const next = { ...current };
+      delete next[seat];
+      return next;
+    });
+  }, []);
   const [lastMove, setLastMove] = useState<LastMove | null>(null);
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
@@ -61,6 +76,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
     const g = newGame(seatConfigs(setup), freshSeed());
     setGame(g);
     setOrders({});
+    setSorts({});
     setLastMove(null);
     setShown(null);
     setDraft(null);
@@ -104,9 +120,12 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
       setLastMove({ seat: before.turn, played, text: describe(before, after, played) });
       if (shared) setShown(null);
       if (after.end) chime();
+      // Now and then a bot reacts, with the same quick-chat emoji people use.
+      const reaction = botReaction(before, after, played.length, Math.random);
+      if (reaction) setTimeout(() => showEmoji(reaction.seat, reaction.emoji), 350);
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [shared],
+    [shared, showEmoji],
   );
 
   // Bots move on their own, one at a time, while the table is on screen.
@@ -118,8 +137,10 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
       const plan = botTurn(game, seat.bot!);
       if (plan) {
         const played = seat.rack.filter((t) => !plan.rack.some((u) => u.id === t.id)).map((t) => t.id);
+        clack(played.length > 2 ? "shuffle" : "double");
         finishTurn(game, commitTurn(game, plan), played);
       } else {
+        clack("soft");
         finishTurn(game, drawTile(game), []);
       }
     }, BOT_PAUSE_MS);
@@ -129,6 +150,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   const draw = useCallback(() => {
     if (!game || !draft) return;
     haptic(15);
+    clack("soft");
     finishTurn(game, drawTile(game), []);
   }, [game, draft, finishTurn]);
 
@@ -138,6 +160,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
       const after = commitTurn(game, draft);
       const played = game.seats[game.turn]!.rack.filter((t) => !draft.rack.some((u) => u.id === t.id)).map((t) => t.id);
       haptic([10, 40, 10]);
+      clack("double");
       finishTurn(game, after, played);
     } catch {
       // checkTurn already greys out Done; a race with the clock lands here, and the clock wins.
@@ -162,16 +185,18 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
-  const move = (tileId: number, to: Destination) => {
+  const move = (tileIds: readonly number[], to: Destination) => {
     if (!game || !draft) return;
-    const next = moveTile(game, draft, tileId, to);
-    if (next !== draft) haptic(8);
+    const next = moveTiles(game, draft, tileIds, to);
+    if (next !== draft) {
+      haptic(8);
+      clack(to.kind === "rack" ? "soft" : tileIds.length > 2 ? "shuffle" : "place");
+    }
     setDraft(next);
   };
   const sort = (by: "runs" | "groups") => {
-    if (!game) return;
-    const rack = draft?.rack ?? game.seats[me]!.rack;
-    setOrders((o) => ({ ...o, [me]: sortedOrder(rack, by) }));
+    clack("soft");
+    setSorts((s) => ({ ...s, [me]: by }));
   };
 
   if (!active) return null;
@@ -202,6 +227,10 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
           me={me}
           hideRack={shared && shown === null}
           rackOrder={orders[me] ?? []}
+          sortBy={sorts[me] ?? null}
+          emojis={emojis}
+          onEmoji={(emoji) => showEmoji(me, emoji)}
+          onEmojiDone={clearEmoji}
           lastMove={lastMove}
           deadline={deadline}
           timerMs={setup.timer * 1000}

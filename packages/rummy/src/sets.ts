@@ -105,3 +105,64 @@ export const setPoints = (tiles: readonly Tile[]): number => {
   const reading = readSet(tiles);
   return reading.ok ? reading.points : 0;
 };
+
+/**
+ * What a rack could lay down, for the rack's sort buttons. By "groups" (7 7 7) it gathers one tile
+ * of each colour per number; by "runs" (7 8 9) the longest stretches in each colour. Three or more
+ * make a set; two make a pair worth building on; the rest follow in order. Jokers stay with the
+ * rest, so the player decides where they go.
+ */
+export interface RackPlan {
+  readonly sets: readonly (readonly Tile[])[];
+  readonly pairs: readonly (readonly Tile[])[];
+  readonly rest: readonly Tile[];
+}
+
+export function planRack(rack: readonly Tile[], by: "runs" | "groups"): RackPlan {
+  const numbers = rack.filter((t): t is NumberTile => !isJoker(t));
+  const used = new Set<number>();
+  const sets: Tile[][] = [];
+  const pairs: Tile[][] = [];
+  const take = (tiles: NumberTile[]) => {
+    tiles.forEach((t) => used.add(t.id));
+    (tiles.length >= MIN_SET ? sets : pairs).push(tiles);
+  };
+
+  if (by === "groups") {
+    for (let value = MAX_VALUE; value >= 1; value--) {
+      // A second copy of a colour can start a second group, so go round twice.
+      for (let pass = 0; pass < 2; pass++) {
+        const group: NumberTile[] = [];
+        for (const colour of COLOURS) {
+          const tile = numbers.find((t) => t.value === value && t.colour === colour && !used.has(t.id));
+          if (tile) group.push(tile);
+        }
+        if (group.length >= 2) take(group.slice(0, MAX_GROUP));
+      }
+    }
+  } else {
+    for (const colour of COLOURS) {
+      for (let pass = 0; pass < 2; pass++) {
+        const byValue = new Map<number, NumberTile>();
+        for (const t of numbers) if (t.colour === colour && !used.has(t.id) && !byValue.has(t.value)) byValue.set(t.value, t);
+        const values = [...byValue.keys()].sort((a, b) => a - b);
+        let streak: NumberTile[] = [];
+        const flush = () => {
+          if (streak.length >= 2) take(streak);
+          streak = [];
+        };
+        for (const v of values) {
+          if (streak.length > 0 && v !== (streak[streak.length - 1] as NumberTile).value + 1) flush();
+          streak.push(byValue.get(v)!);
+        }
+        flush();
+      }
+    }
+  }
+  const order = (t: Tile) => (isJoker(t) ? 1000 : by === "groups" ? t.value * 10 + COLOURS.indexOf(t.colour) : COLOURS.indexOf(t.colour) * 100 + t.value);
+  const rest = rack.filter((t) => !used.has(t.id)).sort((a, b) => order(a) - order(b) || a.id - b.id);
+  const setOrder = (s: readonly Tile[]) => order(s[0]!);
+  sets.sort((a, b) => setOrder(a) - setOrder(b));
+  pairs.sort((a, b) => setOrder(a) - setOrder(b));
+  return { sets, pairs, rest };
+}

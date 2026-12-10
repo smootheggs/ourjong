@@ -12,10 +12,12 @@ import {
   pause,
   randomInt,
   remainingMs,
+  nextSides,
   removeDie,
   removeRound,
   restart,
   rollDice,
+  setDie,
   setScore,
   start,
   totals,
@@ -37,6 +39,7 @@ export function KitScreen({
   rng,
   onBack,
   onFirstPlayer,
+  onPlayers,
 }: {
   players: readonly NightPlayer[];
   kit: KitState;
@@ -44,6 +47,8 @@ export function KitScreen({
   rng: Rng;
   onBack: () => void;
   onFirstPlayer: (index: number) => void;
+  /** Opens the players screen (from the empty score pad). */
+  onPlayers: () => void;
 }) {
   const running = isRunning(kit.timer);
   const now = useNow(running);
@@ -97,7 +102,12 @@ export function KitScreen({
             <span style={{ fontFamily: SERIF, fontSize: 22, fontWeight: 700, color: "#3a2e1a" }}>Score pad</span>
             <span style={{ fontFamily: HAND, fontSize: 22, color: "#b23a52" }}>{kit.pad.lowWins ? "lowest total wins" : "highest total wins"}</span>
           </div>
-          <div style={{ overflowX: "auto" }}>
+          {players.length === 0 && (
+            <button type="button" className="ojk-btn" onClick={onPlayers} style={{ ...paperButton(true), flex: "0 0 auto", minHeight: 56 }}>
+              + Add tonight's players to keep score
+            </button>
+          )}
+          <div style={{ overflowX: "auto", display: players.length === 0 ? "none" : undefined }}>
             <table style={{ width: "100%", borderCollapse: "collapse", tableLayout: "fixed", minWidth: 60 + players.length * 64 }}>
               <colgroup>
                 <col style={{ width: 52 }} />
@@ -150,7 +160,7 @@ export function KitScreen({
             </table>
           </div>
           <div style={{ flex: 1 }} />
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <div style={{ display: players.length === 0 ? "none" : "flex", gap: 8, flexWrap: "wrap" }}>
             <button type="button" className="ojk-btn" onClick={() => onKit((k) => ({ ...k, pad: addRound(k.pad) }))} style={paperButton(true)}>
               + Round {kit.pad.rounds.length + 1}
             </button>
@@ -191,9 +201,16 @@ export function KitScreen({
             }}
           >
             {kit.dice.map((sides, i) => (
-              <div key={`${kit.rollId}-${i}`} className={kit.roll ? "night-roll" : undefined}>
+              <button
+                type="button"
+                key={`${kit.rollId}-${i}`}
+                className={kit.roll ? "night-roll ojk-btn" : "ojk-btn"}
+                aria-label={`Die ${i + 1}: d${sides}. Tap for a d${nextSides(sides)}`}
+                onClick={() => onKit((k) => ({ ...k, dice: setDie(k.dice, i, nextSides(sides)), roll: null }))}
+                style={{ background: "none", border: 0, padding: 0, cursor: "pointer" }}
+              >
                 <DieFace sides={sides} face={kit.roll?.faces[i] ?? (sides === 6 ? 6 : sides)} size={kit.dice.length > 3 ? 44 : 60} rotate={((i * 37 + kit.rollId * 13) % 24) - 12} />
-              </div>
+              </button>
             ))}
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, minHeight: 56 }}>
@@ -209,6 +226,33 @@ export function KitScreen({
               <span style={{ fontSize: 15, color: INK_DIM }}>{describeDice(kit.dice)}</span>
             )}
           </div>
+          {/* The dice in play: tap one to change its kind, ✕ to take it off the table. */}
+          <div role="list" aria-label="Your dice" style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
+            {kit.dice.map((sides, i) => (
+              <span key={i} role="listitem" style={{ display: "inline-flex", alignItems: "center", borderRadius: 999, border: "1px solid rgba(242,177,52,0.55)", background: "rgba(242,177,52,0.12)", overflow: "hidden" }}>
+                <button
+                  type="button"
+                  className="ojk-btn"
+                  onClick={() => onKit((k) => ({ ...k, dice: setDie(k.dice, i, nextSides(sides)), roll: null }))}
+                  aria-label={`Die ${i + 1} is a d${sides}; change to d${nextSides(sides)}`}
+                  style={{ minHeight: 40, padding: "0 10px 0 14px", border: 0, background: "transparent", color: "#ffe3a1", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
+                >
+                  d{sides}
+                </button>
+                {kit.dice.length > 1 && (
+                  <button
+                    type="button"
+                    className="ojk-btn"
+                    onClick={() => onKit((k) => ({ ...k, dice: removeDie(k.dice, i), roll: null }))}
+                    aria-label={`Remove die ${i + 1}, the d${sides}`}
+                    style={{ minHeight: 40, minWidth: 34, padding: "0 10px 0 4px", border: 0, background: "transparent", color: INK_DIM, fontSize: 16, cursor: "pointer" }}
+                  >
+                    ✕
+                  </button>
+                )}
+              </span>
+            ))}
+          </div>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
             {DIE_SIDES.map((sides) => (
               <Chip key={sides} on={false} label={`Add a d${sides}`} onClick={() => onKit((k) => ({ ...k, dice: addDie(k.dice, sides), roll: null }))}>
@@ -216,14 +260,9 @@ export function KitScreen({
               </Chip>
             ))}
           </div>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap", justifyContent: "center" }}>
-            {kit.dice.length > 1 && (
-              <GlassButton onClick={() => onKit((k) => ({ ...k, dice: removeDie(k.dice, k.dice.length - 1), roll: null }))} style={{ minHeight: 40 }}>
-                Remove a die
-              </GlassButton>
-            )}
-            {kit.dice.length >= MAX_DICE && <span style={{ fontSize: 13, color: INK_DIM, alignSelf: "center" }}>Six dice at most</span>}
-          </div>
+          <span style={{ fontSize: 13, color: INK_DIM, textAlign: "center" }}>
+            {kit.dice.length >= MAX_DICE ? "Six dice at most. " : ""}Tap a die to change its kind. Your dice are kept for next time.
+          </span>
           <div style={{ flex: 1 }} />
           <GoldButton
             style={{ width: "100%" }}
@@ -245,12 +284,14 @@ export function KitScreen({
               {turnPlayer ? `${turnPlayer.name}'s turn` : "Add players to take turns"}
               {left === 0 ? " · time's up!" : ""}
             </span>
+            <div style={{ width: "100%", maxWidth: 320 }}>
             <Segmented
               label="Time per turn"
               value={kit.timer.durationMs}
               onChange={(ms) => onKit((k) => ({ ...k, timer: newCountdown(ms) }))}
               choices={TIMER_CHOICES.map((ms) => ({ value: ms, label: ms < 60_000 ? `${ms / 1000}s` : `${ms / 60_000}m` }))}
             />
+            </div>
             <div style={{ display: "flex", gap: 8, width: "100%" }}>
               <GlassButton style={{ flex: 1 }} onClick={() => onKit((k) => ({ ...k, timer: isRunning(k.timer) ? pause(k.timer, Date.now()) : left === 0 ? restart(k.timer, Date.now()) : start(k.timer, Date.now()) }))}>
                 {running ? "Pause" : left === 0 ? "Again" : left < kit.timer.durationMs ? "Resume" : "Start"}
@@ -270,6 +311,7 @@ export function KitScreen({
             <FirstPlayerWheel players={players} target={kit.wheel.target} turns={kit.wheel.turns} />
             <div aria-live="polite" style={{ minHeight: 28 }}>
               {kit.wheel.target !== null && players[kit.wheel.target] && <Note size={24}>{players[kit.wheel.target]!.name}, you're up!</Note>}
+              {players.length < 2 && <span style={{ fontSize: 14, color: INK_DIM }}>Add two or more players to spin</span>}
             </div>
             <GlassButton
               disabled={players.length < 2}

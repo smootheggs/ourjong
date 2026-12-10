@@ -17,10 +17,10 @@ export interface KitState {
 
 export const TIMER_CHOICES = [30_000, 60_000, 120_000, 180_000] as const;
 
-export function newKit(playerIds: readonly string[]): KitState {
+export function newKit(playerIds: readonly string[], dice: DiceSet = [6, 6]): KitState {
   return {
     pad: addRound(newScorePad(playerIds)),
-    dice: [6, 6],
+    dice,
     roll: null,
     rollId: 0,
     timer: newCountdown(60_000),

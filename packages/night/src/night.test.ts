@@ -250,3 +250,16 @@ describe("imposter", () => {
     expect(recordRound(EMPTY_MATCH, dealt("l"))).toBe(EMPTY_MATCH);
   });
 });
+
+describe("choosing dice", () => {
+  it("changes a die's kind, cycles through the kinds and reads a saved set back", async () => {
+    const { setDie, nextSides, parseDice } = await import("./dice.ts");
+    expect(setDie([6, 6], 1, 20)).toEqual([6, 20]);
+    expect(setDie([6], 0, 7)).toEqual([6]);
+    expect(nextSides(6)).toBe(8);
+    expect(nextSides(20)).toBe(4);
+    expect(parseDice([20, "x", 3, 6], [6, 6])).toEqual([20, 6]);
+    expect(parseDice([], [6, 6])).toEqual([6, 6]);
+    expect(parseDice("junk", [6])).toEqual([6]);
+  });
+});

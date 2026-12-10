@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Tile } from "@ourjong/rummy";
-import { arrangeRack, clock, defaultSetup, peopleIn, seatConfigs, sortedOrder, withPlayerCount, withSeat } from "./model";
+import { arrangeRack, botReaction, clock, defaultSetup, peopleIn, seatConfigs, sortedOrder, withPlayerCount, withSeat } from "./model";
 
 const t = (id: number, colour: "red" | "blue", value: number): Tile => ({ id, kind: "number", colour, value });
 
@@ -42,5 +42,22 @@ describe("the rack's order", () => {
     expect(clock(42_000)).toBe("0:42");
     expect(clock(120_000)).toBe("2:00");
     expect(clock(-5)).toBe("0:00");
+  });
+});
+
+describe("bot reactions", () => {
+  it("are rare, and come from bots only", async () => {
+    const { newGame } = await import("@ourjong/rummy");
+    const start = newGame([{ name: "Ava" }, { name: "Bot", bot: 2 }], "react");
+    // A big bot play, with luck on its side, gets a reaction from that bot.
+    const big = botReaction({ ...start, turn: 1 }, { ...start, turn: 0 }, 5, () => 0);
+    expect(big).toEqual({ seat: 1, emoji: "😂" });
+    // Out of luck: nothing.
+    expect(botReaction({ ...start, turn: 1 }, { ...start, turn: 0 }, 5, () => 0.99)).toBeNull();
+    // A quiet turn: nothing.
+    expect(botReaction(start, { ...start, turn: 1 }, 1, () => 0)).toBeNull();
+    // A person's big play: a bot claps or grumbles, never the person.
+    const yours = botReaction(start, { ...start, turn: 1 }, 6, () => 0);
+    expect(yours?.seat).toBe(1);
   });
 });

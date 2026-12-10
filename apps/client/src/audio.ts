@@ -1,9 +1,11 @@
 import { getSettings } from "./settings";
+import { clack } from "./sfx";
+import type { Clack } from "./sfx";
 
 /**
  * Central sound hook for the table. Game code calls `playSound("discard")` (and friends) at the
- * moment something happens; which file backs each name lives only here, so swapping in the
- * final sound effects is a one-line change per sound. A missing file, a blocked autoplay or no
+ * moment something happens. Tile sounds are synthesized clacks (sfx.ts); the dice still look for
+ * a file, and the synthesized dice ticks in Dice.tsx cover for it. A missing file, a blocked autoplay or no
  * audio support at all is ignored: the game plays on silently.
  */
 export const SOUND_FILES = {
@@ -25,9 +27,17 @@ export type SoundName = keyof typeof SOUND_FILES;
 
 const VOLUME: Partial<Record<SoundName, number>> = { pass: 0.35, draw: 0.5, dice: 0.6 };
 
+/** The tile sounds are synthesized (sfx.ts), so they play with no files shipped. */
+const SYNTH: Partial<Record<SoundName, Clack>> = { discard: "place", draw: "soft", pass: "soft", claim: "double", win: "shuffle" };
+
 /** Fire-and-forget sound effect. */
 export function playSound(name: SoundName): void {
   if (!getSettings().sound) return;
+  const synth = SYNTH[name];
+  if (synth) {
+    clack(synth);
+    return;
+  }
   try {
     const audio = new Audio(SOUND_FILES[name]);
     audio.volume = VOLUME[name] ?? 0.8;

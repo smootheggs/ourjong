@@ -58,7 +58,7 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
   const [players, setPlayersState] = useState<readonly NightPlayer[]>(() => prefs.group);
   const [view, setView] = useState<NightView>("home");
   const [returnTo, setReturnTo] = useState<NightView>("home");
-  const [kit, setKit] = useState<KitState>(() => newKit(prefs.group.map((p) => p.id)));
+  const [kit, setKit] = useState<KitState>(() => newKit(prefs.group.map((p) => p.id), prefs.dice));
   const [firstPlayer, setFirstPlayer] = useState<number | null>(null);
   const [imposterSettings, setImposterSettings] = useState<ImposterSettings>(DEFAULT_IMPOSTER);
   const [round, setRound] = useState<ImposterRound | null>(null);
@@ -72,6 +72,8 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
   const rng = useMemo(() => freshRng(), []);
 
   useEffect(() => saveNightPrefs(browserStore(), prefs), [prefs]);
+  // The dice you set up become the next night's dice too.
+  useEffect(() => setPrefs((p) => (p.dice.join() === kit.dice.join() ? p : { ...p, dice: kit.dice })), [kit.dice]);
 
   const setPlayers = useCallback((next: readonly NightPlayer[]) => {
     setPlayersState(next);
@@ -154,7 +156,7 @@ export function NightApp({ active, onExit }: { active: boolean; onExit: () => vo
         />
       )}
       {view === "packs" && <PacksScreen packIds={prefs.packIds} onPackIds={(packIds) => setPrefs((p) => ({ ...p, packIds }))} onBack={() => setView(returnTo === "packs" ? "home" : returnTo)} />}
-      {view === "kit" && <KitScreen players={players} kit={kit} onKit={updateKit} rng={rng} onBack={() => setView("home")} onFirstPlayer={setFirstPlayer} />}
+      {view === "kit" && <KitScreen players={players} kit={kit} onKit={updateKit} rng={rng} onBack={() => setView("home")} onFirstPlayer={setFirstPlayer} onPlayers={() => go("players")} />}
       {view === "imposter-setup" && (
         <ImposterSetup
           players={players}

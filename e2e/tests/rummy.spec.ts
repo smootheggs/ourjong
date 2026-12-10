@@ -25,7 +25,7 @@ test("a rack of 14, a tile tapped onto the table, then undone", async ({ page })
   await dealAgainstOneBot(page);
   await expect(rackTiles(page)).toHaveCount(14);
   await rackTiles(page).first().click();
-  await page.getByRole("button", { name: /new set/i }).click();
+  await page.getByRole("button", { name: "Make a new set" }).click();
   await expect(tableTiles(page)).toHaveCount(1);
   await expect(rackTiles(page)).toHaveCount(13);
   await expect(page.getByText("Not a set yet: three tiles at least")).toBeVisible();
@@ -39,13 +39,53 @@ test("a tile dragged to a new set", async ({ page }) => {
   await dealAgainstOneBot(page);
   const tile = rackTiles(page).nth(2);
   const from = (await tile.boundingBox())!;
-  const to = (await page.getByRole("button", { name: /new set/i }).boundingBox())!;
+  const to = (await page.getByRole("button", { name: /drag tiles here/i }).boundingBox())!;
   await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
   await page.mouse.down();
   await page.mouse.move(from.x + 40, from.y - 40, { steps: 4 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
   await page.mouse.up();
   await expect(tableTiles(page)).toHaveCount(1);
+});
+
+test("several tiles selected become one set; the sort frames what the rack could play", async ({ page }) => {
+  await dealAgainstOneBot(page);
+  for (const i of [0, 1, 2]) await rackTiles(page).nth(i).click();
+  await expect(page.getByRole("toolbar", { name: "Selected tiles" })).toContainText("3 selected");
+  await page.getByRole("button", { name: "Make a new set" }).click();
+  await expect(page.getByRole("region", { name: "The table" }).getByRole("group")).toHaveCount(1);
+  await expect(tableTiles(page)).toHaveCount(3);
+  await page.getByRole("button", { name: "Undo turn" }).click();
+
+  await page.getByRole("button", { name: /7 8 9/ }).click();
+  await expect(page.getByRole("button", { name: /7 8 9/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(rackTiles(page)).toHaveCount(14);
+  // Any framed set can go down in one tap.
+  const play = page.getByRole("button", { name: "Play this set on the table" });
+  if ((await play.count()) > 0) {
+    await play.first().click();
+    expect(await tableTiles(page).count()).toBeGreaterThanOrEqual(3);
+  }
+});
+
+test("a dragged tile dropped on bare felt starts a new set", async ({ page }) => {
+  await dealAgainstOneBot(page);
+  const tile = rackTiles(page).nth(4);
+  const from = (await tile.boundingBox())!;
+  const felt = (await page.getByRole("region", { name: "The table" }).boundingBox())!;
+  await page.mouse.move(from.x + from.width / 2, from.y + from.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(from.x + 30, from.y - 30, { steps: 4 });
+  await page.mouse.move(felt.x + felt.width * 0.6, felt.y + felt.height * 0.6, { steps: 8 });
+  await page.mouse.up();
+  await expect(tableTiles(page)).toHaveCount(1);
+});
+
+test("quick chat floats an emoji over your rack", async ({ page }) => {
+  await dealAgainstOneBot(page);
+  await page.getByRole("button", { name: "Quick chat" }).click();
+  await page.getByRole("menuitem", { name: "Send 👏" }).click();
+  await expect(page.locator(".rt-emoji")).toHaveText("👏");
 });
 
 test("drawing passes the turn to the bot and back", async ({ page }) => {

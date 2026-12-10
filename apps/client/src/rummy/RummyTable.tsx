@@ -1,8 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from "react";
-import { INITIAL_MELD, checkTurn, isOwnTile, locate } from "@ourjong/rummy";
+import { INITIAL_MELD, checkTurn, isOwnTile, locate, planRack } from "@ourjong/rummy";
 import type { Destination, Draft, RummyState, Tile } from "@ourjong/rummy";
 import { GLASS_BG, GOLD_DEEP, GOLD_GRADIENT, INK, INK_DIM, LINE, SANS } from "../ui/theme";
+import { QuickChat } from "../ui/QuickChat";
+import type { FloatingEmoji } from "../ui/QuickChat";
 import { RummyCoin, RummyTile } from "./RummyTile";
 import type { TileMark } from "./RummyTile";
 import { arrangeRack, clock } from "./model";
@@ -14,10 +16,19 @@ export interface LastMove {
   readonly text: string;
 }
 
+export type RackSort = "runs" | "groups" | null;
+
 /**
  * The Rummy Tiles table (mockup "Rummy Tiles: the table and your rack"). The sets lie on the felt;
- * your rack sits in a glass tray underneath with the turn's buttons. Tiles move by dragging, or by
- * tapping a tile and then tapping where it goes, which also works from a keyboard.
+ * your rack sits in a glass tray underneath with the turn's buttons.
+ *
+ * Moving tiles, three ways that mix freely:
+ *  - Drag a tile (or, if it's selected, every selected tile) onto a set, onto bare felt for a new
+ *    set, onto the "New set" strip that appears over the rack while dragging, or back to the rack.
+ *  - Tap tiles to select several, then use the bar over the rack: New set, Back to rack, Clear;
+ *    or tap any tile of another set to drop the selection there.
+ *  - After Sort 7 7 7 or Sort 7 8 9, the sets your rack already holds are framed in gold with a
+ *    Play button that lays the whole set down at once.
  */
 export function RummyTable({
   game,
@@ -25,16 +36,20 @@ export function RummyTable({
   me,
   hideRack = false,
   rackOrder,
+  sortBy,
   lastMove,
   deadline,
   timerMs,
   now,
+  emojis,
   onMove,
   onSort,
   onUndo,
   onDraw,
   onDone,
   onMenu,
+  onEmoji,
+  onEmojiDone,
 }: {
   game: RummyState;
   /** The working copy of this turn, when it is your turn; null while someone else plays. */
@@ -44,68 +59,85 @@ export function RummyTable({
   /** Pass & Play between turns: nobody's rack is on screen, and every seat is listed. */
   hideRack?: boolean;
   rackOrder: readonly number[];
+  /** How the rack is laid out: framed sets by number or by colour, or as dealt. */
+  sortBy: RackSort;
   lastMove: LastMove | null;
   deadline: number | null;
   /** The whole length of a turn's clock. */
   timerMs: number;
   now: number;
-  onMove: (tileId: number, to: Destination) => void;
+  /** Quick-chat emoji floating over a seat. */
+  emojis: Partial<Record<number, FloatingEmoji>>;
+  onMove: (tileIds: readonly number[], to: Destination) => void;
   onSort: (by: "runs" | "groups") => void;
   onUndo: () => void;
   onDraw: () => void;
   onDone: () => void;
   onMenu: () => void;
+  onEmoji: (emoji: string) => void;
+  onEmojiDone: (seat: number) => void;
 }) {
   const myTurn = draft !== null && game.turn === me && !game.end;
   const table = draft?.table ?? game.table;
-  const rack = hideRack ? [] : arrangeRack(draft?.rack ?? game.seats[me]!.rack, rackOrder);
+  const rackTiles = hideRack ? [] : (draft?.rack ?? game.seats[me]!.rack);
   const check = myTurn && draft ? checkTurn(game, draft) : null;
   const startRack = new Set(game.seats[me]!.rack.map((t) => t.id));
   const lastPlayed = new Set(lastMove?.played ?? []);
   // The last move's blue rings and words stay until you start changing the table.
   const untouched = !myTurn || draft === null || draft.table === game.table;
 
-  const [selected, setSelected] = useState<number | null>(null);
+  const [selected, setSelected] = useState<readonly number[]>([]);
   useEffect(() => {
-    if (!myTurn) setSelected(null);
+    if (!myTurn) setSelected([]);
   }, [myTurn]);
 
   /* ---------- Moving tiles ---------- */
 
-  const movable = (tileId: number) => myTurn && (isOwnTile(game, tileId) || table.some((s) => s.tiles.some((t) => t.id === tileId)));
+  const onTable = (tileId: number) => table.some((s) => s.tiles.some((t) => t.id === tileId));
+  const movable = (tileId: number) => myTurn && (isOwnTile(game, tileId) || onTable(tileId));
   const where = (tileId: number) => (draft ? locate(draft, tileId) : null);
-  const move = (tileId: number, to: Destination) => {
-    setSelected(null);
-    onMove(tileId, to);
+  const canGoToRack = (ids: readonly number[]) => ids.length > 0 && ids.every((id) => isOwnTile(game, id) && where(id)?.in === "set");
+  const move = (ids: readonly number[], to: Destination) => {
+    setSelected([]);
+    onMove(ids, to);
   };
 
-  // Tap a tile, then tap where it goes. Tapping a tile in another set moves the selected one there.
+  // A tap selects or unselects a tile; with tiles selected, a tap on a tile in some other set
+  // drops the selection into that set.
   const tapTile = (tileId: number) => {
     if (!myTurn) return;
-    if (selected === null || selected === tileId) {
-      setSelected(selected === tileId ? null : tileId);
+    if (selected.includes(tileId)) {
+      setSelected(selected.filter((id) => id !== tileId));
       return;
     }
     const target = where(tileId);
-    const from = where(selected);
-    if (target?.in === "set" && !(from?.in === "set" && from.setId === target.setId)) move(selected, { kind: "set", setId: target.setId });
-    else if (target?.in === "rack" && from?.in === "set" && isOwnTile(game, selected)) move(selected, { kind: "rack" });
-    else setSelected(tileId);
+    if (selected.length > 0 && target?.in === "set") {
+      const fromThisSet = selected.some((id) => {
+        const w = where(id);
+        return w?.in === "set" && w.setId === target.setId;
+      });
+      if (!fromThisSet) {
+        move(selected, { kind: "set", setId: target.setId });
+        return;
+      }
+    }
+    setSelected([...selected, tileId]);
   };
   const tapPlace = (to: Destination) => {
-    if (selected !== null) move(selected, to);
+    if (selected.length > 0) move(selected, to);
   };
 
   // Dragging: past a few pixels a press becomes a drag, and the drop lands on whatever
-  // [data-drop] is under the finger.
-  const drag = useRef<{ tileId: number; x: number; y: number; pointerId: number; moved: boolean } | null>(null);
-  const [ghost, setGhost] = useState<{ tile: Tile; x: number; y: number } | null>(null);
+  // [data-drop] is under the finger. Dragging a selected tile carries the whole selection.
+  const drag = useRef<{ ids: readonly number[]; lead: number; x: number; y: number; pointerId: number; moved: boolean } | null>(null);
+  const [ghost, setGhost] = useState<{ tile: Tile; count: number; x: number; y: number } | null>(null);
   const suppressClick = useRef(false);
-  const allTiles = [...rack, ...table.flatMap((s) => s.tiles)];
+  const allTiles = [...rackTiles, ...table.flatMap((s) => s.tiles)];
 
   const startDrag = (tile: Tile) => (event: ReactPointerEvent<HTMLElement>) => {
     if (!movable(tile.id) || event.button !== 0) return;
-    drag.current = { tileId: tile.id, x: event.clientX, y: event.clientY, pointerId: event.pointerId, moved: false };
+    const ids = selected.includes(tile.id) ? [tile.id, ...selected.filter((id) => id !== tile.id)] : [tile.id];
+    drag.current = { ids, lead: tile.id, x: event.clientX, y: event.clientY, pointerId: event.pointerId, moved: false };
   };
   useEffect(() => {
     const onMoveEvt = (e: PointerEvent) => {
@@ -113,8 +145,8 @@ export function RummyTable({
       if (!d || e.pointerId !== d.pointerId) return;
       if (!d.moved && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) return;
       d.moved = true;
-      const tile = allTiles.find((t) => t.id === d.tileId);
-      if (tile) setGhost({ tile, x: e.clientX, y: e.clientY });
+      const tile = allTiles.find((t) => t.id === d.lead);
+      if (tile) setGhost({ tile, count: d.ids.length, x: e.clientX, y: e.clientY });
     };
     const onUp = (e: PointerEvent) => {
       const d = drag.current;
@@ -126,9 +158,9 @@ export function RummyTable({
       setTimeout(() => (suppressClick.current = false), 0);
       const drop = (document.elementFromPoint(e.clientX, e.clientY) as HTMLElement | null)?.closest<HTMLElement>("[data-drop]")?.dataset.drop;
       if (!drop) return;
-      if (drop === "rack") move(d.tileId, { kind: "rack" });
-      else if (drop === "new") move(d.tileId, { kind: "new" });
-      else if (drop.startsWith("set:")) move(d.tileId, { kind: "set", setId: drop.slice(4) });
+      if (drop === "rack") move(d.ids, { kind: "rack" });
+      else if (drop === "new") move(d.ids, { kind: "new" });
+      else if (drop.startsWith("set:")) move(d.ids, { kind: "set", setId: drop.slice(4) });
     };
     const onCancel = () => {
       drag.current = null;
@@ -144,8 +176,9 @@ export function RummyTable({
     };
   });
 
+  const dragging = (id: number) => ghost !== null && (drag.current?.ids.includes(id) ?? false);
   const markOf = (tile: Tile): TileMark => {
-    if (tile.id === selected) return "selected";
+    if (selected.includes(tile.id)) return "selected";
     if (draft && myTurn && startRack.has(tile.id) && !draft.rack.some((t) => t.id === tile.id)) return "new";
     return lastPlayed.has(tile.id) && untouched ? "last" : "none";
   };
@@ -157,9 +190,15 @@ export function RummyTable({
             if (!suppressClick.current) tapTile(tile.id);
           },
           draggable: true,
-          dragging: ghost?.tile.id === tile.id,
+          dragging: dragging(tile.id),
         }
       : {};
+  const tileOf = (tile: Tile) => <RummyTile key={tile.id} tile={tile} mark={markOf(tile)} {...tileProps(tile)} />;
+
+  /* ---------- The rack's layout ---------- */
+
+  const plan = sortBy ? planRack(rackTiles, sortBy) : null;
+  const plainRack = plan ? [] : arrangeRack(rackTiles, rackOrder);
 
   /* ---------- Layout ---------- */
 
@@ -195,8 +234,8 @@ export function RummyTable({
     >
       <style>{RUMMY_CSS}</style>
 
-      {/* Who's at the table, the pool and the clock. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+      {/* Who's at the table, the pool, the clock and quick chat. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap", position: "relative", zIndex: 5 }}>
         <RummyCoin onClick={onMenu} label="Rummy menu" size={48} />
         <ul aria-label="Players" style={{ display: "flex", gap: 8, flexWrap: "wrap", listStyle: "none", margin: 0, padding: 0 }}>
           {game.seats.map((seat, i) =>
@@ -207,6 +246,7 @@ export function RummyTable({
                 className="rt-pill"
                 style={{
                   ...pill,
+                  position: "relative",
                   border: game.turn === i ? `1.5px solid ${GOLD_DEEP}` : pill.border,
                   boxShadow: game.turn === i ? "0 0 0 3px rgba(242,177,52,0.18)" : undefined,
                 }}
@@ -217,8 +257,13 @@ export function RummyTable({
                 </span>
                 <span style={countChip} aria-label={`${seat.rack.length} tiles`}>
                   {seat.rack.length}
-                  <span className="rt-pill-level"> tile{seat.rack.length === 1 ? "" : "s"}</span>
+                  <span className="rt-pill-level">tile{seat.rack.length === 1 ? "" : "s"}</span>
                 </span>
+                {emojis[i] && (
+                  <span key={emojis[i]!.id} className="rt-emoji" aria-hidden="true" style={{ ...emojiFloat, top: "calc(100% + 2px)" }} onAnimationEnd={() => onEmojiDone(i)}>
+                    {emojis[i]!.emoji}
+                  </span>
+                )}
               </li>
             ),
           )}
@@ -226,59 +271,62 @@ export function RummyTable({
         <span style={{ flex: 1 }} />
         <span style={{ fontSize: 14, color: INK_DIM }}>Pool {game.pool.length}</span>
         {remainingMs !== null && myTurn && <TimerRing remainingMs={remainingMs} totalMs={timerMs} />}
+        <QuickChat onEmoji={onEmoji} size={48} />
       </div>
 
-      {/* The table. */}
+      {/* The table. Bare felt takes a dropped tile as a new set. */}
       <section
         aria-label="The table"
         className="rt-table"
+        data-drop={myTurn ? "new" : undefined}
         style={{
           flex: 1,
           minHeight: 0,
           overflowY: "auto",
           borderRadius: 22,
-          background: "rgba(0,0,0,0.16)",
+          background: ghost ? "rgba(242,177,52,0.06)" : "rgba(0,0,0,0.16)",
           boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08), inset 0 10px 40px rgba(0,0,0,0.25)",
           padding: "16px 18px",
           display: "flex",
           flexWrap: "wrap",
           alignContent: "flex-start",
           gap: "14px 22px",
+          position: "relative",
+          transition: "background 160ms ease",
         }}
       >
         {table.length === 0 && !myTurn && <p style={{ margin: "auto", color: INK_DIM, fontSize: 15 }}>The table is empty. The first meld needs {INITIAL_MELD} points.</p>}
         {table.map((set) => {
           const problem = check?.problems.get(set.id);
+          const targetable = selected.length > 0 && !selected.some((id) => set.tiles.some((t) => t.id === id));
           return (
             <div key={set.id} style={{ display: "flex", flexDirection: "column", gap: 6, alignItems: "flex-start" }}>
               <div
                 role="group"
                 aria-label={problem ? `Set: ${problem}` : "Set"}
                 data-drop={`set:${set.id}`}
-                tabIndex={myTurn && selected !== null ? 0 : -1}
+                tabIndex={targetable ? 0 : -1}
                 onClick={(e) => {
-                  if (e.target === e.currentTarget) tapPlace({ kind: "set", setId: set.id });
+                  if (e.target === e.currentTarget && targetable) tapPlace({ kind: "set", setId: set.id });
                 }}
                 onKeyDown={(e) => {
-                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget) {
+                  if ((e.key === "Enter" || e.key === " ") && e.target === e.currentTarget && targetable) {
                     e.preventDefault();
                     tapPlace({ kind: "set", setId: set.id });
                   }
                 }}
-                className={selected !== null ? "rt-target" : undefined}
+                className={targetable ? "rt-target" : undefined}
                 style={{
                   display: "flex",
                   gap: 3,
                   padding: 6,
                   borderRadius: 10,
-                  outline: problem ? "2px dashed #f87171" : undefined,
+                  outline: problem ? "2px dashed #f87171" : targetable ? "1.5px dashed rgba(242,177,52,0.45)" : undefined,
                   outlineOffset: 2,
-                  cursor: selected !== null ? "pointer" : undefined,
+                  cursor: targetable ? "pointer" : undefined,
                 }}
               >
-                {set.tiles.map((tile) => (
-                  <RummyTile key={tile.id} tile={tile} mark={markOf(tile)} {...tileProps(tile)} />
-                ))}
+                {set.tiles.map(tileOf)}
               </div>
               {problem && <span style={{ fontSize: 12, color: "#fecaca" }}>{problem}</span>}
             </div>
@@ -290,15 +338,15 @@ export function RummyTable({
             data-drop="new"
             className="ojk-btn rt-new"
             onClick={() => tapPlace({ kind: "new" })}
-            aria-label={selected !== null ? "Start a new set with the selected tile" : "New set: drag a tile here, or select one first"}
+            aria-label={selected.length > 0 ? "Put the selected tiles in a new set" : "New set: drag tiles here or onto any bare felt"}
             style={{
               alignSelf: "flex-start",
               minWidth: "calc(var(--rt) * 3)",
               height: "calc(var(--rt) * 1.35 + 12px)",
               borderRadius: 10,
-              border: `2px dashed ${selected !== null ? GOLD_DEEP : "rgba(244,239,224,0.28)"}`,
+              border: `2px dashed ${selected.length > 0 ? GOLD_DEEP : "rgba(244,239,224,0.28)"}`,
               background: "transparent",
-              color: selected !== null ? GOLD_DEEP : INK_DIM,
+              color: selected.length > 0 ? GOLD_DEEP : INK_DIM,
               fontFamily: SANS,
               fontSize: 14,
               padding: "0 14px",
@@ -314,76 +362,213 @@ export function RummyTable({
         {lastMove && untouched ? lastMove.text : ""}
       </p>
 
-      {/* Your rack. */}
-      <section
-        aria-label="Your rack"
-        style={{
-          background: GLASS_BG,
-          border: `1px solid ${LINE}`,
-          borderRadius: 18,
-          padding: "12px 16px",
-          display: "flex",
-          gap: 16,
-          alignItems: "center",
-          flexWrap: "wrap",
-        }}
-      >
-        <div
-          className="rt-rack"
-          data-drop="rack"
-          onClick={(e) => {
-            if (e.target === e.currentTarget && selected !== null && where(selected)?.in === "set") tapPlace({ kind: "rack" });
-          }}
-          style={{ flex: "1 1 420px", display: "flex", flexWrap: "wrap", gap: 4, minHeight: "calc(var(--rr) * 1.35)", ["--rt" as string]: "var(--rr)" }}
-        >
-          {rack.map((tile) => (
-            <RummyTile key={tile.id} tile={tile} mark={markOf(tile)} {...tileProps(tile)} />
-          ))}
-          {rack.length === 0 && <span style={{ color: INK_DIM, alignSelf: "center" }}>{hideRack ? "Racks are hidden while the bots play" : "Rack empty"}</span>}
-        </div>
-        <div style={{ flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-end" }}>
-          <span role="status" style={{ fontSize: 13, color: check?.ok ? "#bbf7d0" : INK_DIM, textAlign: "right" }}>
-            {status}
-          </span>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
-            <PillButton onClick={() => onSort("groups")} label="Sort by number: 7 7 7">
-              Sort 7 7 7
-            </PillButton>
-            <PillButton onClick={() => onSort("runs")} label="Sort by colour: 7 8 9">
-              Sort 7 8 9
-            </PillButton>
-            <PillButton onClick={onUndo} disabled={!myTurn}>
-              Undo turn
-            </PillButton>
+      {/* Your rack, with the selection bar and the drag-time "new set" strip just above it. */}
+      <div style={{ position: "relative" }}>
+        {ghost && myTurn && (
+          <div
+            data-drop="new"
+            className="rt-dock"
+            aria-hidden="true"
+            style={{
+              position: "absolute",
+              left: 0,
+              right: 0,
+              bottom: "calc(100% + 8px)",
+              height: 64,
+              borderRadius: 16,
+              border: `2px dashed ${GOLD_DEEP}`,
+              background: "rgba(10,30,24,0.85)",
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              color: "#ffe3a1",
+              fontSize: 15,
+              fontWeight: 600,
+              zIndex: 6,
+            }}
+          >
+            Drop here for a new set
           </div>
-          <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
-            <PillButton onClick={onDraw} disabled={!myTurn} tall>
-              {game.pool.length > 0 ? "Draw a tile" : "Pass"}
-            </PillButton>
-            <button
-              type="button"
-              className="ojk-btn"
-              onClick={onDone}
-              disabled={!check?.ok}
-              aria-label={check?.ok ? "Done" : "Done, when every set on the table is complete"}
-              style={
-                check?.ok
-                  ? { height: 52, padding: "0 30px", borderRadius: 999, border: 0, background: GOLD_GRADIENT, color: "#3a2400", fontFamily: SANS, fontSize: 17, fontWeight: 800, cursor: "pointer", boxShadow: "0 4px 0 #9a6410, 0 8px 18px rgba(0,0,0,0.35)" }
-                  : { height: 52, padding: "0 30px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.06)", color: "rgba(244,239,224,0.6)", fontFamily: SANS, fontSize: 17, fontWeight: 700, opacity: 1 }
-              }
-            >
-              Done
+        )}
+        {selected.length > 0 && myTurn && !ghost && (
+          <div
+            role="toolbar"
+            aria-label="Selected tiles"
+            className="rt-selbar"
+            style={{
+              position: "absolute",
+              left: "50%",
+              bottom: "calc(100% + 8px)",
+              transform: "translateX(-50%)",
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "6px 8px 6px 16px",
+              borderRadius: 999,
+              background: "rgba(10,30,24,0.92)",
+              border: `1px solid ${GOLD_DEEP}`,
+              boxShadow: "0 10px 30px rgba(0,0,0,0.45)",
+              zIndex: 6,
+              whiteSpace: "nowrap",
+            }}
+          >
+            <span style={{ fontSize: 14, fontWeight: 600 }}>{selected.length} selected</span>
+            <button type="button" className="ojk-btn" onClick={() => tapPlace({ kind: "new" })} style={barButton(true)}>
+              Make a new set
+            </button>
+            {canGoToRack(selected) && (
+              <button type="button" className="ojk-btn" onClick={() => tapPlace({ kind: "rack" })} style={barButton(false)}>
+                Back to rack
+              </button>
+            )}
+            <button type="button" className="ojk-btn" onClick={() => setSelected([])} style={barButton(false)} aria-label="Clear the selection">
+              Clear
             </button>
           </div>
-        </div>
-      </section>
+        )}
+        {emojis[me] && !hideRack && (
+          <span key={emojis[me]!.id} className="rt-emoji" aria-hidden="true" style={{ ...emojiFloat, left: 48, bottom: "calc(100% + 6px)" }} onAnimationEnd={() => onEmojiDone(me)}>
+            {emojis[me]!.emoji}
+          </span>
+        )}
+
+        <section
+          aria-label="Your rack"
+          style={{
+            background: GLASS_BG,
+            border: `1px solid ${LINE}`,
+            borderRadius: 18,
+            padding: "12px 16px",
+            display: "flex",
+            gap: 16,
+            alignItems: "center",
+            flexWrap: "wrap",
+          }}
+        >
+          <div
+            className="rt-rack"
+            data-drop="rack"
+            onClick={(e) => {
+              if (e.target === e.currentTarget && canGoToRack(selected)) tapPlace({ kind: "rack" });
+            }}
+            style={{ flex: "1 1 420px", display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "10px 6px", minHeight: "calc(var(--rr) * 1.35)", ["--rt" as string]: "var(--rr)" }}
+          >
+            {plan && (
+              <>
+                {plan.sets.map((set) => (
+                  <RackCluster key={set.map((t) => t.id).join("-")} kind="set" onPlay={myTurn ? () => move(set.map((t) => t.id), { kind: "new" }) : undefined}>
+                    {set.map(tileOf)}
+                  </RackCluster>
+                ))}
+                {plan.pairs.map((pair) => (
+                  <RackCluster key={pair.map((t) => t.id).join("-")} kind="pair">
+                    {pair.map(tileOf)}
+                  </RackCluster>
+                ))}
+                {plan.rest.map(tileOf)}
+              </>
+            )}
+            {!plan && plainRack.map(tileOf)}
+            {rackTiles.length === 0 && <span style={{ color: INK_DIM, alignSelf: "center" }}>{hideRack ? "Racks are hidden while the bots play" : "Rack empty"}</span>}
+          </div>
+          <div style={{ flex: "1 1 280px", display: "flex", flexDirection: "column", gap: 10, alignItems: "flex-end" }}>
+            <span role="status" style={{ fontSize: 13, color: check?.ok ? "#bbf7d0" : INK_DIM, textAlign: "right" }}>
+              {status}
+            </span>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "flex-end" }}>
+              <PillButton onClick={() => onSort("groups")} label="Sort by number and frame the groups: 7 7 7" pressed={sortBy === "groups"}>
+                Sort 7 7 7
+              </PillButton>
+              <PillButton onClick={() => onSort("runs")} label="Sort by colour and frame the runs: 7 8 9" pressed={sortBy === "runs"}>
+                Sort 7 8 9
+              </PillButton>
+              <PillButton onClick={onUndo} disabled={!myTurn}>
+                Undo turn
+              </PillButton>
+            </div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
+              <PillButton onClick={onDraw} disabled={!myTurn} tall>
+                {game.pool.length > 0 ? "Draw a tile" : "Pass"}
+              </PillButton>
+              <button
+                type="button"
+                className="ojk-btn"
+                onClick={onDone}
+                disabled={!check?.ok}
+                aria-label={check?.ok ? "Done" : "Done, when every set on the table is complete"}
+                style={
+                  check?.ok
+                    ? { height: 52, padding: "0 30px", borderRadius: 999, border: 0, background: GOLD_GRADIENT, color: "#3a2400", fontFamily: SANS, fontSize: 17, fontWeight: 800, cursor: "pointer", boxShadow: "0 4px 0 #9a6410, 0 8px 18px rgba(0,0,0,0.35)" }
+                    : { height: 52, padding: "0 30px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.06)", color: "rgba(244,239,224,0.6)", fontFamily: SANS, fontSize: 17, fontWeight: 700, opacity: 1 }
+                }
+              >
+                Done
+              </button>
+            </div>
+          </div>
+        </section>
+      </div>
 
       {ghost && (
         <div aria-hidden="true" style={{ position: "fixed", left: ghost.x, top: ghost.y, transform: "translate(-50%, -60%) rotate(-4deg)", pointerEvents: "none", zIndex: 30, ["--rt" as string]: "var(--rr)" }}>
           <RummyTile tile={ghost.tile} style={{ boxShadow: "0 0 0 2px #f2b134, 0 14px 28px rgba(0,0,0,0.45)" }} />
+          {ghost.count > 1 && (
+            <span style={{ position: "absolute", top: -10, right: -12, minWidth: 24, height: 24, borderRadius: 12, background: GOLD_GRADIENT, color: "#3a2400", fontSize: 13, fontWeight: 800, display: "flex", alignItems: "center", justifyContent: "center", padding: "0 6px", boxShadow: "0 2px 6px rgba(0,0,0,0.4)" }}>
+              {ghost.count}
+            </span>
+          )}
         </div>
       )}
     </main>
+  );
+}
+
+/** A set (gold frame and a Play button) or a pair (a faint frame) that the rack's sort found. */
+function RackCluster({ kind, onPlay, children }: { kind: "set" | "pair"; onPlay?: () => void; children: ReactNode }) {
+  const set = kind === "set";
+  return (
+    <div
+      role="group"
+      aria-label={set ? "A set you could play" : "A pair: one tile short of a set"}
+      style={{
+        position: "relative",
+        display: "flex",
+        gap: 3,
+        padding: set ? "5px 5px 5px" : 5,
+        borderRadius: 12,
+        background: set ? "rgba(242,177,52,0.14)" : "rgba(255,255,255,0.04)",
+        boxShadow: set ? `inset 0 0 0 1.5px ${GOLD_DEEP}` : "inset 0 0 0 1px rgba(244,239,224,0.22)",
+        marginTop: set && onPlay ? 14 : 0,
+      }}
+    >
+      {children}
+      {set && onPlay && (
+        <button
+          type="button"
+          className="ojk-btn"
+          onClick={onPlay}
+          aria-label="Play this set on the table"
+          style={{
+            position: "absolute",
+            top: -14,
+            right: 6,
+            height: 24,
+            padding: "0 10px",
+            borderRadius: 12,
+            border: 0,
+            background: GOLD_GRADIENT,
+            color: "#3a2400",
+            fontFamily: SANS,
+            fontSize: 12,
+            fontWeight: 800,
+            cursor: "pointer",
+            boxShadow: "0 2px 6px rgba(0,0,0,0.35)",
+          }}
+        >
+          Play ▲
+        </button>
+      )}
+    </div>
   );
 }
 
@@ -401,7 +586,7 @@ function TimerRing({ remainingMs, totalMs }: { remainingMs: number; totalMs: num
   );
 }
 
-function PillButton({ children, onClick, disabled, label, tall }: { children: ReactNode; onClick: () => void; disabled?: boolean; label?: string; tall?: boolean }) {
+function PillButton({ children, onClick, disabled, label, tall, pressed }: { children: ReactNode; onClick: () => void; disabled?: boolean; label?: string; tall?: boolean; pressed?: boolean }) {
   return (
     <button
       type="button"
@@ -409,10 +594,11 @@ function PillButton({ children, onClick, disabled, label, tall }: { children: Re
       onClick={onClick}
       disabled={disabled}
       aria-label={label}
+      aria-pressed={pressed}
       style={{
-        background: "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02))",
-        border: "1px solid rgba(255,255,255,0.16)",
-        color: INK,
+        background: pressed ? "rgba(242,177,52,0.16)" : "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02))",
+        border: `1px solid ${pressed ? GOLD_DEEP : "rgba(255,255,255,0.16)"}`,
+        color: pressed ? "#ffe3a1" : INK,
         borderRadius: 999,
         height: tall ? 52 : 44,
         padding: "0 18px",
@@ -428,6 +614,30 @@ function PillButton({ children, onClick, disabled, label, tall }: { children: Re
   );
 }
 
+const barButton = (primary: boolean): CSSProperties => ({
+  height: 38,
+  padding: "0 14px",
+  borderRadius: 999,
+  border: primary ? 0 : "1px solid rgba(255,255,255,0.18)",
+  background: primary ? GOLD_GRADIENT : "transparent",
+  color: primary ? "#3a2400" : INK,
+  fontFamily: SANS,
+  fontSize: 14,
+  fontWeight: primary ? 800 : 500,
+  cursor: "pointer",
+});
+
+const emojiFloat: CSSProperties = {
+  position: "absolute",
+  left: "50%",
+  zIndex: 20,
+  fontSize: "2.6rem",
+  lineHeight: 1,
+  pointerEvents: "none",
+  userSelect: "none",
+  filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.45))",
+};
+
 const pill: CSSProperties = {
   background: "linear-gradient(180deg, rgba(20,40,34,0.82), rgba(8,20,16,0.82))",
   border: "1px solid rgba(255,255,255,0.10)",
@@ -441,6 +651,7 @@ const pill: CSSProperties = {
 };
 
 const countChip: CSSProperties = {
+  gap: 3,
   height: 26,
   minWidth: 26,
   padding: "0 8px",
@@ -461,9 +672,22 @@ const RUMMY_CSS = `
   .rt-pill { height: 38px !important; padding: 0 10px !important; gap: 6px !important; }
   .rt-pill-name { font-size: 13px !important; max-width: 96px !important; }
   .rt-pill-level { display: none; }
+  .rt-selbar { left: 0 !important; right: 0; transform: none !important; justify-content: center; flex-wrap: wrap; white-space: normal !important; border-radius: 18px !important; }
 }
 .rt-tile:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 3px; }
 .rt-target:hover { background: rgba(242,177,52,0.08); }
 .rt-table { scrollbar-width: thin; }
-@media (prefers-reduced-motion: reduce) { .rt-tile { transition: none !important; } }
+.rt-emoji { animation: rt-emoji-rise 2.6s ease-out both; }
+@keyframes rt-emoji-rise {
+  0%   { opacity: 0; transform: translate(-50%, 10px) scale(0.6); }
+  14%  { opacity: 1; transform: translate(-50%, 0) scale(1.12); }
+  26%  { transform: translate(-50%, -6px) scale(1); }
+  72%  { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -46px) scale(1); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rt-tile { transition: none !important; }
+  .rt-emoji { animation-name: rt-emoji-fade; }
+  @keyframes rt-emoji-fade { 0%, 80% { opacity: 1; transform: translate(-50%, 0); } 100% { opacity: 0; transform: translate(-50%, 0); } }
+}
 `;
