@@ -15,6 +15,10 @@ export type MahjongRules = "hk" | "tw" | "jp";
 /** The room around the games: the green felt, OLED black or White. */
 export type ThemeId = "felt" | "oled" | "white";
 export const THEME_IDS: readonly ThemeId[] = ["felt", "oled", "white"];
+/** How the chess board looks: squares and frame (see chess/boardStyles.ts). */
+export type ChessBoardId = "jade" | "walnut" | "ocean" | "graphite";
+/** How the Go board looks (see go/boardStyles.ts). */
+export type GoBoardId = "kaya" | "walnut" | "slate" | "paper";
 
 export interface Settings {
   readonly sound: boolean;
@@ -28,6 +32,14 @@ export interface Settings {
   readonly theme: ThemeId;
   /** Follow the phone instead: White by day, OLED black when the phone is dark. */
   readonly matchPhone: boolean;
+  readonly chessBoard: ChessBoardId;
+  /** Files and ranks on the chess board's edge. */
+  readonly chessCoords: boolean;
+  /** Dots on the squares a picked-up piece can reach. */
+  readonly chessDots: boolean;
+  readonly goBoard: GoBoardId;
+  /** Letters and numbers around the Go board. */
+  readonly goCoords: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,6 +50,11 @@ export const DEFAULT_SETTINGS: Settings = {
   mahjongRules: "hk",
   theme: "felt",
   matchPhone: false,
+  chessBoard: "jade",
+  chessCoords: true,
+  chessDots: true,
+  goBoard: "kaya",
+  goCoords: false,
 };
 
 export const SETTINGS_KEY = "ourjong.settings.v1";
@@ -54,6 +71,12 @@ export interface KeyValueStore {
 const isBotLevel = (v: unknown): v is BotLevel => v === 1 || v === 2 || v === 3;
 const isRules = (v: unknown): v is MahjongRules => v === "hk" || v === "tw" || v === "jp";
 const isTheme = (v: unknown): v is ThemeId => v === "felt" || v === "oled" || v === "white";
+const oneOf =
+  <T extends string>(...ids: readonly T[]) =>
+  (v: unknown): v is T =>
+    typeof v === "string" && (ids as readonly string[]).includes(v);
+const isChessBoard = oneOf<ChessBoardId>("jade", "walnut", "ocean", "graphite");
+const isGoBoard = oneOf<GoBoardId>("kaya", "walnut", "slate", "paper");
 
 /** Any value in, valid settings out: unknown or malformed fields take their default. */
 export function parseSettings(raw: unknown): Settings {
@@ -68,6 +91,11 @@ export function parseSettings(raw: unknown): Settings {
     mahjongRules: isRules(o.mahjongRules) ? o.mahjongRules : DEFAULT_SETTINGS.mahjongRules,
     theme: isTheme(o.theme) ? o.theme : DEFAULT_SETTINGS.theme,
     matchPhone: bool("matchPhone"),
+    chessBoard: isChessBoard(o.chessBoard) ? o.chessBoard : DEFAULT_SETTINGS.chessBoard,
+    chessCoords: bool("chessCoords"),
+    chessDots: bool("chessDots"),
+    goBoard: isGoBoard(o.goBoard) ? o.goBoard : DEFAULT_SETTINGS.goBoard,
+    goCoords: bool("goCoords"),
   };
 }
 

@@ -100,6 +100,37 @@ export function orderSet(tiles: readonly Tile[]): Tile[] {
   return reading.ok ? reading.ordered.slice() : tiles.slice();
 }
 
+/**
+ * The set's tiles in the order a player would lay them out, while it is still being built: a
+ * valid set as `orderSet` gives it; a run in the making low to high, with jokers in the gaps they
+ * could fill; a group in the making by colour; anything else by number, then colour. Leftover
+ * jokers go last. Used after every move, so the table tidies itself as tiles go in and out.
+ */
+export function arrangeSet(tiles: readonly Tile[]): Tile[] {
+  const reading = readSet(tiles);
+  if (reading.ok) return reading.ordered.slice();
+  const numbers = tiles.filter((t): t is NumberTile => !isJoker(t));
+  const jokers = tiles.filter(isJoker);
+  if (numbers.length === 0) return tiles.slice();
+  const byColour = (a: NumberTile, b: NumberTile) => COLOURS.indexOf(a.colour) - COLOURS.indexOf(b.colour);
+  const sameColour = numbers.every((t) => t.colour === numbers[0]!.colour);
+  const sameValue = numbers.every((t) => t.value === numbers[0]!.value);
+  if (sameColour && !sameValue) {
+    const sorted = numbers.slice().sort((a, b) => a.value - b.value || a.id - b.id);
+    const distinct = new Set(sorted.map((t) => t.value)).size === sorted.length;
+    if (!distinct) return [...sorted, ...jokers];
+    const out: Tile[] = [];
+    const spare = jokers.slice();
+    for (let i = 0; i < sorted.length; i++) {
+      if (i > 0) for (let v = sorted[i - 1]!.value + 1; v < sorted[i]!.value && spare.length > 0; v++) out.push(spare.shift()!);
+      out.push(sorted[i]!);
+    }
+    return [...out, ...spare];
+  }
+  if (sameValue) return [...numbers.slice().sort((a, b) => byColour(a, b) || a.id - b.id), ...jokers];
+  return [...numbers.slice().sort((a, b) => a.value - b.value || byColour(a, b) || a.id - b.id), ...jokers];
+}
+
 /** What a set counts toward the first meld (0 when it isn't valid). */
 export const setPoints = (tiles: readonly Tile[]): number => {
   const reading = readSet(tiles);

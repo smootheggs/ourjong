@@ -2,7 +2,8 @@ import { DIFFICULTIES } from "../difficulty";
 import type { ThemeId } from "../settings";
 import { resetSettings, updateSettings, useSettings } from "../settings";
 import { Glass, GlassButton, Row, Screen, ScreenHeader, SectionLabel, Segmented, Title, Toggle } from "../ui/kit";
-import { COIN_GRADIENT, GOLD_DEEP, INK, INK_DIM, LINE } from "../ui/theme";
+import { COIN_GRADIENT, GOLD_DEEP, GOLD_GRADIENT, INK, INK_DIM, LINE } from "../ui/theme";
+import { COMPACT_QUERY, useMedia } from "../ui/useMedia";
 import { useState } from "react";
 
 /**
@@ -12,16 +13,27 @@ import { useState } from "react";
 export function SettingsScreen({ onBack }: { onBack: () => void }) {
   const settings = useSettings();
   const [confirmReset, setConfirmReset] = useState(false);
+  const compact = useMedia(COMPACT_QUERY);
+  const [tab, setTab] = useState<Tab>("look");
 
-  return (
-    <Screen felt="table" maxWidth={560} label="Settings">
-      <ScreenHeader glyph="麻" onBack={onBack} backLabel="Back" />
-      <Title sub="Saved on this device, for every table">Settings</Title>
-
+  const about = (
+    <>
       <Glass label="About this build" accent="rgba(242,177,52,0.55)" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
           <span style={{ fontSize: 18, fontWeight: 700 }}>SlothLynx {__APP_VERSION__}</span>
-          <span style={{ height: 24, padding: "0 10px", borderRadius: 999, background: "rgba(242,177,52,0.18)", color: "var(--th-gold-soft, #ffe3a1)", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center" }}>
+          <span
+            style={{
+              height: 24,
+              padding: "0 10px",
+              borderRadius: 999,
+              background: "rgba(242,177,52,0.18)",
+              color: "var(--th-gold-soft, #ffe3a1)",
+              fontSize: 12,
+              fontWeight: 600,
+              display: "flex",
+              alignItems: "center",
+            }}
+          >
             Offline
           </span>
         </div>
@@ -29,7 +41,10 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           Plays with no connection and asks for no permissions. Updates arrive through Obtainium from the project's GitHub releases.
         </span>
       </Glass>
-
+    </>
+  );
+  const look = (
+    <>
       <SectionLabel>Theme</SectionLabel>
       <Glass style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
         <div role="radiogroup" aria-label="Theme" style={{ display: "flex", gap: 8 }}>
@@ -39,19 +54,19 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </div>
         <div style={{ height: 1, background: LINE }} />
         <Toggle label="Match the phone" hint="White by day, OLED black when the phone is dark" checked={settings.matchPhone} onChange={(matchPhone) => updateSettings({ matchPhone })} />
-        <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM, padding: "0 4px 4px" }}>Tiles, boards, pieces and the gold coin look the same in every theme. Only the room around them changes.</span>
+        <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM, padding: "0 4px 4px" }}>
+          Tiles, boards, pieces and the gold coin look the same in every theme. Only the room around them changes.
+        </span>
       </Glass>
-
+    </>
+  );
+  const table = (
+    <>
       <SectionLabel>At the table</SectionLabel>
       <Glass style={{ padding: "2px 16px" }}>
         <Toggle label="Sounds" checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
         <div style={{ height: 1, background: "rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }} />
-        <Toggle
-          label="Haptics"
-          hint="A tiny buzz on dice and tiles, where the device allows it"
-          checked={settings.haptics}
-          onChange={(haptics) => updateSettings({ haptics })}
-        />
+        <Toggle label="Haptics" hint="A tiny buzz on dice and tiles, where the device allows it" checked={settings.haptics} onChange={(haptics) => updateSettings({ haptics })} />
         <div style={{ height: 1, background: "rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }} />
         <Toggle label="Coach on for new games" checked={settings.coachDefault} onChange={(coachDefault) => updateSettings({ coachDefault })} />
       </Glass>
@@ -64,17 +79,16 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           onChange={(botLevel) => updateSettings({ botLevel })}
           choices={DIFFICULTIES.map((d) => ({ value: d.level, label: d.label, hint: d.hint }))}
         />
-        <span style={{ fontSize: 13, color: INK_DIM, padding: "0 4px" }}>
-          {DIFFICULTIES.find((d) => d.level === settings.botLevel)?.hint}
-        </span>
+        <span style={{ fontSize: 13, color: INK_DIM, padding: "0 4px" }}>{DIFFICULTIES.find((d) => d.level === settings.botLevel)?.hint}</span>
       </Glass>
-
+    </>
+  );
+  const saved = (
+    <>
       <SectionLabel>Saved on this device</SectionLabel>
       <Glass style={{ padding: "10px 16px" }}>
         <Row last>
-          <span style={{ fontSize: 13, lineHeight: 1.4, color: INK_DIM }}>
-            Only these settings are saved. Names, hands and the ledger are forgotten when the app closes.
-          </span>
+          <span style={{ fontSize: 13, lineHeight: 1.4, color: INK_DIM }}>Only these settings are saved. Names, hands and the ledger are forgotten when the app closes.</span>
           <GlassButton
             onClick={() => {
               if (!confirmReset) {
@@ -90,9 +104,77 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </GlassButton>
         </Row>
       </Glass>
+    </>
+  );
+
+  return (
+    <Screen felt="table" maxWidth={560} label="Settings">
+      <ScreenHeader glyph="麻" onBack={onBack} backLabel="Back" />
+      <Title sub="Saved on this device, for every table">Settings</Title>
+      {compact ? (
+        <>
+          {/* A phone: one part at a time, so nothing needs scrolling. */}
+          <div
+            role="tablist"
+            aria-label="Settings"
+            style={{ display: "flex", gap: 4, padding: 3, borderRadius: 999, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.25)", border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.12)" }}
+          >
+            {TABS.map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`settings-tab-${t.id}`}
+                aria-selected={tab === t.id}
+                aria-controls={`settings-panel-${t.id}`}
+                className="ojk-btn"
+                onClick={() => setTab(t.id)}
+                style={{
+                  flex: 1,
+                  minWidth: 0,
+                  minHeight: 40,
+                  border: 0,
+                  borderRadius: 999,
+                  fontSize: 14,
+                  fontWeight: tab === t.id ? 700 : 500,
+                  cursor: "pointer",
+                  background: tab === t.id ? GOLD_GRADIENT : "transparent",
+                  color: tab === t.id ? "#2a1a08" : INK,
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+          <div role="tabpanel" id={`settings-panel-${tab}`} aria-labelledby={`settings-tab-${tab}`} style={{ display: "flex", flexDirection: "column", gap: "inherit" }}>
+            {tab === "look" && look}
+            {tab === "table" && table}
+            {tab === "about" && (
+              <>
+                {about}
+                {saved}
+              </>
+            )}
+          </div>
+        </>
+      ) : (
+        <>
+          {about}
+          {look}
+          {table}
+          {saved}
+        </>
+      )}
     </Screen>
   );
 }
+
+type Tab = "look" | "table" | "about";
+const TABS: readonly { id: Tab; label: string }[] = [
+  { id: "look", label: "Look" },
+  { id: "table", label: "Table" },
+  { id: "about", label: "About" },
+];
 
 const THEMES: readonly { id: ThemeId; label: string; ground: string; edge: string }[] = [
   { id: "felt", label: "Felt", ground: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)", edge: "#c9bd98" },
@@ -124,7 +206,22 @@ function ThemeChoice({ theme, selected, onPick }: { theme: (typeof THEMES)[numbe
         alignItems: "stretch",
       }}
     >
-      <span aria-hidden="true" style={{ position: "relative", height: 72, borderRadius: 10, background: theme.ground, border: "1px solid rgba(128,128,128,0.35)", display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 4, paddingBottom: 10, boxSizing: "border-box" }}>
+      <span
+        aria-hidden="true"
+        style={{
+          position: "relative",
+          height: "clamp(44px, 9vh, 72px)",
+          borderRadius: 10,
+          background: theme.ground,
+          border: "1px solid rgba(128,128,128,0.35)",
+          display: "flex",
+          alignItems: "flex-end",
+          justifyContent: "center",
+          gap: 4,
+          paddingBottom: 10,
+          boxSizing: "border-box",
+        }}
+      >
         <span style={{ position: "absolute", top: 8, left: 8, width: 18, height: 18, borderRadius: "50%", background: COIN_GRADIENT }} />
         {[0, 1, 2].map((i) => (
           <span key={i} style={{ width: 16, height: 22, borderRadius: 3, background: "#fbf7ea", border: `1px solid ${theme.edge}`, boxShadow: `0 2px 0 ${theme.edge}` }} />

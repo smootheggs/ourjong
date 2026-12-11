@@ -2,6 +2,7 @@ import { useState } from "react";
 import { INITIAL_MELD, MAX_PLAYERS, MIN_PLAYERS } from "@ourjong/rummy";
 import type { BotLevel } from "@ourjong/rummy";
 import { GameMenu, MenuChoice, MenuGroup } from "../ui/GameMenu";
+import { COMPACT_QUERY, useMedia } from "../ui/useMedia";
 import { Panel, PanelButton, RuleList } from "../ui/Panel";
 import { RummyCoin } from "./RummyTile";
 import { LEVEL_NAMES, NAME_MAX, TIMER_CHOICES, withPlayerCount, withSeat } from "./model";
@@ -33,6 +34,8 @@ export function RummySetupScreen({
   onResume: (() => void) | null;
 }) {
   const [rules, setRules] = useState(false);
+  const compact = useMedia(COMPACT_QUERY);
+  const tiny = useMedia("(max-height: 700px)");
   const people = setup.seats.filter((s) => s.kind === "person").length;
   const bots = setup.seats.length - people;
   const tagline = people > 1 ? `Pass & Play · ${people} at the table${bots ? ` and ${bots} bot${bots > 1 ? "s" : ""}` : ""}` : `Runs and groups · first meld ${INITIAL_MELD}`;
@@ -40,7 +43,7 @@ export function RummySetupScreen({
     <>
       <GameMenu
         label="Rummy Tiles"
-        coin={<RummyCoin size={84} />}
+        coin={<RummyCoin size={tiny ? 48 : compact ? 56 : 84} />}
         title="Rummy Tiles"
         tagline={tagline}
         primary={
@@ -148,5 +151,24 @@ const SETUP_CSS = `
 .rs-input::placeholder { color: rgba(var(--th-ink-rgb, 244,239,224), 0.5); }
 .rs-bot { flex: 1; min-width: 0; text-align: left; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .rs-note { flex: none; padding: 0 12px; font-size: 13px; color: rgba(var(--th-ink-rgb, 244,239,224), 0.66); }
+@media (max-width: 599px), (max-height: 820px) {
+  .rs-seats { gap: 4px; }
+  .rs-seat { min-height: 44px; padding: 2px 2px 2px 10px; }
+  .rs-seat [role="radio"] { min-height: 36px !important; padding: 0 12px !important; }
+  .rs-input { height: 36px; }
+}
+@media (max-height: 700px) {
+  .ojm-menu [role="group"][aria-label="Seats"] > span:first-child { display: none; }
+  .rs-seats { gap: 3px; }
+  .rs-seat { min-height: 40px; }
+  .rs-seat [role="radio"] { min-height: 32px !important; }
+  .rs-input { height: 32px; }
+}
+@media (max-height: 560px) and (min-width: 640px) {
+  .rs-seats { width: 100%; gap: 2px; }
+  .rs-seat { min-height: 36px; }
+  .rs-seat [role="radio"] { min-height: 30px !important; }
+  .rs-input { height: 30px; }
+}
 .rs-pass { margin: 2px 0 0; max-width: 360px; font-size: 0.8rem; line-height: 1.4; color: rgba(var(--th-ink-rgb, 244,239,224), 0.66); }
 `;

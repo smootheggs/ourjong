@@ -10,6 +10,7 @@ import { BoardStage } from "../ui/BoardStage";
 import { GameMenu, MenuChoice, MenuToggle } from "../ui/GameMenu";
 import { Panel, PanelButton, PanelLink, PanelLinks, RuleList } from "../ui/Panel";
 import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/TableParts";
+import { BoardOptions } from "../ui/BoardOptions";
 import { ChessBoard, kindOf } from "./ChessBoard";
 import { PieceIcon } from "./Pieces";
 import { askBot } from "./botClient";
@@ -60,6 +61,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   const [note, setNote] = useState<string | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [confirm, setConfirm] = useState<"resign" | "draw" | null>(null);
+  const [boardOptions, setBoardOptions] = useState(false);
   const ask = useRef(0);
 
   useEffect(() => onResumable?.(match !== null && match.game.ending === null), [match, onResumable]);
@@ -381,6 +383,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
               <TableLinks
                 links={[
                   { label: "New game", onClick: () => setView("setup") },
+                  { label: "Board", onClick: () => setBoardOptions(true) },
                   { label: "Game Hall", onClick: onExit },
                 ]}
               />
@@ -445,6 +448,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
       </BoardStage>
       {confirmCard}
       {endCard}
+      {boardOptions && <BoardOptions game="chess" onClose={() => setBoardOptions(false)} />}
     </>
   );
 }
@@ -584,6 +588,7 @@ function ChessSetupScreen({
 }) {
   const set = (patch: Partial<ChessSetup>) => onSetup({ ...setup, ...patch });
   const [rules, setRules] = useState(false);
+  const [boardOptions, setBoardOptions] = useState(false);
   return (
     <>
       <GameMenu
@@ -607,7 +612,10 @@ function ChessSetupScreen({
         onStart={onStart}
         onResume={onResume}
         onHall={onHall}
-        links={[{ label: "How it plays", onClick: () => setRules(true) }]}
+        links={[
+          { label: "How it plays", onClick: () => setRules(true) },
+          { label: "Board", onClick: () => setBoardOptions(true) },
+        ]}
       >
         <MenuChoice<ChessSetup["opponent"]>
           label="Opponent"
@@ -653,6 +661,7 @@ function ChessSetupScreen({
           </div>
         )}
       </GameMenu>
+      {boardOptions && <BoardOptions game="chess" onClose={() => setBoardOptions(false)} />}
       {rules && (
         <Panel label="How chess plays" glyph="♞" title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
           <RuleList

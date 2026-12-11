@@ -28,6 +28,7 @@ import { BoardStage } from "../ui/BoardStage";
 import { GameMenu, MenuChoice } from "../ui/GameMenu";
 import { Panel, PanelButton, PanelLink, PanelLinks, RuleList } from "../ui/Panel";
 import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/TableParts";
+import { BoardOptions } from "../ui/BoardOptions";
 import { GoBoard, StoneIcon } from "./GoBoard";
 import { askBot } from "./botClient";
 import { toWire } from "./wire";
@@ -64,6 +65,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
   const [hint, setHint] = useState<{ point: number; reason: string } | null>(null);
   const [dead, setDead] = useState<ReadonlySet<number>>(new Set());
   const [confirmResign, setConfirmResign] = useState(false);
+  const [boardOptions, setBoardOptions] = useState(false);
   const ask = useRef(0);
 
   useEffect(() => onResumable?.(match !== null && match.game.ending === null), [match, onResumable]);
@@ -222,6 +224,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
     <TableLinks
       links={[
         { label: "New game", onClick: () => setView("setup") },
+        { label: "Board", onClick: () => setBoardOptions(true) },
         { label: "Game Hall", onClick: onExit },
       ]}
     />
@@ -341,6 +344,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
         }}
       </BoardStage>
 
+      {boardOptions && <BoardOptions game="go" onClose={() => setBoardOptions(false)} />}
       {confirmResign && !game.ending && (
         <Panel
           label="Resign?"
@@ -444,6 +448,7 @@ const LEVEL_HINTS: Record<GoLevel, string> = {
 function GoSetupScreen({ setup, onSetup, onStart, onHall, onResume }: { setup: GoSetup; onSetup: (s: GoSetup) => void; onStart: () => void; onHall: () => void; onResume: (() => void) | null }) {
   const set = (patch: Partial<GoSetup>) => onSetup({ ...setup, ...patch });
   const [rules, setRules] = useState(false);
+  const [boardOptions, setBoardOptions] = useState(false);
   return (
     <>
       <GameMenu
@@ -468,7 +473,10 @@ function GoSetupScreen({ setup, onSetup, onStart, onHall, onResume }: { setup: G
         onStart={onStart}
         onResume={onResume}
         onHall={onHall}
-        links={[{ label: "How it plays", onClick: () => setRules(true) }]}
+        links={[
+          { label: "How it plays", onClick: () => setRules(true) },
+          { label: "Board", onClick: () => setBoardOptions(true) },
+        ]}
       >
         <MenuChoice<GoSetup["opponent"]>
           label="Opponent"
@@ -503,6 +511,7 @@ function GoSetupScreen({ setup, onSetup, onStart, onHall, onResume }: { setup: G
           </>
         )}
       </GameMenu>
+      {boardOptions && <BoardOptions game="go" onClose={() => setBoardOptions(false)} />}
       {rules && (
         <Panel label="How Go plays" glyph="碁" title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
           <RuleList

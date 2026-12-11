@@ -1,5 +1,5 @@
 import { seededRng, shuffled } from "./random.ts";
-import { orderSet, readSet, setPoints } from "./sets.ts";
+import { arrangeSet, readSet, setPoints } from "./sets.ts";
 import { TILE_COUNT, buildTileSet, penaltyOf } from "./tiles.ts";
 import type { Tile } from "./tiles.ts";
 
@@ -139,10 +139,12 @@ export function moveTile(state: RummyState, draft: Draft, tileId: number, to: De
 
   const tile = from.in === "rack" ? draft.rack.find((t) => t.id === tileId)! : draft.table.flatMap((s) => s.tiles).find((t) => t.id === tileId)!;
   let rack = draft.rack.filter((t) => t.id !== tileId);
-  let table = draft.table.map((s) => (s.tiles.some((t) => t.id === tileId) ? { ...s, tiles: s.tiles.filter((t) => t.id !== tileId) } : s));
+  // Both the set it leaves and the set it joins tidy themselves (arrangeSet), so a run in the
+  // making always reads low to high and a group by colour.
+  let table = draft.table.map((s) => (s.tiles.some((t) => t.id === tileId) ? { ...s, tiles: arrangeSet(s.tiles.filter((t) => t.id !== tileId)) } : s));
   let nextSetId = draft.nextSetId;
   if (to.kind === "rack") rack = [...rack, tile];
-  else if (to.kind === "set") table = table.map((s) => (s.id === to.setId ? { ...s, tiles: [...s.tiles, tile] } : s));
+  else if (to.kind === "set") table = table.map((s) => (s.id === to.setId ? { ...s, tiles: arrangeSet([...s.tiles, tile]) } : s));
   else table = [...table, { id: `s${nextSetId++}`, tiles: [tile] }];
   table = table.filter((s) => s.tiles.length > 0);
   return { table, rack, nextSetId };
@@ -238,7 +240,7 @@ export function commitTurn(state: RummyState, draft: Draft): RummyState {
   if (state.end) throw new RummyError("The round is over");
   const check = checkTurn(state, draft);
   if (!check.ok) throw new RummyError(check.message);
-  const table = draft.table.map((s) => ({ id: s.id, tiles: orderSet(s.tiles) }));
+  const table = draft.table.map((s) => ({ id: s.id, tiles: arrangeSet(s.tiles) }));
   const seats = state.seats.map((s, i) => (i === state.turn ? { ...s, rack: draft.rack, melded: true } : s));
   const next: RummyState = { ...state, table, seats, nextSetId: draft.nextSetId, passes: 0 };
   if (draft.rack.length === 0) return finishRound(next, { reason: "out", winner: state.turn });

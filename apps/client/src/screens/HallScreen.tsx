@@ -4,11 +4,16 @@ import type { CSSProperties } from "react";
 import { GAME_NIGHT, HALL_GAMES } from "../hall/games";
 import type { AreaId, HallGame } from "../hall/games";
 import { Coin, GoldButton, Ivory, TextButton } from "../ui/kit";
+import { COMPACT_QUERY, useMedia } from "../ui/useMedia";
 import { COIN_GRADIENT, CREAM, FELT, FELT_BASE, GLASS_BG, GOLD_DEEP, GOLD_SOFT, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
 
 /**
  * The Game Hall (mockup "Game Hall · Y700 upright"): one coin, the title, a card to resume what
  * you were playing, a card per table and the door to Game Night.
+ *
+ * On a phone (or a short screen) it packs down so it fits without scrolling: the mascot sits
+ * beside the title, and each table is a small tile (coin and name) in a 2×2 grid, or one row of
+ * four on a phone turned on its side.
  */
 export function HallScreen({
   onOpen,
@@ -22,6 +27,8 @@ export function HallScreen({
   /** Games to pick up where they were left. */
   resumes: readonly { id: AreaId; title: string; detail: string; onResume: () => void }[];
 }) {
+  const compact = useMedia(COMPACT_QUERY);
+  const sideways = useMedia("(max-height: 599px) and (min-width: 600px)");
   return (
     <main
       className="ojk-screen"
@@ -39,24 +46,52 @@ export function HallScreen({
           margin: "0 auto",
           minHeight: "100%",
           boxSizing: "border-box",
-          padding:
-            "max(40px, calc(var(--safe-top) + 24px)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left))",
+          padding: "max(40px, calc(var(--safe-top) + 24px)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left))",
           display: "flex",
           flexDirection: "column",
-          gap: 18,
+          gap: sideways ? 8 : compact ? 12 : 18,
+          ...(compact ? { paddingTop: "max(16px, calc(var(--safe-top) + 10px))", paddingBottom: "max(10px, var(--safe-bottom))" } : null),
         }}
       >
-        <div aria-hidden="true" style={{ flex: "1 1 0", maxHeight: "8vh" }} />
-        <header style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
-          {/* The app's mascot, the same art as the launcher icon: a sloth riding a lynx. */}
-          <img src={`${import.meta.env.BASE_URL}sloth-lynx.svg`} alt="" width={64} height={56} draggable={false} style={{ width: "clamp(132px, 26vmin, 200px)", height: "auto", display: "block", filter: "drop-shadow(0 10px 18px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }} />
-          <h1 style={{ margin: "4px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 54px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
-          <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline, on your tablet</p>
-        </header>
+        <div aria-hidden="true" style={{ flex: "1 1 0", maxHeight: compact ? "3vh" : "8vh" }} />
+        {compact ? (
+          <header style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12 }}>
+            <img
+              src={`${import.meta.env.BASE_URL}sloth-lynx.svg`}
+              alt=""
+              width={64}
+              height={56}
+              draggable={false}
+              style={{ width: 76, height: "auto", display: "block", flex: "none", filter: "drop-shadow(0 6px 10px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }}
+            />
+            <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+              <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 32, lineHeight: 1.05, fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.35, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline</p>
+            </div>
+          </header>
+        ) : (
+          <header style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
+            {/* The app's mascot, the same art as the launcher icon: a sloth riding a lynx. */}
+            <img
+              src={`${import.meta.env.BASE_URL}sloth-lynx.svg`}
+              alt=""
+              width={64}
+              height={56}
+              draggable={false}
+              style={{ width: "clamp(132px, 26vmin, 200px)", height: "auto", display: "block", filter: "drop-shadow(0 10px 18px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }}
+            />
+            <h1 style={{ margin: "4px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 54px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
+            <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline, on your tablet</p>
+          </header>
+        )}
 
         {resumes.map((resume) => (
-          <section key={resume.id} aria-label={`Continue ${resume.title}`} style={{ ...glass, padding: "14px 14px 14px 20px", display: "flex", alignItems: "center", gap: 16, flexWrap: "wrap" }}>
-            <div aria-hidden="true" style={{ display: "flex", gap: 4 }}>
+          <section
+            key={resume.id}
+            aria-label={`Continue ${resume.title}`}
+            style={{ ...glass, padding: compact ? "8px 8px 8px 12px" : "14px 14px 14px 20px", display: "flex", alignItems: "center", gap: compact ? 10 : 16, flexWrap: compact ? "nowrap" : "wrap" }}
+          >
+            <div aria-hidden="true" style={{ display: "flex", gap: 4, flex: "none", ...(compact ? { transform: "scale(0.8)", transformOrigin: "left center", marginRight: -14 } : null) }}>
               {resume.id === "go" ? (
                 <span style={{ display: "flex", gap: 3, padding: 5, borderRadius: 8, background: "linear-gradient(150deg, #e8c47e, #c8954a)" }}>
                   <StoneIcon colour={1} size={24} />
@@ -87,26 +122,35 @@ export function HallScreen({
                 </>
               )}
             </div>
-            <div style={{ flex: "1 1 160px", display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontSize: 17, fontWeight: 600 }}>{resume.title}</span>
-              <span style={{ fontSize: 14, color: INK_DIM }}>{resume.detail}</span>
+            <div style={{ flex: "1 1 160px", minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
+              <span style={{ fontSize: compact ? 15 : 17, fontWeight: 600 }}>{resume.title}</span>
+              <span style={{ fontSize: compact ? 12 : 14, color: INK_DIM, whiteSpace: compact ? "nowrap" : undefined, overflow: "hidden", textOverflow: "ellipsis" }}>{resume.detail}</span>
             </div>
-            <GoldButton onClick={resume.onResume} style={{ minHeight: 52 }} label={`Resume ${resume.title}`}>
+            <GoldButton onClick={resume.onResume} style={{ minHeight: compact ? 44 : 52, flex: "none" }} label={`Resume ${resume.title}`}>
               Resume
             </GoldButton>
           </section>
         ))}
 
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(min(100%, 300px), 1fr))", gap: 16 }}>
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: compact ? `repeat(${sideways ? 4 : 2}, minmax(0, 1fr))` : "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
+            gap: compact ? 10 : 16,
+            // On a tall phone the tiles grow into the room there is (up to a point) and show their blurb.
+            ...(compact ? { flex: "1 1 auto", gridAutoRows: "minmax(0, 1fr)", maxHeight: sideways ? undefined : 560 } : null),
+          }}
+        >
           {HALL_GAMES.map((game) => (
-            <GameCard key={game.id} game={game} onOpen={() => onOpen(game.id)} />
+            <GameCard key={game.id} game={game} compact={compact} onOpen={() => onOpen(game.id)} />
           ))}
         </div>
 
-        <GameNightDoor onOpen={onGameNight} />
+        <GameNightDoor compact={compact} onOpen={onGameNight} />
 
-        <div style={{ flex: 1 }} />
-        <nav aria-label="More" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10 }}>
+        {!compact && <div style={{ flex: 1 }} />}
+        <style>{HALL_CSS}</style>
+        <nav aria-label="More" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10, ...(compact ? { marginBottom: -8 } : null) }}>
           <TextButton onClick={onSettings}>Settings</TextButton>
         </nav>
         <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.55)" }}>SlothLynx {__APP_VERSION__}</p>
@@ -114,6 +158,12 @@ export function HallScreen({
     </main>
   );
 }
+
+/** A tall phone shows each tile's blurb; a short one keeps to coin and name. */
+const HALL_CSS = `
+.hall-more { display: none; }
+@media (min-height: 760px) and (max-width: 599px) { .hall-more { display: -webkit-box; } }
+`;
 
 const glass: CSSProperties = {
   background: GLASS_BG,
@@ -139,12 +189,60 @@ function NumberTile({ n }: { n: number }) {
   );
 }
 
-function GameCard({ game, onOpen }: { game: HallGame; onOpen: () => void }) {
+function GameCard({ game, onOpen, compact }: { game: HallGame; onOpen: () => void; compact: boolean }) {
+  const coin =
+    game.id === "rummy" ? (
+      <div
+        aria-hidden="true"
+        style={{
+          width: compact ? 52 : 64,
+          height: compact ? 52 : 64,
+          borderRadius: "50%",
+          background: COIN_GRADIENT,
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          flex: "none",
+          boxShadow: "0 5px 0 #6b4508, 0 10px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
+        }}
+      >
+        <Ivory w={compact ? 24 : 30} h={compact ? 32 : 40}>
+          <span style={{ fontSize: compact ? 19 : 24, fontWeight: 800, color: "#c62828" }}>7</span>
+        </Ivory>
+      </div>
+    ) : (
+      <Coin glyph={game.glyph} size={compact ? 52 : 64} />
+    );
+  const small = (
+    <>
+      {coin}
+      <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0 }}>
+        <span style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2 }}>{game.name}</span>
+        <span style={{ fontFamily: SERIF, fontSize: 12, color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{game.native}</span>
+      </span>
+      <span className="hall-more" style={{ fontSize: 12.5, lineHeight: 1.4, color: INK_DIM, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+        {game.blurb}
+      </span>
+    </>
+  );
   const body = (
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         {game.id === "rummy" ? (
-          <div aria-hidden="true" style={{ width: 64, height: 64, borderRadius: "50%", background: COIN_GRADIENT, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", boxShadow: "0 5px 0 #6b4508, 0 10px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)" }}>
+          <div
+            aria-hidden="true"
+            style={{
+              width: 64,
+              height: 64,
+              borderRadius: "50%",
+              background: COIN_GRADIENT,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              flex: "none",
+              boxShadow: "0 5px 0 #6b4508, 0 10px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
+            }}
+          >
             <Ivory w={30} h={40}>
               <span style={{ fontSize: 24, fontWeight: 800, color: "#c62828" }}>7</span>
             </Ivory>
@@ -160,7 +258,20 @@ function GameCard({ game, onOpen }: { game: HallGame; onOpen: () => void }) {
       <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: INK_DIM }}>{game.blurb}</p>
       <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
         {game.chips.map((chip) => (
-          <span key={chip} style={{ height: 26, padding: "0 10px", borderRadius: 999, border: "1px solid rgba(242,177,52,0.45)", color: GOLD_SOFT, fontSize: 12, display: "flex", alignItems: "center", fontFamily: SERIF }}>
+          <span
+            key={chip}
+            style={{
+              height: 26,
+              padding: "0 10px",
+              borderRadius: 999,
+              border: "1px solid rgba(242,177,52,0.45)",
+              color: GOLD_SOFT,
+              fontSize: 12,
+              display: "flex",
+              alignItems: "center",
+              fontFamily: SERIF,
+            }}
+          >
             {chip}
           </span>
         ))}
@@ -169,32 +280,54 @@ function GameCard({ game, onOpen }: { game: HallGame; onOpen: () => void }) {
       <span style={{ fontSize: 13, color: game.available ? GOLD_SOFT : INK_DIM }}>{game.available ? "Open the table" : game.arrives}</span>
     </>
   );
-  const cardStyle: CSSProperties = {
-    ...glass,
-    padding: 22,
-    display: "flex",
-    flexDirection: "column",
-    gap: 14,
-    minHeight: 232,
-    textAlign: "left",
-    color: INK,
-    fontFamily: SANS,
-  };
+  const cardStyle: CSSProperties = compact
+    ? {
+        ...glass,
+        padding: "14px 8px 12px",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: 8,
+        minWidth: 0,
+        minHeight: 0,
+        textAlign: "center",
+        color: INK,
+        fontFamily: SANS,
+      }
+    : {
+        ...glass,
+        padding: 22,
+        display: "flex",
+        flexDirection: "column",
+        gap: 14,
+        minHeight: 232,
+        textAlign: "left",
+        color: INK,
+        fontFamily: SANS,
+      };
   if (!game.available) {
     return (
       <div aria-label={`${game.name}: ${game.arrives}`} style={{ ...cardStyle, opacity: 0.62 }}>
-        {body}
+        {compact ? small : body}
       </div>
     );
   }
   return (
-    <button type="button" className="ojk-btn" onClick={onOpen} aria-label={`Open ${game.name}`} style={{ ...cardStyle, border: "1px solid rgba(242,177,52,0.65)", cursor: "pointer" }}>
-      {body}
+    <button
+      type="button"
+      className="ojk-btn"
+      onClick={onOpen}
+      aria-label={`Open ${game.name}`}
+      title={compact ? game.blurb : undefined}
+      style={{ ...cardStyle, border: "1px solid rgba(242,177,52,0.65)", cursor: "pointer" }}
+    >
+      {compact ? small : body}
     </button>
   );
 }
 
-function GameNightDoor({ onOpen }: { onOpen: () => void }) {
+function GameNightDoor({ onOpen, compact }: { onOpen: () => void; compact: boolean }) {
   const inner = (
     <>
       {[
@@ -204,10 +337,19 @@ function GameNightDoor({ onOpen }: { onOpen: () => void }) {
       ].map(([right, top, size, o], i) => (
         <span key={i} aria-hidden="true" style={{ position: "absolute", right, top, width: size, height: size, borderRadius: "50%", background: CREAM, opacity: o }} />
       ))}
-      <Coin glyph={GAME_NIGHT.glyph} size={64} />
+      <Coin glyph={GAME_NIGHT.glyph} size={compact ? 44 : 64} />
       <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-        <span style={{ fontSize: 22, fontWeight: 700 }}>{GAME_NIGHT.name}</span>
-        <span style={{ fontSize: 15, color: INK_DIM }}>{GAME_NIGHT.available ? GAME_NIGHT.blurb : `${GAME_NIGHT.blurb} ${GAME_NIGHT.arrives}.`}</span>
+        <span style={{ fontSize: compact ? 17 : 22, fontWeight: 700 }}>{GAME_NIGHT.name}</span>
+        <span
+          style={{
+            fontSize: compact ? 12 : 15,
+            lineHeight: 1.35,
+            color: INK_DIM,
+            ...(compact ? { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } : null),
+          }}
+        >
+          {GAME_NIGHT.available ? GAME_NIGHT.blurb : `${GAME_NIGHT.blurb} ${GAME_NIGHT.arrives}.`}
+        </span>
       </div>
       {GAME_NIGHT.available && (
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" style={{ stroke: GOLD_SOFT }} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -220,10 +362,10 @@ function GameNightDoor({ onOpen }: { onOpen: () => void }) {
     position: "relative",
     overflow: "hidden",
     borderRadius: 18,
-    padding: "18px 22px",
+    padding: compact ? "10px 14px" : "18px 22px",
     display: "flex",
     alignItems: "center",
-    gap: 18,
+    gap: compact ? 12 : 18,
     textAlign: "left",
     color: INK,
     fontFamily: SANS,

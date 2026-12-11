@@ -59,39 +59,47 @@ export function GameMenu({
         <div className="ojm-rings" style={S.rings} />
       </div>
       <div className="ojm-body" style={S.body}>
-        {coin ?? (
-          <div className="ojm-coin" style={S.coin} aria-hidden="true">
-            {glyph}
-          </div>
-        )}
-        <h1 style={S.title}>{title}</h1>
-        <p style={S.tagline}>{tagline}</p>
-        {primary}
-        <button type="button" className="ojm-start" style={S.start} onClick={onStart}>
-          {startLabel}
-        </button>
-        {onResume && (
-          <button type="button" className="ojm-link" style={S.resume} onClick={onResume}>
-            Resume game
+        {/* Two halves that are one column (display: contents) everywhere but a phone on its side,
+            where they stand side by side so the menu still fits without scrolling. */}
+        <div className="ojm-head">
+          {coin ?? (
+            <div className="ojm-coin" style={S.coin} aria-hidden="true">
+              {glyph}
+            </div>
+          )}
+          <h1 className="ojm-title" style={S.title}>
+            {title}
+          </h1>
+          <p className="ojm-tagline" style={S.tagline}>
+            {tagline}
+          </p>
+          {primary}
+          <button type="button" className="ojm-start" style={S.start} onClick={onStart}>
+            {startLabel}
           </button>
-        )}
-        {children}
-        {links && links.length > 0 && (
-          <div style={S.links}>
-            {links.map((l, i) => (
-              <span key={l.label} style={{ display: "contents" }}>
-                {i > 0 && (
-                  <span style={S.dot} aria-hidden="true">
-                    ·
-                  </span>
-                )}
-                <button type="button" className="ojm-link" style={S.link} onClick={l.onClick}>
-                  {l.label}
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
+          {onResume && (
+            <button type="button" className="ojm-link ojm-resume" style={S.resume} onClick={onResume}>
+              Resume game
+            </button>
+          )}
+          {links && links.length > 0 && (
+            <div className="ojm-links" style={S.links}>
+              {links.map((l, i) => (
+                <span key={l.label} style={{ display: "contents" }}>
+                  {i > 0 && (
+                    <span style={S.dot} aria-hidden="true">
+                      ·
+                    </span>
+                  )}
+                  <button type="button" className="ojm-link" style={S.link} onClick={l.onClick}>
+                    {l.label}
+                  </button>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div className="ojm-rest">{children}</div>
       </div>
     </main>
   );
@@ -116,7 +124,7 @@ export function MenuChoice<T extends string | number>({
   const id = `ojm-${label.toLowerCase().replace(/[^a-z0-9]+/g, "-")}`;
   const hint = options.find((o) => o.value === value)?.hint;
   return (
-    <div style={S.group}>
+    <div className="ojm-group" style={S.group}>
       {showLabel && (
         <span id={id} style={S.groupLabel}>
           {label}
@@ -129,7 +137,11 @@ export function MenuChoice<T extends string | number>({
           </button>
         ))}
       </div>
-      {showHint && <span style={S.hint}>{hint ?? ""}</span>}
+      {showHint && (
+        <span className="ojm-hint" style={S.hint}>
+          {hint ?? ""}
+        </span>
+      )}
     </div>
   );
 }
@@ -137,7 +149,7 @@ export function MenuChoice<T extends string | number>({
 /** A labelled group of anything else (Rummy's seats), in the same rhythm as a MenuChoice. */
 export function MenuGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <div style={S.group} role="group" aria-label={label}>
+    <div className="ojm-group" style={S.group} role="group" aria-label={label}>
       <span style={S.groupLabel}>{label}</span>
       {children}
     </div>
@@ -150,7 +162,7 @@ export function MenuToggle({ label, checked, onChange }: { label: string; checke
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} style={S.toggle}>
       <span>{label}</span>
       <span aria-hidden="true" style={{ ...S.knobTrack, background: checked ? "var(--th-pick, rgba(244,239,224,0.94))" : "rgba(var(--th-lo-rgb, 0,0,0), 0.35)" }}>
-        <span style={{ ...S.knob, transform: checked ? "translateX(18px)" : "none", background: checked ? "#12382d" : "rgba(var(--th-ink-rgb, 244,239,224), 0.75)" }} />
+        <span style={{ ...S.knob, transform: checked ? "translateX(18px)" : "none", background: checked ? "var(--th-pick-ink, #12382d)" : "rgba(var(--th-ink-rgb, 244,239,224), 0.75)" }} />
       </span>
     </button>
   );
@@ -270,10 +282,28 @@ const S: Record<string, CSSProperties> = {
   },
   group: { display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: "clamp(6px, 1.6vmin, 14px)", maxWidth: "100%" },
   groupLabel: { fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)" },
-  track: { display: "flex", gap: 3, padding: 3, maxWidth: "100%", borderRadius: 9999, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)", boxShadow: "inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.4)" },
+  track: {
+    display: "flex",
+    gap: 3,
+    padding: 3,
+    maxWidth: "100%",
+    borderRadius: 9999,
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
+    boxShadow: "inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
+  },
   option: { ...pill, background: "transparent", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.78)" },
   optionOn: { ...pill, background: "var(--th-pick, rgba(244,239,224,0.94))", color: "var(--th-pick-ink, #12382d)", boxShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.3)" },
-  hint: { display: "flex", alignItems: "center", justifyContent: "center", height: "2.7em", maxWidth: 300, padding: "0 12px", fontSize: "0.8rem", lineHeight: 1.35, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)" },
+  hint: {
+    display: "flex",
+    alignItems: "center",
+    justifyContent: "center",
+    height: "2.7em",
+    maxWidth: 300,
+    padding: "0 12px",
+    fontSize: "0.8rem",
+    lineHeight: 1.35,
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)",
+  },
   links: { display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 6, marginTop: "clamp(4px, 1.2vmin, 12px)" },
   link: {
     minHeight: 44,
@@ -324,12 +354,15 @@ const S: Record<string, CSSProperties> = {
 };
 
 const MENU_CSS = `
-.ojm-body > * { animation: ojm-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.ojm-body > *:nth-child(2) { animation-delay: 80ms; }
-.ojm-body > *:nth-child(3) { animation-delay: 140ms; }
-.ojm-body > *:nth-child(4) { animation-delay: 220ms; }
-.ojm-body > *:nth-child(5) { animation-delay: 280ms; }
-.ojm-body > *:nth-child(n+6) { animation-delay: 340ms; }
+.ojm-head, .ojm-rest { display: contents; }
+/* The links sit in the first half (beside Start on a phone on its side) but read last in one column. */
+.ojm-links { order: 99; }
+.ojm-head > *, .ojm-rest > * { animation: ojm-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.ojm-head > *:nth-child(2) { animation-delay: 80ms; }
+.ojm-head > *:nth-child(3) { animation-delay: 140ms; }
+.ojm-head > *:nth-child(4) { animation-delay: 220ms; }
+.ojm-head > *:nth-child(n+5) { animation-delay: 280ms; }
+.ojm-rest > * { animation-delay: 340ms; }
 @keyframes ojm-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .ojm-rings { animation: ojm-spin 120s linear infinite; }
 @keyframes ojm-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
@@ -341,5 +374,33 @@ const MENU_CSS = `
 @media (hover: hover) { .ojm-link:hover { color: var(--th-gold-soft, #ffe3a1) !important; } }
 /* On a narrow phone a long track (four clocks, three sizes) shrinks its pills rather than overflow. */
 @media (max-width: 420px) { .ojm-menu [role="radiogroup"] > button { padding: 0 10px !important; font-size: 0.8rem !important; } }
-@media (prefers-reduced-motion: reduce) { .ojm-body > *, .ojm-rings { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ojm-head > *, .ojm-rest > *, .ojm-rings { animation: none; } }
+/* Phones (and short landscape screens): the same menu, packed tighter so it fits without
+   scrolling. Hints step aside first (each choice still carries its hint as a tooltip). */
+@media (max-width: 599px), (max-height: 820px) {
+  .ojm-body { gap: 6px !important; }
+  .ojm-menu .ojm-coin, .ojm-menu .rt-coin-menu { width: 56px !important; height: 56px !important; font-size: 1.8rem !important; }
+  .ojm-title { margin-top: 0 !important; font-size: clamp(1.7rem, 7.2vmin, 2.6rem) !important; }
+  .ojm-tagline { margin-bottom: 0 !important; }
+  .ojm-start { margin-top: 10px !important; min-height: 48px !important; }
+  .ojm-group { margin-top: 2px !important; gap: 4px !important; }
+  .ojm-hint { height: auto !important; min-height: 1.35em; }
+  .ojm-resume { min-height: 36px !important; }
+  .ojm-links { margin-top: 0 !important; }
+}
+@media (max-height: 700px) {
+  .ojm-menu .ojm-coin { width: 48px !important; height: 48px !important; font-size: 1.5rem !important; }
+  .ojm-title { font-size: 1.6rem !important; }
+  .ojm-start { margin-top: 6px !important; min-height: 44px !important; }
+  .ojm-hint { display: none !important; }
+  .ojm-menu [role="radiogroup"] > button { min-height: 38px !important; }
+  .ojm-menu .ojm-link { min-height: 36px !important; }
+  .ojm-body { gap: 4px !important; }
+}
+/* A phone on its side: title and Start on the left, the choices on the right. */
+@media (max-height: 560px) and (min-width: 640px) {
+  .ojm-body { flex-direction: row !important; align-items: center !important; max-width: 920px !important; gap: clamp(16px, 4vw, 48px) !important; }
+  .ojm-head, .ojm-rest { display: flex; flex-direction: column; align-items: center; gap: 4px; flex: 1 1 0; min-width: 0; }
+  .ojm-rest > .ojm-group:first-child { margin-top: 0 !important; }
+}
 `;

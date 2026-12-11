@@ -4,15 +4,15 @@ import { BLACK, inCheck, kingSquare, legalMoves, squareName, typeOf } from "@our
 import type { Move, Position } from "@ourjong/chess";
 import { PIECE_NAMES, PieceIcon } from "./Pieces";
 import type { PieceKind } from "./Pieces";
+import { chessBoardStyle } from "./boardStyles";
+import { useSettings } from "../settings";
 
 const KINDS: PieceKind[] = ["p", "p", "n", "b", "r", "q", "k"];
 export const kindOf = (piece: number): PieceKind => KINDS[typeOf(piece)]!;
 
-const LIGHT = "#efe6cf";
-const DARK = "#2e7d5b";
-
 /**
- * The board (mockup "Chess"): cream and felt-green squares in a gold frame. Tap a piece to see
+ * The board (mockup "Chess"): squares and frame in the chosen board style (Jade, cream and
+ * felt-green in a gold frame, unless changed in the Board options). Tap a piece to see
  * where it can go (dots, rings for captures), then tap the square; or drag it there. The last
  * move is lit, a king in check glows red, and the coach's suggestion shows in blue.
  */
@@ -33,6 +33,8 @@ export function ChessBoard({
   hint: Move | null;
   onMove: (move: Move) => void;
 }) {
+  const { chessBoard, chessCoords, chessDots } = useSettings();
+  const look = chessBoardStyle(chessBoard);
   const [selected, setSelected] = useState<number | null>(null);
   const [promotion, setPromotion] = useState<Move[] | null>(null);
   const legal = canMove ? legalMoves(pos) : [];
@@ -119,7 +121,7 @@ export function ChessBoard({
   });
 
   return (
-    <div style={{ position: "relative", width: "100%", aspectRatio: "1", borderRadius: 14, padding: "1.6%", background: "linear-gradient(145deg, #c9971f, #8a5a10)", boxShadow: "0 12px 40px rgba(0,0,0,0.45)", boxSizing: "border-box" }}>
+    <div style={{ position: "relative", width: "100%", aspectRatio: "1", borderRadius: 14, padding: "1.6%", background: look.frame, boxShadow: "0 12px 40px rgba(0,0,0,0.45)", boxSizing: "border-box" }}>
       <div ref={board} role="group" aria-label="Chess board" style={{ display: "grid", gridTemplateColumns: "repeat(8, 1fr)", gridTemplateRows: "repeat(8, 1fr)", width: "100%", height: "100%", borderRadius: 8, overflow: "hidden", touchAction: "none", userSelect: "none" }}>
         {order.map((sq, i) => {
           const dark = ((sq >> 3) + (sq & 7)) % 2 === 0;
@@ -129,9 +131,9 @@ export function ChessBoard({
           const isHint = hint && (hint.from === sq || hint.to === sq);
           const col = i % 8;
           const row = Math.floor(i / 8);
-          let bg = dark ? DARK : LIGHT;
-          if (isLast) bg = dark ? "#7a8a3a" : "#f0d48a";
-          if (isHint) bg = dark ? "#3a7fb0" : "#a9d4f2";
+          let bg = dark ? look.dark : look.light;
+          if (isLast) bg = dark ? look.lastDark : look.lastLight;
+          if (isHint) bg = dark ? look.hintDark : look.hintLight;
           const label = `${squareName(sq)}${piece ? `, ${(piece & BLACK) ? "black" : "white"} ${PIECE_NAMES[kindOf(piece)]}` : ""}${target ? ", can move here" : ""}`;
           return (
             <button
@@ -154,15 +156,15 @@ export function ChessBoard({
                 justifyContent: "center",
               }}
             >
-              {col === 0 && <span style={coord("top", dark)}>{(sq >> 3) + 1}</span>}
-              {row === 7 && <span style={coord("bottom", dark)}>{"abcdefgh"[sq & 7]}</span>}
+              {chessCoords && col === 0 && <span style={coord("top", dark ? look.coordOnDark : look.coordOnLight)}>{(sq >> 3) + 1}</span>}
+              {chessCoords && row === 7 && <span style={coord("bottom", dark ? look.coordOnDark : look.coordOnLight)}>{"abcdefgh"[sq & 7]}</span>}
               {piece !== 0 && (
                 <span style={{ width: "88%", height: "88%", opacity: ghost && drag.current?.from === sq ? 0.35 : 1, transition: "opacity 120ms ease" }}>
                   <PieceIcon kind={kindOf(piece)} white={(piece & BLACK) === 0} />
                 </span>
               )}
-              {target && !piece && <span aria-hidden="true" style={{ position: "absolute", width: "28%", height: "28%", borderRadius: "50%", background: "rgba(15,40,30,0.35)" }} />}
-              {target && piece !== 0 && <span aria-hidden="true" style={{ position: "absolute", inset: "6%", borderRadius: "50%", boxShadow: "inset 0 0 0 4px rgba(15,40,30,0.4)" }} />}
+              {chessDots && target && !piece && <span aria-hidden="true" style={{ position: "absolute", width: "28%", height: "28%", borderRadius: "50%", background: look.mark }} />}
+              {chessDots && target && piece !== 0 && <span aria-hidden="true" style={{ position: "absolute", inset: "6%", borderRadius: "50%", boxShadow: `inset 0 0 0 4px ${look.mark}` }} />}
             </button>
           );
         })}
@@ -181,7 +183,7 @@ export function ChessBoard({
               const m = promotion.find((x) => x.promotion === t)!;
               const kind = KINDS[t]!;
               return (
-                <button key={t} type="button" className="ojk-btn" aria-label={`Promote to a ${PIECE_NAMES[kind]}`} onClick={() => { setPromotion(null); onMove(m); }} style={{ width: 64, height: 64, borderRadius: 12, border: 0, background: LIGHT, cursor: "pointer", padding: 4 }}>
+                <button key={t} type="button" className="ojk-btn" aria-label={`Promote to a ${PIECE_NAMES[kind]}`} onClick={() => { setPromotion(null); onMove(m); }} style={{ width: 64, height: 64, borderRadius: 12, border: 0, background: look.light, cursor: "pointer", padding: 4 }}>
                   <PieceIcon kind={kind} white={pos.turn === "w"} />
                 </button>
               );
@@ -196,13 +198,13 @@ export function ChessBoard({
   );
 }
 
-function coord(where: "top" | "bottom", dark: boolean) {
+function coord(where: "top" | "bottom", color: string) {
   return {
     position: "absolute" as const,
     ...(where === "top" ? { top: "4%", left: "6%" } : { bottom: "3%", right: "6%" }),
     fontSize: "clamp(8px, 1.6cqw, 12px)",
     fontWeight: 700,
-    color: dark ? "#cfe8dc" : "#2e7d5b",
+    color,
     pointerEvents: "none" as const,
   };
 }

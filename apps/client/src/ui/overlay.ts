@@ -44,6 +44,7 @@ export const OVERLAY_CSS = `
 }
 .ourjong-panel {
   width: 100%; max-width: min(420px, 100%); min-width: 0; box-sizing: border-box;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; /* every table's cards read alike */
   display: flex; flex-direction: column; align-items: center; text-align: center;
   gap: var(--oj-gap);
   padding: var(--oj-pad);

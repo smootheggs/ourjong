@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   INITIAL_MELD,
+  arrangeSet,
   TILE_COUNT,
   allTiles,
   botTurn,
@@ -274,3 +275,32 @@ function readyPlan(plan: ReturnType<typeof planRack>) {
   const name = (t: Tile) => (t.kind === "joker" ? "J" : `${t.colour}${t.value}`);
   return { sets: plan.sets.map((s) => s.map(name)), pairs: plan.pairs.map((s) => s.map(name)), rest: plan.rest.map(name) };
 }
+
+describe("sets tidy themselves while you build them", () => {
+  it("a run in the making reads low to high, a joker in the gap it fills", () => {
+    expect(values(arrangeSet([n("red", 9), n("red", 7)]))).toEqual([7, 9]);
+    expect(values(arrangeSet([J(), n("red", 9), n("red", 7)]))).toEqual([7, "J", 9]);
+    // A gap wider than the jokers: they fill what they can, from the bottom.
+    expect(values(arrangeSet([n("blue", 10), J(), n("blue", 6)]))).toEqual([6, "J", 10]);
+  });
+  it("a group in the making sorts by colour, jokers last", () => {
+    const out = arrangeSet([n("black", 5), J(), n("red", 5)]);
+    expect(out.map((t) => (t.kind === "joker" ? "J" : t.colour))).toEqual(["red", "black", "J"]);
+  });
+  it("a mix sorts by number, then colour; a valid set keeps its proper order", () => {
+    expect(values(arrangeSet([n("red", 8), n("blue", 3), n("red", 3)]))).toEqual([3, 3, 8]);
+    expect(values(arrangeSet([n("red", 12), J(), n("red", 11)]))).toEqual([11, 12, "J"]);
+  });
+  it("moving tiles keeps every set on the table in order", () => {
+    const a = n("orange", 4);
+    const b = n("orange", 6);
+    const c = n("orange", 5);
+    const state = rigged([[a, b, c], []]);
+    let draft = startDraft(state);
+    draft = moveTile(state, draft, b.id, { kind: "new" });
+    draft = moveTile(state, draft, a.id, { kind: "set", setId: draft.table[0]!.id });
+    expect(values(draft.table[0]!.tiles)).toEqual([4, 6]);
+    draft = moveTile(state, draft, c.id, { kind: "set", setId: draft.table[0]!.id });
+    expect(values(draft.table[0]!.tiles)).toEqual([4, 5, 6]);
+  });
+});

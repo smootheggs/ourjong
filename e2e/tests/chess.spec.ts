@@ -76,3 +76,22 @@ test("fool's mate ends the game", async ({ page }) => {
   await end.getByRole("button", { name: "Game Hall" }).click();
   await expect(page.getByRole("button", { name: /Chess/ }).first()).toBeVisible();
 });
+
+test("board options change the board at once and are kept", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open Chess" }).click();
+  await page.getByRole("button", { name: "Board" }).click();
+  const options = page.getByRole("dialog", { name: "Chess board options" });
+  await options.getByRole("radio", { name: "Walnut" }).click();
+  await options.getByRole("switch", { name: /Coordinates/ }).click();
+  await options.getByRole("button", { name: "Done" }).click();
+  await page.getByRole("button", { name: "Start" }).click();
+  const a1 = page.getByRole("button", { name: /^a1/ });
+  await expect(a1).toHaveCSS("background-color", "rgb(181, 136, 99)");
+  await expect(a1).not.toContainText("1");
+
+  await page.reload();
+  await page.getByRole("button", { name: "Open Chess" }).click();
+  await page.getByRole("button", { name: "Board" }).click();
+  await expect(page.getByRole("radio", { name: "Walnut" })).toHaveAttribute("aria-checked", "true");
+});

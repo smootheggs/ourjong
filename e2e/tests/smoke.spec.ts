@@ -9,6 +9,12 @@ test.beforeEach(async ({ page }) => {
   });
 });
 
+/** On a phone, Settings shows one part at a time (Look, Table, About): open the one wanted. */
+async function settingsTab(page: import("@playwright/test").Page, name: "Look" | "Table" | "About") {
+  const tab = page.getByRole("tab", { name });
+  if (await tab.count()) await tab.click();
+}
+
 async function openMahjong(page: import("@playwright/test").Page) {
   await page.goto("/");
   await page.getByRole("button", { name: "Open Mahjong" }).click();
@@ -33,6 +39,7 @@ test("Pass & Play shows the privacy screen before a hand", async ({ page }) => {
 test("settings are kept between launches", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("button", { name: "Settings" }).click();
+  await settingsTab(page, "Table");
   const sounds = page.getByRole("switch", { name: "Sounds" });
   await expect(sounds).toHaveAttribute("aria-checked", "true");
   await sounds.click();
@@ -41,6 +48,7 @@ test("settings are kept between launches", async ({ page }) => {
 
   await page.reload();
   await page.getByRole("button", { name: "Settings" }).click();
+  await settingsTab(page, "Table");
   await expect(page.getByRole("switch", { name: "Sounds" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("radio", { name: "Expert" })).toHaveAttribute("aria-checked", "true");
 });
@@ -124,4 +132,22 @@ test("the guide explains Riichi and lists the yaku", async ({ page }) => {
   await page.getByRole("button", { name: "Japanese Riichi" }).click();
   await expect(page.getByText("一盃口", { exact: true })).toBeVisible();
   await expect(page.getByText("Riichi 立直").first()).toBeVisible();
+});
+
+test("the hall and every game menu fit on the screen without scrolling", async ({ page }) => {
+  const fits = async () => {
+    const over = await page.evaluate(() => {
+      let worst = 0;
+      for (const el of document.querySelectorAll("main")) worst = Math.max(worst, el.scrollHeight - el.clientHeight);
+      return Math.max(worst, document.scrollingElement!.scrollHeight - innerHeight);
+    });
+    expect(over).toBeLessThanOrEqual(1);
+  };
+  await page.goto("/");
+  await fits();
+  for (const name of ["Open Mahjong", "Open Chess", "Open Go", "Open Rummy Tiles", "Open Game Night"]) {
+    await page.goto("/");
+    await page.getByRole("button", { name }).click();
+    await fits();
+  }
 });

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { BLACK, EMPTY, WHITE, pointName, starPoints } from "@ourjong/go";
 import type { GoPosition } from "@ourjong/go";
+import { GO_LETTERS, goBoardStyle } from "./boardStyles";
+import { useSettings } from "../settings";
 
 /**
  * The Go board (mockup "Go: counting the board"): a wooden board with its lines and star points,
@@ -22,15 +24,16 @@ export interface GoBoardProps {
   readonly onPoint: (point: number) => void;
 }
 
-const LINE = "#3b2a12";
-
 export function GoBoard({ pos, canPlay, lastMove, hint, owner = null, dead, onPoint }: GoBoardProps) {
   const size = pos.size;
+  const { goBoard, goCoords } = useSettings();
+  const look = goBoardStyle(goBoard);
+  const LINE = look.line;
   const [hover, setHover] = useState<number | null>(null);
   const stars = starPoints(size);
   // Board coordinates: point (x, y) sits at (x + 1, y + 1); the wood shows MARGIN of a line
-  // spacing past the outer lines.
-  const MARGIN = 0.72;
+  // spacing past the outer lines (more when the letters and numbers are printed there).
+  const MARGIN = goCoords ? 1.2 : 0.72;
   const span = size - 1 + 2 * MARGIN;
   const stoneR = 0.47;
   const counting = owner !== null;
@@ -49,8 +52,8 @@ export function GoBoard({ pos, canPlay, lastMove, hint, owner = null, dead, onPo
         width: "100%",
         aspectRatio: "1",
         borderRadius: 14,
-        background: "linear-gradient(150deg, #e8c47e 0%, #d9ab5c 55%, #c8954a 100%)",
-        boxShadow: "0 6px 0 #8a5a22, 0 22px 44px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.25)",
+        background: look.surface,
+        boxShadow: `0 6px 0 ${look.rim}, 0 22px 44px rgba(0,0,0,0.45), inset 0 0 0 1px rgba(255,255,255,0.25)`,
         touchAction: "manipulation",
         userSelect: "none",
       }}
@@ -74,6 +77,17 @@ export function GoBoard({ pos, canPlay, lastMove, hint, owner = null, dead, onPo
             <line x1={i + 1} y1={1} x2={i + 1} y2={size} stroke={LINE} strokeWidth={i === 0 || i === size - 1 ? 0.05 : 0.03} />
           </g>
         ))}
+        {goCoords &&
+          Array.from({ length: size }, (_, i) => (
+            <g key={`c${i}`} fill={LINE} fontFamily="system-ui, sans-serif" fontWeight={600} fontSize={0.42} textAnchor="middle" opacity={0.8}>
+              <text x={i + 1} y={size + 0.78} dominantBaseline="middle">
+                {GO_LETTERS[i]}
+              </text>
+              <text x={1 - 0.78} y={i + 1} dominantBaseline="middle">
+                {size - i}
+              </text>
+            </g>
+          ))}
         {stars.map((p) => (
           <circle key={`s${p}`} cx={(p % size) + 1} cy={Math.floor(p / size) + 1} r={size === 19 ? 0.13 : 0.11} fill={LINE} />
         ))}

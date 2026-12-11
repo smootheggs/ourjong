@@ -18,6 +18,8 @@
 }
 html, body, #root { margin: 0; padding: 0; height: 100%; background: var(--th-room-base, #12382d); }
 *, *::before, *::after { box-sizing: border-box; }
+/* One typeface everywhere unless a screen picks its own (the serif for titles, Caveat for notes). */
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 
 /* ---------- Themes ----------
    The felt is the default and defines nothing here: every screen's colours are written as

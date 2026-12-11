@@ -772,6 +772,7 @@ function MainMenu({
         <div className="oj-menu-rings" style={styles.menuRings} />
       </div>
       <div className="oj-menu-body" style={styles.menuBody}>
+        <div className="oj-head">
         <div className="oj-menu-coin" style={styles.menuCoin} aria-hidden="true">
           麻
         </div>
@@ -805,7 +806,9 @@ function MainMenu({
             Resume game
           </button>
         )}
+        </div>
 
+        <div className="oj-rest">
         <div style={styles.menuModes} role="group" aria-label="Game mode">
           {MODES.map((item) => (
             <button
@@ -846,6 +849,7 @@ function MainMenu({
             Settings
           </button>
         </div>
+        </div>
       </div>
     </main>
   );
@@ -882,13 +886,19 @@ button { font-family: inherit; }
 @media (prefers-reduced-motion: reduce) { .oj-dropdown { animation: none; } }
 
 /* Main menu */
-.oj-menu-body > * { animation: oj-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
-.oj-menu-body > *:nth-child(2) { animation-delay: 80ms; }
-.oj-menu-body > *:nth-child(3) { animation-delay: 140ms; }
-.oj-menu-body > *:nth-child(4) { animation-delay: 220ms; }
-.oj-menu-body > *:nth-child(5) { animation-delay: 280ms; }
-.oj-menu-body > *:nth-child(6) { animation-delay: 340ms; }
-.oj-menu-body > *:nth-child(7) { animation-delay: 400ms; }
+.oj-head, .oj-rest { display: contents; }
+.oj-head > *, .oj-rest > * { animation: oj-rise 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.oj-head > *:nth-child(2) { animation-delay: 80ms; }
+.oj-head > *:nth-child(3) { animation-delay: 140ms; }
+.oj-head > *:nth-child(4) { animation-delay: 220ms; }
+.oj-head > *:nth-child(n+5) { animation-delay: 280ms; }
+.oj-rest > * { animation-delay: 340ms; }
+.oj-rest > *:nth-child(n+2) { animation-delay: 400ms; }
+/* A phone on its side: rules and Start on the left, mode and bots on the right. */
+@media (max-height: 560px) and (min-width: 640px) {
+  .oj-menu-body { flex-direction: row !important; align-items: center !important; max-width: 920px !important; gap: clamp(16px, 4vw, 48px) !important; }
+  .oj-head, .oj-rest { display: flex; flex-direction: column; align-items: center; gap: 6px; flex: 1 1 0; min-width: 0; }
+}
 @keyframes oj-rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
 .oj-menu-rings { animation: oj-spin 120s linear infinite; }
 @keyframes oj-spin { to { transform: translate(-50%, -50%) rotate(360deg); } }
@@ -899,7 +909,7 @@ button { font-family: inherit; }
 .oj-link { transition: color 150ms ease, opacity 150ms ease; }
 @media (hover: hover) { .oj-link:hover { color: var(--th-gold-soft, #ffe3a1) !important; } }
 @media (prefers-reduced-motion: reduce) {
-  .oj-menu-body > *, .oj-menu-rings { animation: none; }
+  .oj-head > *, .oj-rest > *, .oj-menu-rings { animation: none; }
 }
 `;
 
