@@ -40,7 +40,7 @@ export const KIT_CSS = `
 .ojk-rise > *:nth-child(5) { animation-delay: 200ms; }
 .ojk-rise > *:nth-child(n+6) { animation-delay: 240ms; }
 @keyframes ojk-rise { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
-.ojk-input::placeholder { color: rgba(244,239,224,0.45); }
+.ojk-input::placeholder { color: rgba(var(--th-ink-rgb, 244,239,224), 0.45); }
 .ojk-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 @media (prefers-reduced-motion: reduce) { .ojk-rise > * { animation: none; } .ojk-btn { transition: none; } }
 `;
@@ -132,7 +132,7 @@ export function Coin({ glyph, size = 48, onClick, label }: { glyph: string; size
     flex: "none",
     borderRadius: "50%",
     background: COIN_GRADIENT,
-    boxShadow: `0 ${Math.max(3, size / 16)}px 0 #6b4508, 0 ${size / 8}px ${size / 3.5}px rgba(0,0,0,0.45), inset 0 0 0 ${Math.max(2, size / 26)}px rgba(154,100,16,0.55)`,
+    boxShadow: `0 ${Math.max(3, size / 16)}px 0 #6b4508, 0 ${size / 8}px ${size / 3.5}px rgba(var(--th-lo-rgb, 0,0,0), 0.45), inset 0 0 0 ${Math.max(2, size / 26)}px rgba(154,100,16,0.55)`,
     display: "flex",
     alignItems: "center",
     justifyContent: "center",
@@ -207,7 +207,7 @@ export function Glass({ children, style, accent, as: Tag = "section", label }: {
         borderRadius: 18,
         WebkitBackdropFilter: "blur(10px)",
         backdropFilter: "blur(10px)",
-        boxShadow: "0 14px 34px rgba(0,0,0,0.3)",
+        boxShadow: "0 14px 34px rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
         ...style,
       }}
     >
@@ -218,7 +218,7 @@ export function Glass({ children, style, accent, as: Tag = "section", label }: {
 
 /** A row in a glass list: label on the left, a control or value on the right. */
 export function Row({ children, last = false, style }: { children: ReactNode; last?: boolean; style?: CSSProperties }) {
-  return <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 50, padding: "4px 0", borderBottom: last ? "none" : "1px solid rgba(255,255,255,0.08)", ...style }}>{children}</div>;
+  return <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, minHeight: 50, padding: "4px 0", borderBottom: last ? "none" : "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)", ...style }}>{children}</div>;
 }
 
 /* ---------- Buttons ---------- */
@@ -252,7 +252,7 @@ export function GoldButton({ children, onClick, disabled, style, label, type = "
         fontSize: 17,
         fontWeight: 800,
         cursor: "pointer",
-        boxShadow: "0 4px 0 #9a6410, 0 8px 18px rgba(0,0,0,0.35)",
+        boxShadow: "0 4px 0 #9a6410, 0 8px 18px rgba(var(--th-lo-rgb, 0,0,0), 0.35)",
         ...style,
       }}
     >
@@ -274,8 +274,8 @@ export function GlassButton({ children, onClick, disabled, style, label, type = 
         minHeight: 48,
         padding: "0 18px",
         borderRadius: 14,
-        border: "1.5px solid rgba(255,255,255,0.5)",
-        background: "rgba(10,28,22,0.6)",
+        border: "1.5px solid rgba(var(--th-hi-rgb, 255,255,255), 0.5)",
+        background: "var(--th-glass, rgba(10,28,22,0.6))",
         color: INK,
         fontFamily: SANS,
         fontSize: 15,
@@ -322,7 +322,7 @@ export function Segmented<T extends string | number>({
   tone?: string;
 }) {
   return (
-    <div role="radiogroup" aria-label={label} style={{ display: "flex", gap: 4, padding: 3, borderRadius: 999, background: "rgba(0,0,0,0.25)", border: "1px solid rgba(255,255,255,0.12)" }}>
+    <div role="radiogroup" aria-label={label} style={{ display: "flex", gap: 4, padding: 3, borderRadius: 999, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.25)", border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.12)" }}>
       {choices.map((choice) => {
         const on = choice.value === value;
         return (
@@ -377,7 +377,7 @@ export function Toggle({ label, hint, checked, onChange }: { label: ReactNode; h
         <span style={{ fontSize: 15 }}>{label}</span>
         {hint && <span style={{ fontSize: 13, color: INK_DIM }}>{hint}</span>}
       </span>
-      <span aria-hidden="true" style={{ position: "relative", width: 48, height: 28, flex: "none", borderRadius: 999, background: checked ? "linear-gradient(180deg, #ffd978, #e8a21f)" : "rgba(255,255,255,0.16)", transition: "background 160ms ease" }}>
+      <span aria-hidden="true" style={{ position: "relative", width: 48, height: 28, flex: "none", borderRadius: 999, background: checked ? "linear-gradient(180deg, #ffd978, #e8a21f)" : "rgba(var(--th-hi-rgb, 255,255,255), 0.16)", transition: "background 160ms ease" }}>
         <span style={{ position: "absolute", top: 3, left: checked ? 23 : 3, width: 22, height: 22, borderRadius: "50%", background: INK, transition: "left 180ms cubic-bezier(0.3, 1.4, 0.5, 1)" }} />
       </span>
     </button>
@@ -400,7 +400,7 @@ export function Chip({ children, on, onClick, tone, label }: { children: ReactNo
         fontFamily: SANS,
         fontSize: 14,
         cursor: "pointer",
-        border: on ? "0" : "1px solid rgba(255,255,255,0.22)",
+        border: on ? "0" : "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.22)",
         background: on ? (tone ?? GOLD_GRADIENT) : "transparent",
         color: on ? "#2a1a08" : INK,
         fontWeight: on ? 700 : 500,
@@ -427,7 +427,7 @@ export function Ivory({ w, h, children, rotate = 0, style, label }: { w: number;
         boxSizing: "border-box",
         borderRadius: Math.max(5, Math.round(w / 7)),
         background: IVORY,
-        boxShadow: `0 ${Math.max(3, Math.round(h / 14))}px 0 ${IVORY_EDGE}, 0 6px 12px rgba(0,0,0,0.35)`,
+        boxShadow: `0 ${Math.max(3, Math.round(h / 14))}px 0 ${IVORY_EDGE}, 0 6px 12px rgba(var(--th-lo-rgb, 0,0,0), 0.35)`,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",

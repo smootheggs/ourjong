@@ -69,8 +69,8 @@ export function FirstPlayerWheel({ players, target, turns }: { players: readonly
     <div style={{ position: "relative", width: size, height: size }} aria-hidden="true">
       <svg width={size} height={size} viewBox="0 0 180 180" style={{ position: "absolute", inset: 0, transform: `rotate(${arrow + 90}deg)`, transition: "transform 1.6s cubic-bezier(0.15, 0.8, 0.2, 1)" }} className="night-wheel-arrow">
         <g transform="rotate(-90 90 90)">
-          <path d="M90 84 L138 90 L90 96 Z" fill={GOLD} />
-          <circle cx="90" cy="90" r="9" fill={GOLD} stroke="#9a6410" strokeWidth="2" />
+          <path d="M90 84 L138 90 L90 96 Z" fill="#ffd978" />
+          <circle cx="90" cy="90" r="9" fill="#ffd978" stroke="#9a6410" strokeWidth="2" />
         </g>
       </svg>
       {players.map((p, i) => {

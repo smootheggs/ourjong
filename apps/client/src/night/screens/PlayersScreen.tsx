@@ -44,7 +44,7 @@ export function PlayersScreen({
         <Glass as="div" style={{ padding: "0 14px", marginTop: 10 }}>
           <ul aria-label="Players, in seating order" style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {players.map((p, i) => (
-              <li key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 60, borderBottom: i === players.length - 1 ? "none" : "1px solid rgba(255,255,255,0.08)" }}>
+              <li key={p.id} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 60, borderBottom: i === players.length - 1 ? "none" : "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }}>
                 <PlayerToken name={p.name} colour={colourOf(p)} size={32} />
                 <span style={{ flex: 1, fontSize: 16, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" }}>{p.name}</span>
                 <IconButton label={`Move ${p.name} up`} disabled={i === 0} onClick={() => onPlayers(movePlayer(players, p.id, -1))} path="M6 15l6-6 6 6" />
@@ -78,7 +78,7 @@ export function PlayersScreen({
           maxLength={40}
           aria-invalid={tried && problem !== null}
           aria-describedby="night-new-player-problem"
-          style={{ flex: 1, minWidth: 0, height: 48, borderRadius: 14, border: "1.5px dashed rgba(255,227,161,0.6)", background: "rgba(0,0,0,0.2)", color: INK, fontSize: 16, padding: "0 14px", fontFamily: SANS }}
+          style={{ flex: 1, minWidth: 0, height: 48, borderRadius: 14, border: "1.5px dashed rgba(255,227,161,0.6)", background: "rgba(var(--th-lo-rgb, 0,0,0), 0.2)", color: INK, fontSize: 16, padding: "0 14px", fontFamily: SANS }}
         />
         <GoldButton type="submit" label="Add player" disabled={players.length >= MAX_PLAYERS} style={{ minHeight: 48, width: 48, padding: 0, borderRadius: 14, fontSize: 24 }}>
           +
@@ -102,7 +102,7 @@ export function PlayersScreen({
               value={groupName}
               onChange={(e) => onGroupName(e.target.value.slice(0, 24))}
               placeholder="Sunday dinners"
-              style={{ width: "100%", height: 44, borderRadius: 12, border: "1px solid rgba(255,255,255,0.2)", background: "rgba(0,0,0,0.2)", color: INK, fontSize: 16, padding: "0 12px", fontFamily: SANS }}
+              style={{ width: "100%", height: 44, borderRadius: 12, border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.2)", background: "rgba(var(--th-lo-rgb, 0,0,0), 0.2)", color: INK, fontSize: 16, padding: "0 12px", fontFamily: SANS }}
             />
           </>
         )}
@@ -119,7 +119,7 @@ export function PlayersScreen({
 
 function IconButton({ label, onClick, path, disabled }: { label: string; onClick: () => void; path: string; disabled?: boolean }) {
   return (
-    <button type="button" className="ojk-btn" aria-label={label} onClick={onClick} disabled={disabled} style={{ width: 44, height: 44, border: 0, background: "transparent", color: "rgba(244,239,224,0.7)", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
+    <button type="button" className="ojk-btn" aria-label={label} onClick={onClick} disabled={disabled} style={{ width: 44, height: 44, border: 0, background: "transparent", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.7)", cursor: "pointer", padding: 0, display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}>
       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
         <path d={path} />
       </svg>

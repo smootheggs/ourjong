@@ -142,11 +142,11 @@ export function RummySetupScreen({
 
 const SETUP_CSS = `
 .rs-seats { display: flex; flex-direction: column; gap: 6px; width: min(460px, calc(100vw - 32px)); }
-.rs-seat { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 18px; background: rgba(0,0,0,0.3); box-shadow: inset 0 1px 3px rgba(0,0,0,0.4); box-sizing: border-box; }
+.rs-seat { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 18px; background: rgba(var(--th-lo-rgb, 0,0,0), 0.3); box-shadow: inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.4); box-sizing: border-box; }
 .rs-seat > div { margin-top: 0 !important; flex: none; }
-.rs-input { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.2); color: #f4efe0; font: inherit; font-size: 16px; padding: 0 12px; }
-.rs-input::placeholder { color: rgba(244,239,224,0.5); }
+.rs-input { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14); background: rgba(var(--th-lo-rgb, 0,0,0), 0.2); color: var(--th-ink, #f4efe0); font: inherit; font-size: 16px; padding: 0 12px; }
+.rs-input::placeholder { color: rgba(var(--th-ink-rgb, 244,239,224), 0.5); }
 .rs-bot { flex: 1; min-width: 0; text-align: left; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.rs-note { flex: none; padding: 0 12px; font-size: 13px; color: rgba(244,239,224,0.66); }
-.rs-pass { margin: 2px 0 0; max-width: 360px; font-size: 0.8rem; line-height: 1.4; color: rgba(244,239,224,0.66); }
+.rs-note { flex: none; padding: 0 12px; font-size: 13px; color: rgba(var(--th-ink-rgb, 244,239,224), 0.66); }
+.rs-pass { margin: 2px 0 0; max-width: 360px; font-size: 0.8rem; line-height: 1.4; color: rgba(var(--th-ink-rgb, 244,239,224), 0.66); }
 `;

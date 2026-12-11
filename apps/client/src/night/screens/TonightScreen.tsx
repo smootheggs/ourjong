@@ -48,7 +48,7 @@ export function TonightScreen({ players, imposter, whoAmI, pad, onBack }: { play
         <Glass as="div" style={{ marginTop: 12, padding: "0 14px" }}>
           <ul aria-label="Games played" style={{ listStyle: "none", margin: 0, padding: 0 }}>
             {games.map((g, i) => (
-              <li key={g.name} style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 56, borderBottom: i === games.length - 1 ? "none" : "1px solid rgba(255,255,255,0.08)" }}>
+              <li key={g.name} style={{ display: "flex", alignItems: "center", gap: 12, minHeight: 56, borderBottom: i === games.length - 1 ? "none" : "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }}>
                 <Ivory w={30} h={38}>
                   <span style={{ fontSize: 15, fontWeight: 800 }}>{g.mark}</span>
                 </Ivory>
@@ -67,7 +67,7 @@ export function TonightScreen({ players, imposter, whoAmI, pad, onBack }: { play
           <SectionLabel>Tonight's awards</SectionLabel>
           <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
             {awards.map((a, i) => (
-              <div key={a.title} style={{ flex: "1 1 120px", minWidth: 0, background: "#fbf7ea", color: "#1f2430", borderRadius: 14, boxShadow: "0 5px 0 #c9bd98, 0 10px 20px rgba(0,0,0,0.35)", padding: "12px 10px", display: "flex", flexDirection: "column", alignItems: "center", gap: 3, textAlign: "center", transform: `rotate(${[-3, 2, -2][i % 3]}deg)` }}>
+              <div key={a.title} style={{ flex: "1 1 120px", minWidth: 0, background: "#fbf7ea", color: "#1f2430", borderRadius: 14, boxShadow: "0 5px 0 #c9bd98, 0 10px 20px rgba(var(--th-lo-rgb, 0,0,0), 0.35)", padding: "12px 10px", display: "flex", flexDirection: "column", alignItems: "center", gap: 3, textAlign: "center", transform: `rotate(${[-3, 2, -2][i % 3]}deg)` }}>
                 <span style={{ width: 28, height: 28, borderRadius: "50%", background: a.colour, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 13, fontWeight: 800 }}>{Array.from(a.who)[0]?.toUpperCase()}</span>
                 <span style={{ fontSize: 12, fontWeight: 700 }}>{a.title}</span>
                 <span style={{ fontSize: 15, fontWeight: 800, fontFamily: SERIF }}>{a.who}</span>

@@ -144,7 +144,7 @@ export function ScorerScreen({
       <p style={{ margin: "6px 4px 0", fontSize: 12.5, color: INK_DIM }}>立直 Riichi joins when the Riichi table arrives (1.9).</p>
 
       {standIn && (
-        <button type="button" className="ojk-btn" onClick={onPlayers} style={{ marginTop: 12, width: "100%", minHeight: 44, borderRadius: 14, border: "1.5px dashed rgba(255,227,161,0.6)", background: "transparent", color: "#ffe3a1", fontFamily: SANS, fontSize: 14, cursor: "pointer" }}>
+        <button type="button" className="ojk-btn" onClick={onPlayers} style={{ marginTop: 12, width: "100%", minHeight: 44, borderRadius: 14, border: "1.5px dashed rgba(255,227,161,0.6)", background: "transparent", color: "var(--th-gold-soft, #ffe3a1)", fontFamily: SANS, fontSize: 14, cursor: "pointer" }}>
           + Add tonight's players to pay and keep score by name (scoring by wind for now)
         </button>
       )}
@@ -250,7 +250,7 @@ export function ScorerScreen({
                 aria-selected={state.tab === t}
                 className="ojk-btn"
                 onClick={() => set({ tab: t })}
-                style={{ flex: 1, minHeight: 40, border: 0, borderRadius: 12, background: state.tab === t ? "rgba(242,177,52,0.22)" : "transparent", color: state.tab === t ? "#ffe3a1" : INK, fontFamily: SERIF, fontSize: 18, fontWeight: 700, cursor: "pointer" }}
+                style={{ flex: 1, minHeight: 40, border: 0, borderRadius: 12, background: state.tab === t ? "rgba(242,177,52,0.22)" : "transparent", color: state.tab === t ? "var(--th-gold-soft, #ffe3a1)" : INK, fontFamily: SERIF, fontSize: 18, fontWeight: 700, cursor: "pointer" }}
               >
                 {TABS[t]}
               </button>
@@ -276,7 +276,7 @@ export function ScorerScreen({
       <section
         aria-label="Score"
         aria-live="polite"
-        style={{ marginTop: 12, borderRadius: 18, background: "#fbf4dd", color: "#2a2340", boxShadow: "0 6px 0 #c9bd98, 0 18px 40px rgba(0,0,0,0.4)", padding: "14px 16px", display: "flex", gap: 14, alignItems: "center" }}
+        style={{ marginTop: 12, borderRadius: 18, background: "#fbf4dd", color: "#2a2340", boxShadow: "0 6px 0 #c9bd98, 0 18px 40px rgba(var(--th-lo-rgb, 0,0,0), 0.4)", padding: "14px 16px", display: "flex", gap: 14, alignItems: "center" }}
       >
         {score.ok ? (
           <>
@@ -327,7 +327,7 @@ export function ScorerScreen({
           Add to the score pad
         </GoldButton>
         {saved !== null && (
-          <p role="status" style={{ margin: 0, textAlign: "center", fontSize: 14, color: "#bbf7d0" }}>
+          <p role="status" style={{ margin: 0, textAlign: "center", fontSize: 14, color: "var(--th-ok, #bbf7d0)" }}>
             Added as round {saved} on the Night kit's score pad. Ready for the next hand.
           </p>
         )}
@@ -374,9 +374,9 @@ function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; chi
     minHeight: 38,
     padding: "0 12px",
     borderRadius: 999,
-    border: `1px solid ${on ? GOLD_DEEP : "rgba(255,255,255,0.16)"}`,
+    border: `1px solid ${on ? GOLD_DEEP : "rgba(var(--th-hi-rgb, 255,255,255), 0.16)"}`,
     background: on ? "rgba(242,177,52,0.18)" : "transparent",
-    color: on ? "#ffe3a1" : INK,
+    color: on ? "var(--th-gold-soft, #ffe3a1)" : INK,
     fontFamily: SANS,
     fontSize: 14,
     fontWeight: on ? 700 : 500,
@@ -390,7 +390,7 @@ function Pick({ on, onClick, children }: { on: boolean; onClick: () => void; chi
 }
 
 function Stepper({ label, hint, value, onChange, max }: { label: string; hint?: string; value: number; onChange: (v: number) => void; max: number }) {
-  const btn: CSSProperties = { width: 40, height: 40, borderRadius: 12, border: "1px solid rgba(255,255,255,0.18)", background: "transparent", color: INK, fontSize: 20, cursor: "pointer" };
+  const btn: CSSProperties = { width: 40, height: 40, borderRadius: 12, border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.18)", background: "transparent", color: INK, fontSize: 20, cursor: "pointer" };
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
       <div style={{ flex: 1, display: "flex", flexDirection: "column" }}>

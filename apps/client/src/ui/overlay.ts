@@ -12,17 +12,17 @@ export const OVERLAY_CSS = `
   --oj-radius-sm: max(14px, calc(var(--t, 44px) * 0.42));
   --oj-pad: 20px;
   --oj-gap: 12px;
-  --oj-glass: rgba(10, 28, 22, 0.78);
-  --oj-line: rgba(255, 255, 255, 0.14);
-  --oj-ink: #f4efe0;
-  --oj-ink-dim: rgba(244, 239, 224, 0.68);
-  --oj-gold: #ffd978;
+  --oj-glass: var(--th-glass, rgba(10, 28, 22, 0.78));
+  --oj-line: rgba(var(--th-hi-rgb, 255,255,255), 0.14);
+  --oj-ink: var(--th-ink, #f4efe0);
+  --oj-ink-dim: rgba(var(--th-ink-rgb, 244,239,224), 0.68);
+  --oj-gold: var(--th-gold, #ffd978);
   -webkit-backdrop-filter: blur(14px) saturate(1.1);
   backdrop-filter: blur(14px) saturate(1.1);
   background: var(--oj-glass);
   border: 1px solid var(--oj-line);
   color: var(--oj-ink);
-  box-shadow: 0 14px 36px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
+  box-shadow: 0 14px 36px rgba(var(--th-lo-rgb, 0,0,0), 0.45), inset 0 1px 0 rgba(255,255,255,0.08);
 }
 .ourjong-scrim {
   position: fixed; inset: 0; z-index: 10;
@@ -31,7 +31,7 @@ export const OVERLAY_CSS = `
   box-sizing: border-box;
   overflow: hidden; overflow: clip; /* a pop-up never scrolls, in either direction (clip cannot even scroll by script) */
   container: ojscrim / inline-size; /* the card sizes its contents to the screen (cqi, @container) */
-  background: rgba(3, 10, 8, 0.55);
+  background: var(--th-scrim, rgba(3, 10, 8, 0.55));
   -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
   animation: ourjong-scrim-in 220ms ease-out both;
 }

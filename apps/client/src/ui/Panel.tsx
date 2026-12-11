@@ -118,7 +118,7 @@ export function PanelLink({ onClick, children }: { onClick: () => void; children
         padding: "0 6px",
         border: 0,
         background: "transparent",
-        color: "rgba(244,239,224,0.75)",
+        color: "rgba(var(--th-ink-rgb, 244,239,224), 0.75)",
         fontSize: "0.92rem",
         fontWeight: 600,
         letterSpacing: "0.03em",

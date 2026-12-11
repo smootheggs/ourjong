@@ -266,7 +266,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
                 fontSize: 22,
                 fontWeight: 700,
                 fontVariantNumeric: "tabular-nums",
-                background: live ? GOLD_GRADIENT : "rgba(0,0,0,0.4)",
+                background: live ? GOLD_GRADIENT : "rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
                 color: live ? "#2a1a08" : clock < 20_000 ? "#fca5a5" : INK,
               }}
             >
@@ -281,7 +281,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   const corner = <Coin glyph="♞" size={52} onClick={() => setView("setup")} label="Chess menu" />;
   const message = hint ? (
     <>
-      <strong style={{ color: "#ffe3a1" }}>Coach.</strong> {hint.reason}.
+      <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
     </>
   ) : (
     note
@@ -350,7 +350,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
             <>
               <InfoCard label="Moves" live compact={c} style={c ? undefined : { flex: "1 1 auto", minHeight: 76 }}>
                 {c && message ? (
-                  <span role="status" style={{ color: hint ? INK : "#ffe3a1" }}>
+                  <span role="status" style={{ color: hint ? INK : "var(--th-gold-soft, #ffe3a1)" }}>
                     {message}
                   </span>
                 ) : game.moves.length === 0 ? (
@@ -359,7 +359,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
                   <MoveText text={c ? movesText.split(" ").slice(-6).join(" ") : movesText} />
                 )}
                 {!c && message && (
-                  <p role="status" style={{ margin: "8px 0 0", paddingTop: 8, borderTop: "1px solid rgba(244,239,224,0.12)", color: hint ? INK : "#ffe3a1" }}>
+                  <p role="status" style={{ margin: "8px 0 0", paddingTop: 8, borderTop: "1px solid rgba(var(--th-ink-rgb, 244,239,224), 0.12)", color: hint ? INK : "var(--th-gold-soft, #ffe3a1)" }}>
                     {message}
                   </p>
                 )}
@@ -459,7 +459,7 @@ function MoveText({ text }: { text: string }) {
   return (
     <span>
       {parts.map((p, i) => (
-        <span key={i} style={i === parts.length - 1 ? { color: "#ffd978", fontWeight: 700 } : /^\d+\./.test(p) ? { color: INK_DIM } : undefined}>
+        <span key={i} style={i === parts.length - 1 ? { color: "var(--th-gold, #ffd978)", fontWeight: 700 } : /^\d+\./.test(p) ? { color: INK_DIM } : undefined}>
           {p}
           {i < parts.length - 1 ? " " : ""}
         </span>

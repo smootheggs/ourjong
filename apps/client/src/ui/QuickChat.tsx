@@ -43,7 +43,7 @@ export function QuickChat({ onEmoji, size = 48 }: { onEmoji: (emoji: string) => 
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Quick chat"
-        style={{ ...button, width: size, height: size, ...(open ? { borderColor: "rgba(242,177,52,0.6)", color: "#ffe3a1" } : {}) }}
+        style={{ ...button, width: size, height: size, ...(open ? { borderColor: "rgba(242,177,52,0.6)", color: "var(--th-gold-soft, #ffe3a1)" } : {}) }}
       >
         <svg viewBox="0 0 24 24" width="54%" height="54%" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 5h16v11H9l-5 4z" />
@@ -67,7 +67,7 @@ export function QuickChat({ onEmoji, size = 48 }: { onEmoji: (emoji: string) => 
               {emoji}
             </button>
           ))}
-          <style>{`.qc-emoji { transition: transform 140ms ease, background 140ms ease; } .qc-emoji:hover { transform: scale(1.14); background: rgba(255,255,255,0.16) !important; } .qc-emoji:active { transform: scale(0.94); }`}</style>
+          <style>{`.qc-emoji { transition: transform 140ms ease, background 140ms ease; } .qc-emoji:hover { transform: scale(1.14); background: rgba(var(--th-hi-rgb, 255,255,255), 0.16) !important; } .qc-emoji:active { transform: scale(0.94); }`}</style>
         </div>
       )}
     </div>
@@ -80,11 +80,11 @@ const button: CSSProperties = {
   justifyContent: "center",
   padding: 0,
   borderRadius: "50%",
-  border: "1px solid rgba(255,255,255,0.18)",
-  background: "linear-gradient(180deg, rgba(20,40,34,0.7), rgba(8,20,16,0.7))",
+  border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.18)",
+  background: "linear-gradient(180deg, var(--th-glass, rgba(20,40,34,0.7)), var(--th-glass, rgba(8,20,16,0.7)))",
   WebkitBackdropFilter: "blur(12px)",
   backdropFilter: "blur(12px)",
-  color: "#f4efe0",
+  color: "var(--th-ink, #f4efe0)",
   cursor: "pointer",
 };
 
@@ -98,9 +98,9 @@ const dropdown: CSSProperties = {
   gap: 6,
   padding: 8,
   borderRadius: 16,
-  background: "linear-gradient(180deg, rgba(20,40,34,0.92), rgba(8,20,16,0.92))",
-  border: "1px solid rgba(255,255,255,0.14)",
-  boxShadow: "0 14px 36px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
+  background: "linear-gradient(180deg, var(--th-glass, rgba(20,40,34,0.92)), var(--th-glass, rgba(8,20,16,0.92)))",
+  border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14)",
+  boxShadow: "0 14px 36px rgba(var(--th-lo-rgb, 0,0,0), 0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
 };
 
 const emojiButton: CSSProperties = {
@@ -108,7 +108,7 @@ const emojiButton: CSSProperties = {
   height: 48,
   border: 0,
   borderRadius: 12,
-  background: "rgba(255,255,255,0.06)",
+  background: "rgba(var(--th-hi-rgb, 255,255,255), 0.06)",
   fontSize: 26,
   lineHeight: 1,
   cursor: "pointer",

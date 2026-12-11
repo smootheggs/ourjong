@@ -89,7 +89,7 @@ export function KitScreen({
             background: "#fbf4dd",
             backgroundImage: "repeating-linear-gradient(180deg, transparent 0 47px, rgba(30,90,168,0.10) 47px 48px)",
             borderRadius: 18,
-            boxShadow: "0 8px 0 #c9bd98, 0 24px 50px rgba(0,0,0,0.45)",
+            boxShadow: "0 8px 0 #c9bd98, 0 24px 50px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
             padding: "18px 18px 16px",
             color: "#2a2340",
             display: "flex",
@@ -189,7 +189,7 @@ export function KitScreen({
               aspectRatio: "1",
               borderRadius: "50%",
               background: "radial-gradient(circle at 50% 45%, #1f6b53 0%, #134a39 60%, #0b2a21 100%)",
-              boxShadow: "inset 0 0 0 8px rgba(154,100,16,0.55), inset 0 10px 30px rgba(0,0,0,0.5)",
+              boxShadow: "inset 0 0 0 8px rgba(154,100,16,0.55), inset 0 10px 30px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
               display: "flex",
               flexWrap: "wrap",
               alignItems: "center",
@@ -216,7 +216,7 @@ export function KitScreen({
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, minHeight: 56 }}>
             {kit.roll ? (
               <>
-                <span style={{ fontFamily: SERIF, fontSize: 52, fontWeight: 700, color: "#ffd978", lineHeight: 1 }}>{kit.roll.total}</span>
+                <span style={{ fontFamily: SERIF, fontSize: 52, fontWeight: 700, color: "var(--th-gold, #ffd978)", lineHeight: 1 }}>{kit.roll.total}</span>
                 <span style={{ fontSize: 15, color: INK_DIM }}>
                   {kit.roll.faces.join(" + ")}
                   {kit.roll.doubles ? " · doubles!" : ""}
@@ -235,7 +235,7 @@ export function KitScreen({
                   className="ojk-btn"
                   onClick={() => onKit((k) => ({ ...k, dice: setDie(k.dice, i, nextSides(sides)), roll: null }))}
                   aria-label={`Die ${i + 1} is a d${sides}; change to d${nextSides(sides)}`}
-                  style={{ minHeight: 40, padding: "0 10px 0 14px", border: 0, background: "transparent", color: "#ffe3a1", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
+                  style={{ minHeight: 40, padding: "0 10px 0 14px", border: 0, background: "transparent", color: "var(--th-gold-soft, #ffe3a1)", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
                 >
                   d{sides}
                 </button>

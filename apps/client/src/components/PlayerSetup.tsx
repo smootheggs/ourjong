@@ -82,11 +82,11 @@ export function PlayerSetupScreen({
 
 const PS_CSS = `
 .ps-input { transition: border-color 150ms ease, background 150ms ease; }
-.ps-input:focus { outline: none; border-color: #ffd978 !important; background: rgba(255,255,255,0.1) !important; }
-.ps-input::placeholder { color: rgba(244,239,224,0.4); }
+.ps-input:focus { outline: none; border-color: var(--th-gold, #ffd978) !important; background: rgba(var(--th-hi-rgb, 255,255,255), 0.1) !important; }
+.ps-input::placeholder { color: rgba(var(--th-ink-rgb, 244,239,224), 0.4); }
 .ps-switch { transition: transform 100ms ease, background 150ms ease; }
 .ps-switch:active { transform: scale(0.985); }
-.ps-switch:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 2px; }
+.ps-switch:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 2px; }
 @media (min-width: 560px) { .ps-grid { grid-template-columns: 1fr 1fr !important; } }
 @media (max-height: 520px) {
   .ps-body { gap: 8px !important; padding-top: 12px !important; }
@@ -108,8 +108,8 @@ const ps: Record<string, CSSProperties> = {
     justifyContent: "center",
     alignItems: "center",
     padding: "max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom))",
-    background: "radial-gradient(120% 90% at 50% 0%, #1f5a47, #12382d 60%, #0a241c)",
-    color: "#f4efe0",
+    background: "var(--th-room, radial-gradient(120% 90% at 50% 0%, #1f5a47, #12382d 60%, #0a241c))",
+    color: "var(--th-ink, #f4efe0)",
   },
   body: {
     display: "flex",
@@ -121,7 +121,7 @@ const ps: Record<string, CSSProperties> = {
     padding: "clamp(40px, 8vmin, 56px) 0 16px",
   },
   title: { margin: 0, fontSize: "clamp(1.6rem, 5vmin, 2.2rem)", fontWeight: 800 },
-  sub: { margin: "0 0 4px", color: "rgba(244,239,224,0.65)", fontSize: "0.95rem" },
+  sub: { margin: "0 0 4px", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.65)", fontSize: "0.95rem" },
   grid: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 8, width: "100%" },
   field: {
     display: "flex",
@@ -130,8 +130,8 @@ const ps: Record<string, CSSProperties> = {
     minWidth: 0,
     padding: "6px 8px 6px 10px",
     borderRadius: 16,
-    background: "rgba(255,255,255,0.06)",
-    border: "1px solid rgba(255,255,255,0.12)",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.06)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.12)",
   },
   badge: {
     flex: "none",
@@ -142,7 +142,7 @@ const ps: Record<string, CSSProperties> = {
     justifyContent: "center",
     borderRadius: "50%",
     background: "rgba(242,177,52,0.18)",
-    color: "#ffd978",
+    color: "var(--th-gold, #ffd978)",
     fontFamily: SERIF,
     fontWeight: 900,
     fontSize: "0.95rem",
@@ -153,9 +153,9 @@ const ps: Record<string, CSSProperties> = {
     minHeight: 44,
     padding: "0 12px",
     borderRadius: 12,
-    border: "1px solid rgba(255,255,255,0.14)",
-    background: "rgba(255,255,255,0.06)",
-    color: "#f4efe0",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14)",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.06)",
+    color: "var(--th-ink, #f4efe0)",
     fontFamily: "inherit",
     fontSize: "1rem", // 16px or more, so iOS does not zoom the page on focus
     fontWeight: 600,
@@ -170,8 +170,8 @@ const ps: Record<string, CSSProperties> = {
     minHeight: 56,
     padding: "8px 14px",
     borderRadius: 16,
-    border: "1px solid rgba(255,255,255,0.12)",
-    background: "rgba(255,255,255,0.06)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.12)",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.06)",
     color: "inherit",
     font: "inherit",
     textAlign: "left",
@@ -180,25 +180,25 @@ const ps: Record<string, CSSProperties> = {
   },
   switchText: { display: "flex", flexDirection: "column", gap: 2, minWidth: 0 },
   switchLabel: { fontSize: "1rem", fontWeight: 700 },
-  switchHint: { fontSize: "0.82rem", color: "rgba(244,239,224,0.6)", lineHeight: 1.3 },
+  switchHint: { fontSize: "0.82rem", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.6)", lineHeight: 1.3 },
   track: {
     flex: "none",
     width: 46,
     height: 28,
     padding: 3,
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.4)",
-    boxShadow: "inset 0 1px 3px rgba(0,0,0,0.5)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
+    boxShadow: "inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     transition: "background 150ms ease",
   },
-  trackOn: { background: "#f2b134" },
+  trackOn: { background: "var(--th-gold-deep, #f2b134)" },
   thumb: {
     display: "block",
     width: 22,
     height: 22,
     borderRadius: "50%",
-    background: "#f4efe0",
-    boxShadow: "0 1px 3px rgba(0,0,0,0.5)",
+    background: "var(--th-ink, #f4efe0)",
+    boxShadow: "0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     transition: "transform 150ms ease",
   },
   thumbOn: { transform: "translateX(18px)" },
@@ -215,6 +215,6 @@ const ps: Record<string, CSSProperties> = {
     letterSpacing: "0.02em",
     cursor: "pointer",
     touchAction: "manipulation",
-    boxShadow: "0 3px 0 #9a6410, 0 10px 22px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
+    boxShadow: "0 3px 0 #9a6410, 0 10px 22px rgba(var(--th-lo-rgb, 0,0,0), 0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
   },
 };

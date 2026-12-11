@@ -39,7 +39,7 @@ export function NightHome({
   return (
     <>
       <svg aria-hidden="true" width="64" height="64" viewBox="0 0 100 100" style={{ position: "absolute", right: 40, top: 56, opacity: 0.85 }}>
-        <path d="M62 10a40 40 0 1 0 28 62A34 34 0 1 1 62 10z" fill={CREAM} />
+        <path d="M62 10a40 40 0 1 0 28 62A34 34 0 1 1 62 10z" style={{ fill: CREAM }} />
       </svg>
       <div style={{ display: "flex" }}>
         <Coin glyph="麻" size={44} onClick={onBack} label="Back to the Game Hall" />
@@ -67,7 +67,7 @@ export function NightHome({
             className="ojk-btn"
             onClick={onPlayers}
             aria-label={players.length === 0 ? "Add players" : "Change players"}
-            style={{ width: players.length === 0 ? "auto" : 46, minWidth: 46, height: 60, padding: players.length === 0 ? "0 16px" : 0, borderRadius: 8, border: "1.5px dashed rgba(255,227,161,0.6)", background: "transparent", color: "#ffe3a1", fontSize: players.length === 0 ? 15 : 26, cursor: "pointer" }}
+            style={{ width: players.length === 0 ? "auto" : 46, minWidth: 46, height: 60, padding: players.length === 0 ? "0 16px" : 0, borderRadius: 8, border: "1.5px dashed rgba(255,227,161,0.6)", background: "transparent", color: "var(--th-gold-soft, #ffe3a1)", fontSize: players.length === 0 ? 15 : 26, cursor: "pointer" }}
           >
             {players.length === 0 ? "+ Who's playing?" : "+"}
           </button>
@@ -111,8 +111,8 @@ function Card({ icon, name, line, onClick, soon, tag, accent }: { icon: ReactNod
     padding: "16px 18px",
     boxSizing: "border-box",
     borderRadius: 18,
-    background: "linear-gradient(180deg, rgba(18,40,52,0.84), rgba(8,18,28,0.84))",
-    border: `1px solid ${accent ?? "rgba(255,255,255,0.10)"}`,
+    background: "linear-gradient(180deg, var(--th-glass, rgba(18,40,52,0.84)), var(--th-glass, rgba(8,18,28,0.84)))",
+    border: `1px solid ${accent ?? "rgba(var(--th-hi-rgb, 255,255,255), 0.10)"}`,
     color: INK,
     fontFamily: SANS,
     textAlign: "left",
@@ -125,7 +125,7 @@ function Card({ icon, name, line, onClick, soon, tag, accent }: { icon: ReactNod
       <div style={{ display: "flex", flexDirection: "column", gap: 4, minWidth: 0 }}>
         <span style={{ fontSize: 18, fontWeight: 700 }}>{name}</span>
         <span style={{ fontSize: 14, lineHeight: 1.35, color: INK_DIM }}>{line}</span>
-        {tag && !soon && <span style={{ alignSelf: "flex-start", height: 24, padding: "0 10px", borderRadius: 999, border: "1px solid rgba(242,177,52,0.45)", color: "#ffe3a1", fontSize: 12, display: "flex", alignItems: "center" }}>{tag}</span>}
+        {tag && !soon && <span style={{ alignSelf: "flex-start", height: 24, padding: "0 10px", borderRadius: 999, border: "1px solid rgba(242,177,52,0.45)", color: "var(--th-gold-soft, #ffe3a1)", fontSize: 12, display: "flex", alignItems: "center" }}>{tag}</span>}
         {soon && <span style={{ fontSize: 13, color: INK_DIM, fontFamily: HAND }}>{soon}</span>}
       </div>
     </>

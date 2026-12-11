@@ -20,6 +20,20 @@
     <!-- Icons. The web app manifest itself is added by vite-plugin-pwa at build time. -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="apple-touch-icon" href="/apple-touch-icon-180x180.png" sizes="180x180" />
+
+    <!-- The theme before the first paint, so OLED black or White never flashes green first.
+         ui/roomTheme.ts takes over once the app runs; this only reads the saved settings. -->
+    <script>
+      try {
+        var s = JSON.parse(localStorage.getItem("ourjong.settings.v1") || "{}");
+        var t = s.theme;
+        if (s.matchPhone === true) {
+          var b = window.SlothLynxRoom;
+          t = (b ? b.isNight() : window.matchMedia("(prefers-color-scheme: dark)").matches) ? "oled" : "white";
+        }
+        if (t === "oled" || t === "white") document.documentElement.setAttribute("data-theme", t);
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

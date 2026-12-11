@@ -132,7 +132,7 @@ function EditionEditor({ edition, onEdition, onDone }: { edition: Edition; onEdi
       </Glass>
       <Glass as="div" style={{ padding: "4px 12px" }}>
         {edition.properties.map((p) => (
-          <div key={p.id} style={{ borderBottom: "1px solid rgba(255,255,255,0.08)", padding: "8px 0", display: "flex", flexDirection: "column", gap: 8 }}>
+          <div key={p.id} style={{ borderBottom: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)", padding: "8px 0", display: "flex", flexDirection: "column", gap: 8 }}>
             <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
               <Swatch property={p} edition={edition} size={18} />
               <input aria-label={`Name of ${p.name}`} className="ojk-input ojk-focus" value={p.name} maxLength={28} onChange={(e) => onEdition(editProperty(edition, p.id, { name: e.target.value || " " }))} style={{ ...inputStyle, flex: 1, minWidth: 0 }} />
@@ -260,9 +260,9 @@ function BankTable({ players, bank, onBank, rng, onBack }: { players: readonly N
                 textAlign: "left",
                 padding: 14,
                 borderRadius: 18,
-                border: `1.5px solid ${on ? GOLD_DEEP : "rgba(255,255,255,0.10)"}`,
+                border: `1.5px solid ${on ? GOLD_DEEP : "rgba(var(--th-hi-rgb, 255,255,255), 0.10)"}`,
                 boxShadow: on ? "0 0 0 4px rgba(242,177,52,0.14)" : undefined,
-                background: "linear-gradient(180deg, rgba(18,40,40,0.84), rgba(8,18,22,0.84))",
+                background: "linear-gradient(180deg, var(--th-glass, rgba(18,40,40,0.84)), var(--th-glass, rgba(8,18,22,0.84)))",
                 color: INK,
                 cursor: "pointer",
                 opacity: bank.out[s] ? 0.45 : 1,
@@ -275,7 +275,7 @@ function BankTable({ players, bank, onBank, rng, onBack }: { players: readonly N
               <span style={{ display: "flex", alignItems: "center", gap: 10 }}>
                 <PlayerToken name={name} colour={colourOf(s)} size={26} rotate={-4} />
                 <span style={{ fontSize: 15, fontWeight: 600, flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{name}</span>
-                {on && <span style={{ fontFamily: HAND, fontSize: 20, color: "#ffe3a1" }}>rolling now</span>}
+                {on && <span style={{ fontFamily: HAND, fontSize: 20, color: "var(--th-gold-soft, #ffe3a1)" }}>rolling now</span>}
                 {bank.out[s] && <span style={{ fontSize: 12, color: INK_DIM }}>out</span>}
               </span>
               <span style={{ fontFamily: SERIF, fontSize: 30, fontWeight: 700, color: bank.cash[s]! < 0 ? "#f87171" : "#7ee2a1", lineHeight: 1 }}>{formatMoney(bank.cash[s]!)}</span>
@@ -290,7 +290,7 @@ function BankTable({ players, bank, onBank, rng, onBack }: { players: readonly N
       </div>
 
       {error && (
-        <p role="alert" style={{ margin: 0, padding: "8px 14px", borderRadius: 12, background: "rgba(248,113,113,0.14)", color: "#fecaca", fontSize: 14 }}>
+        <p role="alert" style={{ margin: 0, padding: "8px 14px", borderRadius: 12, background: "rgba(248,113,113,0.14)", color: "var(--th-danger, #fecaca)", fontSize: 14 }}>
           {error}
         </p>
       )}
@@ -316,7 +316,7 @@ function BankTable({ players, bank, onBank, rng, onBack }: { players: readonly N
           {panel === "manage" && <Manage bank={bank} seat={seat} act={act} />}
           {panel === "trade" && <Trade bank={bank} act={act} />}
 
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", borderTop: "1px solid rgba(255,255,255,0.08)", paddingTop: 12 }}>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", borderTop: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)", paddingTop: 12 }}>
             <SmallAction onClick={() => act(() => passStart(bank, seat))}>
               {bank.names[seat]} passed Start +{formatMoney(bank.rules.salary)}
             </SmallAction>
@@ -327,7 +327,7 @@ function BankTable({ players, bank, onBank, rng, onBack }: { players: readonly N
         <Glass label="The bank's book" style={{ padding: 16, display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
             <span style={{ fontSize: 17, fontWeight: 700 }}>The bank's book</span>
-            <span style={{ fontFamily: HAND, fontSize: 20, color: "#ffe3a1" }}>every dollar, in order</span>
+            <span style={{ fontFamily: HAND, fontSize: 20, color: "var(--th-gold-soft, #ffe3a1)" }}>every dollar, in order</span>
           </div>
           <ol reversed style={{ listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", flex: 1, maxHeight: 360, overflowY: "auto" }}>
             {bank.book.length === 0 && <li style={{ color: INK_DIM, fontSize: 14, padding: "8px 0" }}>Nothing yet. Every payment lands here.</li>}
@@ -336,7 +336,7 @@ function BankTable({ players, bank, onBank, rng, onBack }: { players: readonly N
               .reverse()
               .slice(0, 60)
               .map((e, i) => (
-                <li key={bank.book.length - i} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderTop: i ? "1px solid rgba(255,255,255,0.07)" : undefined, fontSize: 14 }}>
+                <li key={bank.book.length - i} style={{ display: "flex", justifyContent: "space-between", gap: 10, padding: "8px 0", borderTop: i ? "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.07)" : undefined, fontSize: 14 }}>
                   <span>{e.text}</span>
                   {e.amount !== 0 && <span style={{ fontWeight: 700, whiteSpace: "nowrap", color: e.amount > 0 ? "#7ee2a1" : "#fda4af" }}>{e.amount > 0 ? `+${formatMoney(e.amount)}` : formatMoney(e.amount)}</span>}
                 </li>
@@ -351,7 +351,7 @@ function BankTable({ players, bank, onBank, rng, onBack }: { players: readonly N
               setClosing(false);
               setFinal(true);
             }}
-            style={{ color: closing ? "#fecaca" : undefined }}
+            style={{ color: closing ? "var(--th-danger, #fecaca)" : undefined }}
           >
             {closing ? "Tap again to close the bank and count up" : "Close the bank"}
           </TextButton>
@@ -451,10 +451,10 @@ function Landed({ bank, seat, landed, onLanded, dice, act, onPay, onManage }: { 
                   )}
                   {due > 0 && (
                     <div style={{ display: "flex", alignItems: "center", gap: 12 }} aria-hidden="true">
-                      <PlayerToken name={bank.names[seat]!} colour="#f4efe0" size={30} />
+                      <PlayerToken name={bank.names[seat]!} colour="var(--th-ink, #f4efe0)" size={30} />
                       <span style={{ color: GOLD_DEEP, fontSize: 26 }}>⟶</span>
-                      <PlayerToken name={bank.names[owner]!} colour="#f4efe0" size={30} />
-                      <span style={{ fontFamily: SERIF, fontSize: 36, color: "#ffd978", fontWeight: 700 }}>{formatMoney(due)}</span>
+                      <PlayerToken name={bank.names[owner]!} colour="var(--th-ink, #f4efe0)" size={30} />
+                      <span style={{ fontFamily: SERIF, fontSize: 36, color: "var(--th-gold, #ffd978)", fontWeight: 700 }}>{formatMoney(due)}</span>
                     </div>
                   )}
                   <GoldButton disabled={due === 0} onClick={() => act(() => payRent(bank, p.id, seat, diceIn), "double")}>
@@ -569,7 +569,7 @@ function Manage({ bank, seat, act }: { bank: Bank; seat: number; act: (fn: () =>
       {owned.map((p) => {
         const h = bank.houses[p.id] ?? 0;
         return (
-          <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "6px 0", borderTop: "1px solid rgba(255,255,255,0.07)" }}>
+          <div key={p.id} style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", padding: "6px 0", borderTop: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.07)" }}>
             <Swatch property={p} edition={bank.edition} size={16} faded={bank.mortgaged[p.id]} />
             <span style={{ flex: "1 1 140px", fontSize: 14 }}>
               {p.name} {bank.mortgaged[p.id] && <em style={{ color: INK_DIM }}>(mortgaged)</em>}
@@ -601,7 +601,7 @@ function Manage({ bank, seat, act }: { bank: Bank; seat: number; act: (fn: () =>
           </div>
         );
       })}
-      <div style={{ borderTop: "1px solid rgba(255,255,255,0.12)", marginTop: 6, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
+      <div style={{ borderTop: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.12)", marginTop: 6, paddingTop: 10, display: "flex", flexDirection: "column", gap: 8 }}>
         <span style={{ fontSize: 14 }}>Out of money and nothing left to mortgage?</span>
         <div role="radiogroup" aria-label="Bankrupt to" style={{ display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" }}>
           <span style={{ fontSize: 13, color: INK_DIM }}>Owed to</span>
@@ -611,7 +611,7 @@ function Manage({ bank, seat, act }: { bank: Bank; seat: number; act: (fn: () =>
             </button>
           ))}
         </div>
-        <GlassButton onClick={() => act(() => bankrupt(bank, seat, creditor), "soft")} style={{ borderColor: "rgba(248,113,113,0.5)", color: "#fecaca" }}>
+        <GlassButton onClick={() => act(() => bankrupt(bank, seat, creditor), "soft")} style={{ borderColor: "rgba(248,113,113,0.5)", color: "var(--th-danger, #fecaca)" }}>
           {bank.names[seat]} goes bankrupt
         </GlassButton>
       </div>
@@ -670,8 +670,8 @@ function FinalStandings({ bank, colourOf, onBack, onClose }: { bank: Bank; colou
       <Glass as="div" style={{ padding: 16 }}>
         <ol style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {table.map((row, i) => (
-            <li key={row.seat} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: i ? "1px solid rgba(255,255,255,0.08)" : undefined }}>
-              <span style={{ width: 22, fontFamily: SERIF, fontSize: 20, color: i === 0 ? "#ffd978" : INK_DIM }}>{i + 1}</span>
+            <li key={row.seat} style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 0", borderTop: i ? "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)" : undefined }}>
+              <span style={{ width: 22, fontFamily: SERIF, fontSize: 20, color: i === 0 ? "var(--th-gold, #ffd978)" : INK_DIM }}>{i + 1}</span>
               <PlayerToken name={bank.names[row.seat]!} colour={colourOf(row.seat)} size={26} />
               <span style={{ flex: 1, fontSize: 16, fontWeight: i === 0 ? 700 : 500 }}>{bank.names[row.seat]}</span>
               <span style={{ fontFamily: SERIF, fontSize: 22 }}>{formatMoney(row.worth)}</span>
@@ -701,7 +701,7 @@ function BankHeader({ title, sub, onBack }: { title: string; sub: string; onBack
 
 function groupColour(edition: Edition, p: Property): string {
   if (p.kind === "station") return "#9fb8ad";
-  if (p.kind === "utility") return "#f4efe0";
+  if (p.kind === "utility") return "var(--th-ink, #f4efe0)";
   return edition.colours[p.group] ?? "#888";
 }
 
@@ -709,7 +709,7 @@ function Swatch({ property, edition, size, faded }: { property: Property; editio
   return (
     <span
       title={`${property.name}${faded ? " (mortgaged)" : ""}`}
-      style={{ width: size, height: size * 1.2, borderRadius: 3, background: groupColour(edition, property), opacity: faded ? 0.35 : 1, boxShadow: "0 1px 2px rgba(0,0,0,0.4)", flex: "none", display: "inline-block" }}
+      style={{ width: size, height: size * 1.2, borderRadius: 3, background: groupColour(edition, property), opacity: faded ? 0.35 : 1, boxShadow: "0 1px 2px rgba(var(--th-lo-rgb, 0,0,0), 0.4)", flex: "none", display: "inline-block" }}
     />
   );
 }
@@ -743,7 +743,7 @@ function Deed({ property: p, bank }: { property: Property; bank: Bank }) {
         ? [["1 station", "$25"], ["2 stations", "$50"], ["3 stations", "$100"], ["4 stations", "$200"]]
         : [["One utility", "dice × 4"], ["Both", "dice × 10"]];
   return (
-    <div aria-label={`Title deed: ${p.name}`} role="img" style={{ width: 200, flex: "none", borderRadius: 10, background: IVORY, color: "#2a2340", boxShadow: `0 5px 0 ${IVORY_EDGE}, 0 14px 30px rgba(0,0,0,0.45)`, overflow: "hidden", transform: "rotate(-2deg)" }}>
+    <div aria-label={`Title deed: ${p.name}`} role="img" style={{ width: 200, flex: "none", borderRadius: 10, background: IVORY, color: "#2a2340", boxShadow: `0 5px 0 ${IVORY_EDGE}, 0 14px 30px rgba(var(--th-lo-rgb, 0,0,0), 0.45)`, overflow: "hidden", transform: "rotate(-2deg)" }}>
       <div style={{ background: colour, padding: "10px 12px", textAlign: "center", color: p.kind === "utility" ? "#2a2340" : "#1a1206" }}>
         <div style={{ fontSize: 10.5, letterSpacing: "2px", fontWeight: 700 }}>TITLE DEED</div>
         <div style={{ fontFamily: SERIF, fontSize: 17, fontWeight: 700 }}>{p.name}</div>
@@ -813,7 +813,7 @@ function PotIcon() {
   );
 }
 
-const inputStyle: CSSProperties = { height: 42, borderRadius: 10, border: "1px solid rgba(255,255,255,0.16)", background: "rgba(0,0,0,0.22)", color: INK, fontFamily: SANS, fontSize: 15, padding: "0 10px" };
-const smallButton: CSSProperties = { height: 34, padding: "0 10px", borderRadius: 999, border: "1px solid rgba(255,255,255,0.18)", background: "rgba(255,255,255,0.04)", color: INK, fontFamily: SANS, fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" };
-const chipPanel: CSSProperties = { display: "flex", alignItems: "center", gap: 10, minHeight: 52, padding: "0 14px", borderRadius: 16, border: "1px solid rgba(255,255,255,0.14)", background: "rgba(0,0,0,0.25)", color: INK, fontFamily: SANS };
-const pickStyle = (on: boolean): CSSProperties => ({ minHeight: 36, padding: "0 12px", borderRadius: 999, border: `1px solid ${on ? GOLD_DEEP : "rgba(255,255,255,0.16)"}`, background: on ? "rgba(242,177,52,0.18)" : "transparent", color: on ? "#ffe3a1" : INK, fontFamily: SANS, fontSize: 14, fontWeight: on ? 700 : 500, cursor: "pointer" });
+const inputStyle: CSSProperties = { height: 42, borderRadius: 10, border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.16)", background: "rgba(var(--th-lo-rgb, 0,0,0), 0.22)", color: INK, fontFamily: SANS, fontSize: 15, padding: "0 10px" };
+const smallButton: CSSProperties = { height: 34, padding: "0 10px", borderRadius: 999, border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.18)", background: "rgba(var(--th-hi-rgb, 255,255,255), 0.04)", color: INK, fontFamily: SANS, fontSize: 13, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap" };
+const chipPanel: CSSProperties = { display: "flex", alignItems: "center", gap: 10, minHeight: 52, padding: "0 14px", borderRadius: 16, border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14)", background: "rgba(var(--th-lo-rgb, 0,0,0), 0.25)", color: INK, fontFamily: SANS };
+const pickStyle = (on: boolean): CSSProperties => ({ minHeight: 36, padding: "0 12px", borderRadius: 999, border: `1px solid ${on ? GOLD_DEEP : "rgba(var(--th-hi-rgb, 255,255,255), 0.16)"}`, background: on ? "rgba(242,177,52,0.18)" : "transparent", color: on ? "var(--th-gold-soft, #ffe3a1)" : INK, fontFamily: SANS, fontSize: 14, fontWeight: on ? 700 : 500, cursor: "pointer" });

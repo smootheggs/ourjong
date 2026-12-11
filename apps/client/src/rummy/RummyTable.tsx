@@ -242,7 +242,7 @@ export function RummyTable({
         position: "fixed",
         inset: 0,
         overflow: "hidden",
-        background: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%), #12382d",
+        background: "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)), var(--th-room-base, #12382d)",
         color: INK,
         fontFamily: SANS,
         boxSizing: "border-box",
@@ -323,8 +323,8 @@ export function RummyTable({
           minHeight: 0,
           overflowY: "auto",
           borderRadius: 22,
-          background: ghost ? "rgba(242,177,52,0.06)" : "rgba(0,0,0,0.16)",
-          boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08), inset 0 10px 40px rgba(0,0,0,0.25)",
+          background: ghost ? "rgba(242,177,52,0.06)" : "rgba(var(--th-lo-rgb, 0,0,0), 0.16)",
+          boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08), inset 0 10px 40px rgba(var(--th-lo-rgb, 0,0,0), 0.25)",
           padding: "16px 18px",
           display: "flex",
           flexWrap: "wrap",
@@ -337,7 +337,7 @@ export function RummyTable({
         {table.length === 0 && (
           <p
             aria-hidden={myTurn ? "true" : undefined}
-            style={{ order: 1, flexBasis: "100%", margin: "auto 0", padding: "0 8px", textAlign: "center", color: "rgba(244,239,224,0.5)", fontSize: 15, lineHeight: 1.5, pointerEvents: "none" }}
+            style={{ order: 1, flexBasis: "100%", margin: "auto 0", padding: "0 8px", textAlign: "center", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.5)", fontSize: 15, lineHeight: 1.5, pointerEvents: "none" }}
           >
             {myTurn ? `Drag tiles here, or tap them and then "Make a new set". Your first meld needs ${INITIAL_MELD} points.` : `The table is empty. The first meld needs ${INITIAL_MELD} points.`}
           </p>
@@ -374,7 +374,7 @@ export function RummyTable({
               >
                 {set.tiles.map(tileOf)}
               </div>
-              {problem && <span style={{ fontSize: 12, color: "#fecaca" }}>{problem}</span>}
+              {problem && <span style={{ fontSize: 12, color: "var(--th-danger, #fecaca)" }}>{problem}</span>}
             </div>
           );
         })}
@@ -390,7 +390,7 @@ export function RummyTable({
               minWidth: "calc(var(--rt) * 3)",
               height: "calc(var(--rt) * 1.35 + 12px)",
               borderRadius: 10,
-              border: `2px dashed ${selected.length > 0 ? GOLD_DEEP : "rgba(244,239,224,0.28)"}`,
+              border: `2px dashed ${selected.length > 0 ? GOLD_DEEP : "rgba(var(--th-ink-rgb, 244,239,224), 0.28)"}`,
               background: "transparent",
               color: selected.length > 0 ? GOLD_DEEP : INK_DIM,
               fontFamily: SANS,
@@ -423,11 +423,11 @@ export function RummyTable({
               height: 64,
               borderRadius: 16,
               border: `2px dashed ${GOLD_DEEP}`,
-              background: "rgba(10,30,24,0.85)",
+              background: "var(--th-glass, rgba(10,30,24,0.85))",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "#ffe3a1",
+              color: "var(--th-gold-soft, #ffe3a1)",
               fontSize: 15,
               fontWeight: 600,
               zIndex: 6,
@@ -451,9 +451,9 @@ export function RummyTable({
               gap: 8,
               padding: "6px 8px 6px 16px",
               borderRadius: 999,
-              background: "rgba(10,30,24,0.92)",
+              background: "var(--th-glass, rgba(10,30,24,0.92))",
               border: `1px solid ${GOLD_DEEP}`,
-              boxShadow: "0 10px 30px rgba(0,0,0,0.45)",
+              boxShadow: "0 10px 30px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
               zIndex: 6,
               whiteSpace: "nowrap",
             }}
@@ -531,7 +531,7 @@ export function RummyTable({
             {rackTiles.length === 0 && <span style={{ color: INK_DIM, alignSelf: "center" }}>{hideRack ? "Racks are hidden while the bots play" : "Rack empty"}</span>}
           </div>
           <div style={{ flex: sizes.wide ? `0 0 ${RACK_CONTROLS}px` : "none", minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
-            <span role="status" style={{ fontSize: 13, lineHeight: 1.35, color: check?.ok ? "#bbf7d0" : INK_DIM, textAlign: sizes.wide ? "right" : "left" }}>
+            <span role="status" style={{ fontSize: 13, lineHeight: 1.35, color: check?.ok ? "var(--th-ok, #bbf7d0)" : INK_DIM, textAlign: sizes.wide ? "right" : "left" }}>
               <span className="rt-pool-inline">Pool {game.pool.length} · </span>
               {status}
             </span>
@@ -572,7 +572,7 @@ export function RummyTable({
           aria-hidden="true"
           style={{ position: "fixed", left: ghost.x, top: ghost.y, transform: "translate(-50%, -60%) rotate(-4deg)", pointerEvents: "none", zIndex: 30, ["--rt" as string]: "var(--rr)" }}
         >
-          <RummyTile tile={ghost.tile} style={{ boxShadow: "0 0 0 2px #f2b134, 0 14px 28px rgba(0,0,0,0.45)" }} />
+          <RummyTile tile={ghost.tile} style={{ boxShadow: "0 0 0 2px var(--th-gold-deep, #f2b134), 0 14px 28px rgba(var(--th-lo-rgb, 0,0,0), 0.45)" }} />
           {ghost.count > 1 && (
             <span
               style={{
@@ -590,7 +590,7 @@ export function RummyTable({
                 alignItems: "center",
                 justifyContent: "center",
                 padding: "0 6px",
-                boxShadow: "0 2px 6px rgba(0,0,0,0.4)",
+                boxShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
               }}
             >
               {ghost.count}
@@ -615,8 +615,8 @@ function RackCluster({ kind, onPlay, children }: { kind: "set" | "pair"; onPlay?
         gap: 3,
         padding: set ? "5px 5px 5px" : 5,
         borderRadius: 12,
-        background: set ? "rgba(242,177,52,0.14)" : "rgba(255,255,255,0.04)",
-        boxShadow: set ? `inset 0 0 0 1.5px ${GOLD_DEEP}` : "inset 0 0 0 1px rgba(244,239,224,0.22)",
+        background: set ? "rgba(242,177,52,0.14)" : "rgba(var(--th-hi-rgb, 255,255,255), 0.04)",
+        boxShadow: set ? `inset 0 0 0 1.5px ${GOLD_DEEP}` : "inset 0 0 0 1px rgba(var(--th-ink-rgb, 244,239,224), 0.22)",
         marginTop: set && onPlay ? 14 : 0,
       }}
     >
@@ -641,7 +641,7 @@ function RackCluster({ kind, onPlay, children }: { kind: "set" | "pair"; onPlay?
             fontSize: 12,
             fontWeight: 800,
             cursor: "pointer",
-            boxShadow: "0 2px 6px rgba(0,0,0,0.35)",
+            boxShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.35)",
           }}
         >
           Play ▲
@@ -662,7 +662,7 @@ function TimerRing({ remainingMs, totalMs }: { remainingMs: number; totalMs: num
         width: 56,
         height: 56,
         borderRadius: "50%",
-        background: `conic-gradient(${low ? "#f87171" : GOLD_DEEP} 0 ${share * 100}%, rgba(255,255,255,0.12) ${share * 100}% 100%)`,
+        background: `conic-gradient(${low ? "#f87171" : GOLD_DEEP} 0 ${share * 100}%, rgba(var(--th-hi-rgb, 255,255,255), 0.12) ${share * 100}% 100%)`,
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
@@ -687,8 +687,8 @@ function PillButton({ children, onClick, disabled, label, pressed }: { children:
       aria-pressed={pressed}
       style={{
         background: pressed ? "rgba(242,177,52,0.16)" : "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02))",
-        border: `1px solid ${pressed ? GOLD_DEEP : "rgba(255,255,255,0.16)"}`,
-        color: pressed ? "#ffe3a1" : INK,
+        border: `1px solid ${pressed ? GOLD_DEEP : "rgba(var(--th-hi-rgb, 255,255,255), 0.16)"}`,
+        color: pressed ? "var(--th-gold-soft, #ffe3a1)" : INK,
         borderRadius: 999,
         height: 44,
         flex: "1 1 0",
@@ -710,7 +710,7 @@ const barButton = (primary: boolean): CSSProperties => ({
   height: 38,
   padding: "0 14px",
   borderRadius: 999,
-  border: primary ? 0 : "1px solid rgba(255,255,255,0.18)",
+  border: primary ? 0 : "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.18)",
   background: primary ? GOLD_GRADIENT : "transparent",
   color: primary ? "#3a2400" : INK,
   fontFamily: SANS,
@@ -727,12 +727,12 @@ const emojiFloat: CSSProperties = {
   lineHeight: 1,
   pointerEvents: "none",
   userSelect: "none",
-  filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.45))",
+  filter: "drop-shadow(0 4px 8px rgba(var(--th-lo-rgb, 0,0,0), 0.45))",
 };
 
 const pill: CSSProperties = {
-  background: "linear-gradient(180deg, rgba(20,40,34,0.82), rgba(8,20,16,0.82))",
-  border: "1px solid rgba(255,255,255,0.10)",
+  background: "linear-gradient(180deg, var(--th-glass, rgba(20,40,34,0.82)), var(--th-glass, rgba(8,20,16,0.82)))",
+  border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.10)",
   borderRadius: 18,
   height: 48,
   padding: "0 14px",
@@ -748,7 +748,7 @@ const countChip: CSSProperties = {
   minWidth: 26,
   padding: "0 8px",
   borderRadius: 999,
-  background: "rgba(0,0,0,0.3)",
+  background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
   fontSize: 13,
   display: "flex",
   alignItems: "center",
@@ -773,7 +773,7 @@ const RUMMY_CSS = `
   .rt-pill-level { display: none; }
   .rt-selbar { left: 0 !important; right: 0; transform: none !important; justify-content: center; flex-wrap: wrap; white-space: normal !important; border-radius: 18px !important; }
 }
-.rt-tile:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 3px; }
+.rt-tile:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 3px; }
 .rt-target:hover { background: rgba(242,177,52,0.08); }
 .rt-table { scrollbar-width: thin; }
 .rt-emoji { animation: rt-emoji-rise 2.6s ease-out both; }

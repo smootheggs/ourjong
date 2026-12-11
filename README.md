@@ -2,7 +2,8 @@
 
 A game hall for one tablet or phone, fully offline: mahjong (Hong Kong Old Style, Taiwanese 16-tile
 and Japanese Riichi), chess, go, Rummy Tiles, and Game Night (helpers for the board games on your
-table, and party games to pass around). No account, no ads, no network.
+table, and party games to pass around). No account, no ads, no network. Three themes: the green
+felt, OLED black and White (or follow the phone), set in Settings.
 
 SlothLynx was called Ourjong until 2.1. The package id (`app.ourjong`), the release tags
 (`ourjong-v<version>`), the `@ourjong/*` workspaces and the `ourjong.*` storage keys keep the old

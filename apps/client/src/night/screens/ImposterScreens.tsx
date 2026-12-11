@@ -188,10 +188,10 @@ function Reveal({ round, viewer, name, next, onDone, onQuit }: { round: Imposter
               fontWeight: 700,
               boxSizing: "border-box",
               ...(i < turn
-                ? { background: "rgba(244,239,224,0.18)", color: "rgba(244,239,224,0.6)" }
+                ? { background: "rgba(var(--th-ink-rgb, 244,239,224), 0.18)", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.6)" }
                 : i === turn
                   ? { background: ROSE, color: "#2a0f18", boxShadow: "0 0 0 3px rgba(232,106,122,0.35)" }
-                  : { border: "1.5px solid rgba(244,239,224,0.35)", color: "rgba(244,239,224,0.75)" }),
+                  : { border: "1.5px solid rgba(var(--th-ink-rgb, 244,239,224), 0.35)", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.75)" }),
             }}
           >
             {Array.from(name(id))[0]?.toUpperCase()}
@@ -348,7 +348,7 @@ function VoteAndResult({
                   border: 0,
                   borderRadius: 22,
                   background: "#fbf7ea",
-                  boxShadow: imp ? `0 8px 0 #c9bd98, 0 0 0 5px ${ROSE}, 0 24px 40px rgba(0,0,0,0.45)` : "0 8px 0 #c9bd98, 0 18px 30px rgba(0,0,0,0.4)",
+                  boxShadow: imp ? `0 8px 0 #c9bd98, 0 0 0 5px ${ROSE}, 0 24px 40px rgba(var(--th-lo-rgb, 0,0,0), 0.45)` : "0 8px 0 #c9bd98, 0 18px 30px rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
                   transform: `rotate(${[-3, 2, 0, -2, 3][seat % 5]}deg)`,
                   display: "flex",
                   flexDirection: "column",
@@ -443,7 +443,7 @@ function VoteAndResult({
 function ScoreStrip({ players, scores }: { players: readonly NightPlayer[]; scores: Readonly<Record<string, number>> }) {
   if (players.length === 0) return null;
   return (
-    <div aria-label="Imposter scores" style={{ display: "flex", gap: 6, flexWrap: "wrap", background: "linear-gradient(180deg, rgba(18,40,52,0.84), rgba(8,18,28,0.84))", border: "1px solid rgba(255,255,255,0.10)", borderRadius: 18, padding: "8px 12px" }}>
+    <div aria-label="Imposter scores" style={{ display: "flex", gap: 6, flexWrap: "wrap", background: "linear-gradient(180deg, var(--th-glass, rgba(18,40,52,0.84)), var(--th-glass, rgba(8,18,28,0.84)))", border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.10)", borderRadius: 18, padding: "8px 12px" }}>
       {players.map((p) => (
         <span key={p.id} style={{ display: "flex", flexDirection: "column", alignItems: "center", minWidth: 52 }}>
           <span style={{ fontSize: 12, color: INK_DIM, maxWidth: 64, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>

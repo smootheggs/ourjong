@@ -885,7 +885,7 @@ const TONE_COLORS: Record<ClaimKind, readonly [string, string]> = {
 };
 
 const toastShadow = (tone: ClaimKind): string =>
-  `0 0 28px ${TONE_COLORS[tone][1]}, 0 5px 0 rgba(0,0,0,0.55), 0 0 3px #000`;
+  `0 0 28px ${TONE_COLORS[tone][1]}, 0 5px 0 rgba(var(--th-lo-rgb, 0,0,0), 0.55), 0 0 3px #000`;
 
 /* ---------- Hand sorting ---------- */
 
@@ -1007,7 +1007,7 @@ function TurnTimer({
   const remaining = Math.max(0, deadline - (now + offsetMs));
   const fraction = Math.min(1, remaining / Math.max(1, totalMs));
   const urgent = remaining <= Math.min(URGENT_MS, totalMs / 2);
-  const color = urgent ? "#f87171" : fraction < 0.5 ? "#f2b134" : "#4ade80";
+  const color = urgent ? "#f87171" : fraction < 0.5 ? "var(--th-gold-deep, #f2b134)" : "#4ade80";
   const seconds = Math.ceil(remaining / 1000);
 
   if (compact) {
@@ -1154,7 +1154,7 @@ function ResultCard({
 
 /** A risk reading, 0-100, as a small bar and a number. Green is safe, amber is careful, red is dangerous. */
 function RiskMeter({ value }: { value: number }) {
-  const colour = value >= 75 ? "#ff7a59" : value >= 40 ? "#ffd978" : "#7ee2a1";
+  const colour = value >= 75 ? "#ff7a59" : value >= 40 ? "var(--th-gold, #ffd978)" : "#7ee2a1";
   return (
     <div className="ourjong-risk" style={{ ["--risk" as string]: colour }} aria-label={`Risk ${value} out of 100`}>
       <div className="ourjong-risk-track">
@@ -1828,7 +1828,7 @@ function Compass({
             // lives here and nowhere else: it shows only while the names do.
             () => {
               const tag = player.name ?? playerTag(player, mySeat);
-              const tone = player.score > 0 ? "#bbf7d0" : player.score < 0 ? "#fecaca" : "rgba(244,239,224,0.7)";
+              const tone = player.score > 0 ? "var(--th-ok, #bbf7d0)" : player.score < 0 ? "var(--th-danger, #fecaca)" : "rgba(var(--th-ink-rgb, 244,239,224), 0.7)";
               return (
                 <span style={{ ...styles.compassNameRow, ...nameStyle }} aria-hidden={!showNames}>
                   <span
@@ -3075,7 +3075,7 @@ ${OVERLAY_CSS}
 .ourjong-coach-arrow { font-size: 1.4rem; color: var(--oj-ink-dim); }
 /* The Match Ledger: one wrapping row per hand (round, sentence, points). */
 .ourjong-ledger { list-style: none; margin: 0; padding: 0; width: 100%; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.ourjong-ledger li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; padding: 8px 12px; box-sizing: border-box; border-radius: var(--oj-radius-sm); background: rgba(255,255,255,0.06); border: 1px solid var(--oj-line); text-align: left; }
+.ourjong-ledger li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; padding: 8px 12px; box-sizing: border-box; border-radius: var(--oj-radius-sm); background: rgba(var(--th-hi-rgb, 255,255,255), 0.06); border: 1px solid var(--oj-line); text-align: left; }
 .ourjong-ledger-round { flex: none; min-width: 4.4em; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--oj-gold); }
 .ourjong-ledger-text { flex: 1 1 9em; min-width: 0; font-size: 0.92rem; line-height: 1.3; }
 .ourjong-ledger-pay { flex: 1 1 100%; min-width: 0; display: flex; flex-wrap: wrap; gap: 0 6px; padding-left: calc(4.4em + 10px); font-size: 0.82rem; font-weight: 700; font-variant-numeric: tabular-nums; }
@@ -3086,16 +3086,16 @@ ${OVERLAY_CSS}
 .ourjong-ledger-empty { margin: 0; font-size: 0.92rem; line-height: 1.4; color: var(--oj-ink-dim); text-wrap: balance; }
 /* The compass: tappable hub (opens the ledger) and wind pills (show the names). */
 .ourjong-hub { border-radius: 50%; cursor: pointer; transition: transform 120ms ease, background 150ms ease; -webkit-tap-highlight-color: transparent; }
-.ourjong-hub:active { transform: scale(0.95); background: rgba(255,255,255,0.07); }
+.ourjong-hub:active { transform: scale(0.95); background: rgba(var(--th-hi-rgb, 255,255,255), 0.07); }
 .ourjong-pill { cursor: pointer; touch-action: manipulation; -webkit-tap-highlight-color: transparent; }
 .ourjong-pill:active { filter: brightness(1.25); }
-.ourjong-hub:focus-visible, .ourjong-pill:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 2px; }
-@media (hover: hover) { .ourjong-hub:hover { background: rgba(255,255,255,0.05); } .ourjong-pill:hover { filter: brightness(1.2); } }
+.ourjong-hub:focus-visible, .ourjong-pill:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 2px; }
+@media (hover: hover) { .ourjong-hub:hover { background: rgba(var(--th-hi-rgb, 255,255,255), 0.05); } .ourjong-pill:hover { filter: brightness(1.2); } }
 .ourjong-name { opacity: 0; transform: translateY(3px) scale(0.96); transition: opacity 220ms ease, transform 220ms cubic-bezier(0.2, 0.9, 0.3, 1.1); }
 .ourjong-name[data-shown="true"] { opacity: 1; transform: none; }
 @media (prefers-reduced-motion: reduce) { .ourjong-name, .ourjong-hub { transition: none; } }
 .ourjong-risk { width: 100%; max-width: 116px; display: flex; flex-direction: column; align-items: center; gap: 4px; }
-.ourjong-risk-track { width: 100%; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
+.ourjong-risk-track { width: 100%; height: 6px; border-radius: 3px; background: rgba(var(--th-hi-rgb, 255,255,255), 0.12); overflow: hidden; }
 .ourjong-risk-fill { height: 100%; border-radius: inherit; background: var(--risk); }
 .ourjong-risk-num { font-size: 0.9rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--risk); }
 @media (max-height: 520px) {
@@ -3108,24 +3108,24 @@ ${OVERLAY_CSS}
 .ourjong-wall-ring { animation: ourjong-wall-in 700ms ease-out both; }
 @keyframes ourjong-wall-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
 /* A stack seen from above: a small ivory tile with a darker edge. */
-.ourjong-wall-stack { fill: rgba(244,239,224,0.62); stroke: rgba(0,0,0,0.35); stroke-width: 0.3; transition: opacity 500ms ease, width 400ms ease, x 400ms ease; }
+.ourjong-wall-stack { fill: rgba(var(--th-ink-rgb, 244,239,224), 0.62); stroke: rgba(var(--th-lo-rgb, 0,0,0), 0.35); stroke-width: 0.3; transition: opacity 500ms ease, width 400ms ease, x 400ms ease; }
 /* One tile left: half the thickness, a flatter fill and a crisp light edge, so it is a different
    shape and not just a fainter one. */
-.ourjong-wall-half { fill: rgba(244,239,224,0.34); stroke: rgba(244,239,224,0.85); stroke-width: 0.35; }
+.ourjong-wall-half { fill: rgba(var(--th-ink-rgb, 244,239,224), 0.34); stroke: rgba(var(--th-ink-rgb, 244,239,224), 0.85); stroke-width: 0.35; }
 /* The next tile to be drawn: a soft pulse, so the eye can follow the wall as it is eaten. */
 .ourjong-wall-head { animation: ourjong-wall-head 1.3s ease-in-out infinite; }
-@keyframes ourjong-wall-head { 0%, 100% { fill: rgba(244,239,224,0.62); } 50% { fill: #fffdf4; } }
+@keyframes ourjong-wall-head { 0%, 100% { fill: rgba(var(--th-ink-rgb, 244,239,224), 0.62); } 50% { fill: #fffdf4; } }
 .ourjong-wall-half.ourjong-wall-head { animation-name: ourjong-wall-head-half; }
-@keyframes ourjong-wall-head-half { 0%, 100% { fill: rgba(244,239,224,0.34); } 50% { fill: #fffdf4; } }
+@keyframes ourjong-wall-head-half { 0%, 100% { fill: rgba(var(--th-ink-rgb, 244,239,224), 0.34); } 50% { fill: #fffdf4; } }
 /* The dead wall: the last stacks to be drawn, dimmed once the wall is broken. */
 .ourjong-wall-dead { animation: ourjong-wall-fade 900ms ease-out 500ms both; }
-@keyframes ourjong-wall-fade { to { fill: rgba(244,239,224,0.2); stroke: rgba(0,0,0,0.12); } }
+@keyframes ourjong-wall-fade { to { fill: rgba(var(--th-ink-rgb, 244,239,224), 0.2); stroke: rgba(var(--th-lo-rgb, 0,0,0), 0.12); } }
 /* The break: the gold stack lights up, with a glow. */
-.ourjong-wall-break { fill: #ffd978; stroke: #fff3c4; stroke-width: 0.4; filter: drop-shadow(0 0 2px rgba(255,200,80,0.9)); animation: ourjong-wall-break 900ms ease-out 350ms both; transform-box: fill-box; transform-origin: center; }
+.ourjong-wall-break { fill: var(--th-gold, #ffd978); stroke: var(--th-cream, #fff3c4); stroke-width: 0.4; filter: drop-shadow(0 0 2px rgba(255,200,80,0.9)); animation: ourjong-wall-break 900ms ease-out 350ms both; transform-box: fill-box; transform-origin: center; }
 @keyframes ourjong-wall-break { 0% { opacity: 0; } 35% { opacity: 1; filter: drop-shadow(0 0 5px rgba(255,200,80,1)); } 100% { opacity: 1; } }
 .ourjong-roll-pill { animation: ourjong-pill-in 280ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both; }
 @keyframes ourjong-pill-in { from { opacity: 0; margin-top: -6px; } to { opacity: 1; margin-top: 0; } }
-@media (prefers-reduced-motion: reduce) { .ourjong-wall-ring, .ourjong-wall-dead, .ourjong-wall-head, .ourjong-wall-break, .ourjong-roll-pill { animation: none; } .ourjong-wall-dead { fill: rgba(244,239,224,0.2); } }
+@media (prefers-reduced-motion: reduce) { .ourjong-wall-ring, .ourjong-wall-dead, .ourjong-wall-head, .ourjong-wall-break, .ourjong-roll-pill { animation: none; } .ourjong-wall-dead { fill: rgba(var(--th-ink-rgb, 244,239,224), 0.2); } }
 .ourjong-emoji-float { animation: ourjong-emoji-rise 2.6s ease-out both; }
 @keyframes ourjong-emoji-rise {
   0%   { opacity: 0; transform: translate(var(--ex, -50%), 10px) scale(0.6); }
@@ -3238,19 +3238,19 @@ ${OVERLAY_CSS}
 .ourjong-hand-tile {
   position: relative;
   transition: all ${SLIDE_MS}ms ease-in-out;
-  filter: drop-shadow(0 2px 2px rgba(0,0,0,0.3));
+  filter: drop-shadow(0 2px 2px rgba(var(--th-lo-rgb, 0,0,0), 0.3));
 }
 @media (hover: hover) {
   .ourjong-hand-tile:hover {
     transform: translateY(-0.5rem);
     z-index: 2;
-    filter: drop-shadow(0 14px 8px rgba(0,0,0,0.55));
+    filter: drop-shadow(0 14px 8px rgba(var(--th-lo-rgb, 0,0,0), 0.55));
   }
 }
 .ourjong-hand-tile:focus-within {
   transform: translateY(-0.5rem);
   z-index: 2;
-  filter: drop-shadow(0 14px 8px rgba(0,0,0,0.55));
+  filter: drop-shadow(0 14px 8px rgba(var(--th-lo-rgb, 0,0,0), 0.55));
 }
 
 /* Turn clock: the bar shrinks smoothly between ticks and pulses red when time is short. */
@@ -3346,8 +3346,8 @@ const styles: Record<string, CSSProperties> = {
     minHeight: 0,
     width: "100%",
     boxSizing: "border-box",
-    background: "radial-gradient(ellipse at center, #1c5a46 0%, #12382d 100%)",
-    color: "#f4efe0",
+    background: "var(--th-room, radial-gradient(ellipse at center, #1c5a46 0%, #12382d 100%))",
+    color: "var(--th-ink, #f4efe0)",
     fontFamily: "system-ui, sans-serif",
   },
   // The four-sided table: across on top, left and right at the edges, you at the bottom.
@@ -3415,8 +3415,8 @@ const styles: Record<string, CSSProperties> = {
   oppDrawnGap: { marginRight: "calc(var(--o) * 0.25)" },
   muted: { opacity: 0.7, fontSize: "max(0.72rem, calc(var(--t) * 0.27))", margin: 0 },
   // On the cream result cards the table's light text would vanish, so these are dark.
-  cardMuted: { margin: 0, color: "rgba(244,239,224,0.68)", fontSize: "0.95rem" },
-  cardNote: { margin: 0, color: "rgba(244,239,224,0.68)", fontSize: "0.85rem", fontWeight: 600 },
+  cardMuted: { margin: 0, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.68)", fontSize: "0.95rem" },
+  cardNote: { margin: 0, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.68)", fontSize: "0.85rem", fontWeight: 600 },
   // Result cards are cream, so these are dark. Amounts are right-aligned in a column.
   paymentList: { listStyle: "none", margin: 0, padding: 0, width: "100%", minWidth: 0, display: "flex", flexDirection: "column", gap: 4 },
   paymentRow: {
@@ -3427,8 +3427,8 @@ const styles: Record<string, CSSProperties> = {
     gap: "2px 12px",
     padding: "6px 12px",
     borderRadius: 18,
-    background: "rgba(255,255,255,0.07)",
-    color: "#f4efe0",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.07)",
+    color: "var(--th-ink, #f4efe0)",
     fontSize: "0.95rem",
   },
   paymentAmount: { fontWeight: 800, color: "#7ee2a1", fontVariantNumeric: "tabular-nums" },
@@ -3440,11 +3440,11 @@ const styles: Record<string, CSSProperties> = {
     gap: 10,
     padding: "8px 14px",
     borderRadius: 9999,
-    background: "rgba(255,255,255,0.07)",
-    color: "#f4efe0",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.07)",
+    color: "var(--th-ink, #f4efe0)",
     textAlign: "left",
   },
-  leaderFirst: { background: "#f2b134", color: "#3a2600", fontWeight: 800 },
+  leaderFirst: { background: "var(--th-gold-deep, #f2b134)", color: "#3a2600", fontWeight: 800 },
   leaderRank: { fontWeight: 800 },
   leaderName: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
   leaderScore: { fontWeight: 800, fontVariantNumeric: "tabular-nums" },
@@ -3457,10 +3457,10 @@ const styles: Record<string, CSSProperties> = {
     gap: "calc(var(--t) * 0.1) calc(var(--t) * 0.4)",
     padding: "calc(var(--t) * 0.08) calc(var(--t) * 0.45)",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.38)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.38)",
     border: "1px solid rgba(242,177,52,0.5)",
   },
-  matchTitle: { color: "#f2b134", fontSize: "max(0.85rem, calc(var(--t) * 0.34))", letterSpacing: "0.04em" },
+  matchTitle: { color: "var(--th-gold-deep, #f2b134)", fontSize: "max(0.85rem, calc(var(--t) * 0.34))", letterSpacing: "0.04em" },
   matchMeta: {
     display: "inline-flex",
     alignItems: "center",
@@ -3503,7 +3503,7 @@ const styles: Record<string, CSSProperties> = {
     lineHeight: 1,
     pointerEvents: "none",
     userSelect: "none",
-    filter: "drop-shadow(0 4px 8px rgba(0,0,0,0.45))",
+    filter: "drop-shadow(0 4px 8px rgba(var(--th-lo-rgb, 0,0,0), 0.45))",
     willChange: "transform, opacity",
   },
   floatZone: {
@@ -3534,9 +3534,9 @@ const styles: Record<string, CSSProperties> = {
     maxWidth: "min(520px, 92vw)",
     padding: "calc(var(--t) * 0.14) calc(var(--t) * 0.4)",
     borderRadius: 14,
-    background: "linear-gradient(180deg, rgba(20,40,34,0.9), rgba(8,20,16,0.9))",
-    border: "1px solid rgba(255,255,255,0.1)",
-    color: "rgba(244,239,224,0.92)",
+    background: "linear-gradient(180deg, var(--th-glass, rgba(20,40,34,0.9)), var(--th-glass, rgba(8,20,16,0.9)))",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.1)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.92)",
     fontSize: "max(0.78rem, calc(var(--t) * 0.27))",
     lineHeight: 1.4,
   },
@@ -3544,12 +3544,12 @@ const styles: Record<string, CSSProperties> = {
     margin: 0,
     padding: "calc(var(--t) * 0.1) calc(var(--t) * 0.35)",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.4)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
     color: "#fde68a",
     fontSize: "max(0.75rem, calc(var(--t) * 0.27))",
     fontWeight: 600,
     letterSpacing: "0.04em",
-    textShadow: "0 1px 2px rgba(0,0,0,0.6)",
+    textShadow: "0 1px 2px rgba(var(--th-lo-rgb, 0,0,0), 0.6)",
   },
   timer: {
     display: "flex",
@@ -3558,7 +3558,7 @@ const styles: Record<string, CSSProperties> = {
     width: "min(100%, calc(var(--t) * 8))",
     padding: "calc(var(--t) * 0.12) calc(var(--t) * 0.3)",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.4)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
     boxSizing: "border-box",
   },
   // Your own clock sits above your hand: wider, with a gold edge so it reads as "you".
@@ -3569,7 +3569,7 @@ const styles: Record<string, CSSProperties> = {
     width: "min(100%, calc(var(--t) * 10))",
     padding: "calc(var(--t) * 0.15) calc(var(--t) * 0.4)",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.55)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.55)",
     border: "2px solid rgba(242,177,52,0.7)",
     boxSizing: "border-box",
   },
@@ -3581,13 +3581,13 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 700,
     letterSpacing: "0.04em",
     fontVariantNumeric: "tabular-nums",
-    textShadow: "0 1px 2px rgba(0,0,0,0.6)",
+    textShadow: "0 1px 2px rgba(var(--th-lo-rgb, 0,0,0), 0.6)",
   },
   timerTrack: {
     width: "100%",
     height: "max(4px, calc(var(--t) * 0.14))",
     borderRadius: 9999,
-    background: "rgba(255,255,255,0.15)",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.15)",
     overflow: "hidden",
   },
   timerFill: {
@@ -3639,7 +3639,7 @@ const styles: Record<string, CSSProperties> = {
     height: "var(--r)",
     boxSizing: "border-box",
   },
-  riverEmpty: { borderRadius: 3, background: "rgba(0,0,0,0.12)", boxShadow: "inset 0 0 0 1px rgba(244,239,224,0.05)" },
+  riverEmpty: { borderRadius: 3, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.12)", boxShadow: "inset 0 0 0 1px rgba(var(--th-ink-rgb, 244,239,224), 0.05)" },
   riverTile: {
     ["--tile-width" as string]: "var(--r)",
     position: "absolute",
@@ -3657,8 +3657,8 @@ const styles: Record<string, CSSProperties> = {
     height: "calc(var(--r) * 6)",
     flex: "none",
     borderRadius: "50%",
-    background: "radial-gradient(circle at 50% 40%, rgba(0,0,0,0.38), rgba(0,0,0,0.55))",
-    boxShadow: "inset 0 0 0 2px rgba(242,177,52,0.45), inset 0 0 0 calc(var(--r) * 0.5) rgba(0,0,0,0.12)",
+    background: "var(--th-compass, radial-gradient(circle at 50% 40%, rgba(0,0,0,0.38), rgba(0,0,0,0.55)))",
+    boxShadow: "inset 0 0 0 2px rgba(242,177,52,0.45), inset 0 0 0 calc(var(--r) * 0.5) rgba(var(--th-lo-rgb, 0,0,0), 0.12)",
     fontSize: "calc(var(--r) * 0.5)",
   },
   compassEdge: {
@@ -3669,8 +3669,8 @@ const styles: Record<string, CSSProperties> = {
     width: "calc(var(--r) * 1.1)",
     height: "calc(var(--r) * 1.1)",
     borderRadius: "50%",
-    background: "rgba(0,0,0,0.45)",
-    color: "rgba(244,239,224,0.75)",
+    background: "var(--th-elevated, rgba(0,0,0,0.45))",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.75)",
     fontFamily: '"Noto Serif TC", "Noto Serif CJK TC", "PingFang TC", "Hiragino Mincho ProN", serif',
     fontSize: "calc(var(--r) * 0.65)",
     fontWeight: 900,
@@ -3680,7 +3680,7 @@ const styles: Record<string, CSSProperties> = {
   },
   compassEdgeOn: {
     zIndex: 3,
-    background: "#f2b134",
+    background: "var(--th-gold-deep, #f2b134)",
     color: "#1f2430",
     boxShadow: "0 0 calc(var(--r) * 0.8) rgba(242,177,52,0.75)",
   },
@@ -3692,7 +3692,7 @@ const styles: Record<string, CSSProperties> = {
     left: "-22%",
     width: "46%",
     height: "46%",
-    boxShadow: "0 1px 3px rgba(0,0,0,0.5)",
+    boxShadow: "0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     borderRadius: "50%",
     background: "#c0392b",
     color: "#fff",
@@ -3713,7 +3713,7 @@ const styles: Record<string, CSSProperties> = {
     fontSize: "0.34em",
     fontWeight: 800,
     lineHeight: 1.2,
-    boxShadow: "0 1px 3px rgba(0,0,0,0.5)",
+    boxShadow: "0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     whiteSpace: "nowrap",
   },
   compassNameRow: {
@@ -3730,20 +3730,20 @@ const styles: Record<string, CSSProperties> = {
     maxWidth: "calc(var(--r) * 3)",
     padding: "calc(var(--r) * 0.08) calc(var(--r) * 0.3)",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.55)",
-    color: "#f4efe0",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.55)",
+    color: "var(--th-ink, #f4efe0)",
     fontSize: "calc(var(--r) * 0.38)",
     fontWeight: 700,
     lineHeight: 1.15,
     letterSpacing: "0.01em",
     whiteSpace: "nowrap",
     overflow: "hidden",
-    textShadow: "0 1px 2px rgba(0,0,0,0.7)",
+    textShadow: "0 1px 2px rgba(var(--th-lo-rgb, 0,0,0), 0.7)",
   },
   // A long name is shortened with an ellipsis; the points after it never are.
   compassNameText: { minWidth: 0, overflow: "hidden", textOverflow: "ellipsis" },
   compassPoints: { flex: "none", fontVariantNumeric: "tabular-nums" },
-  compassNameOn: { color: "#ffd978" },
+  compassNameOn: { color: "var(--th-gold, #ffd978)" },
   compassCore: {
     cursor: "pointer",
     touchAction: "manipulation",
@@ -3762,8 +3762,8 @@ const styles: Record<string, CSSProperties> = {
     fontSize: "calc(var(--r) * 1.05)",
     fontWeight: 900,
     lineHeight: 1,
-    color: "#f2b134",
-    textShadow: "0 2px 6px rgba(0,0,0,0.5)",
+    color: "var(--th-gold-deep, #f2b134)",
+    textShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
   },
   compassRound: { fontSize: "calc(var(--r) * 0.5)", fontWeight: 800, letterSpacing: "0.04em", whiteSpace: "nowrap" },
   // Riichi's hub: 東一局, the counters and sticks, and the dora indicators.
@@ -3772,8 +3772,8 @@ const styles: Record<string, CSSProperties> = {
     fontSize: "calc(var(--r) * 0.82)",
     fontWeight: 900,
     lineHeight: 1.1,
-    color: "#f2b134",
-    textShadow: "0 2px 6px rgba(0,0,0,0.5)",
+    color: "var(--th-gold-deep, #f2b134)",
+    textShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     whiteSpace: "nowrap",
   },
   compassDora: {
@@ -3792,7 +3792,7 @@ const styles: Record<string, CSSProperties> = {
     right: "-22%",
     width: "46%",
     height: "46%",
-    boxShadow: "0 1px 3px rgba(0,0,0,0.5)",
+    boxShadow: "0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     borderRadius: "50%",
     background: "#fbf7ea",
     color: "#c0392b",
@@ -3820,7 +3820,7 @@ const styles: Record<string, CSSProperties> = {
     zIndex: 7,
     padding: "calc(var(--r) * 0.16) calc(var(--r) * 0.6)",
     borderRadius: "var(--oj-radius-sm)",
-    boxShadow: "0 6px 16px rgba(0,0,0,0.4)",
+    boxShadow: "0 6px 16px rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
     color: "var(--oj-gold)",
     fontSize: "calc(var(--r) * 0.46)",
     fontWeight: 700,
@@ -3854,7 +3854,7 @@ const styles: Record<string, CSSProperties> = {
     padding: "0 calc(var(--t, 44px) * 0.6)",
     borderRadius: "calc(var(--t, 44px) * 0.6)",
     border: "none",
-    background: "#f2b134",
+    background: "var(--th-gold-deep, #f2b134)",
     color: "#1f2430",
     fontSize: "max(0.95rem, calc(var(--t, 44px) * 0.42))",
     fontWeight: 700,
@@ -3866,9 +3866,9 @@ const styles: Record<string, CSSProperties> = {
     minWidth: "max(72px, calc(var(--t, 44px) * 2.2))",
     padding: "0 calc(var(--t, 44px) * 0.6)",
     borderRadius: "calc(var(--t, 44px) * 0.6)",
-    border: "2px solid rgba(244,239,224,0.5)",
+    border: "2px solid rgba(var(--th-ink-rgb, 244,239,224), 0.5)",
     background: "transparent",
-    color: "#f4efe0",
+    color: "var(--th-ink, #f4efe0)",
     fontSize: "max(0.95rem, calc(var(--t, 44px) * 0.42))",
     fontWeight: 600,
     cursor: "pointer",
@@ -3892,8 +3892,8 @@ const styles: Record<string, CSSProperties> = {
     gap: "calc(var(--tm, var(--t)) * 0.3)",
     padding: "calc(var(--tm, var(--t)) * 0.12) calc(var(--tm, var(--t)) * 0.3)",
     borderRadius: 12,
-    background: "rgba(0,0,0,0.22)",
-    boxShadow: "inset 0 0 0 1px rgba(244,239,224,0.14)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.22)",
+    boxShadow: "inset 0 0 0 1px rgba(var(--th-ink-rgb, 244,239,224), 0.14)",
   },
   meldsEmpty: { background: "transparent", boxShadow: "none" },
   flowerRack: {
@@ -3930,7 +3930,7 @@ const styles: Record<string, CSSProperties> = {
     alignItems: "center",
     gap: 4,
     background:
-      "linear-gradient(90deg, transparent 0%, rgba(8,20,15,0.82) 18%, rgba(8,20,15,0.82) 82%, transparent 100%)",
+      "linear-gradient(90deg, transparent 0%, var(--th-glass, rgba(8,20,15,0.82)) 18%, var(--th-glass, rgba(8,20,15,0.82)) 82%, transparent 100%)",
   },
   cutinCall: {
     display: "flex",
@@ -3964,8 +3964,8 @@ const styles: Record<string, CSSProperties> = {
     letterSpacing: "0.3em",
     paddingLeft: "0.3em",
     textTransform: "uppercase",
-    color: "#f4efe0",
-    textShadow: "0 2px 6px rgba(0,0,0,0.7)",
+    color: "var(--th-ink, #f4efe0)",
+    textShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.7)",
   },
   // The slot is exactly the size of its tile and has the tile's own corner shape (the same
   // percentages TileView uses), so a ring drawn around the slot hugs the tile. A box-shadow's
@@ -3979,7 +3979,7 @@ const styles: Record<string, CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
     padding: 16,
-    background: "rgba(0,0,0,0.6)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.6)",
   },
   scoreCard: {
     width: "100%",
@@ -3994,7 +3994,7 @@ const styles: Record<string, CSSProperties> = {
     background: "#fbf7ea",
     color: "#1f2430",
     textAlign: "center",
-    boxShadow: "0 12px 32px rgba(0,0,0,0.4)",
+    boxShadow: "0 12px 32px rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
     maxHeight: "calc(100dvh - 32px)",
     overflowY: "auto",
   },
@@ -4024,17 +4024,17 @@ const styles: Record<string, CSSProperties> = {
     gap: 6,
     padding: "4px 12px",
     borderRadius: 9999,
-    background: "rgba(255,255,255,0.1)",
-    border: "1px solid rgba(255,255,255,0.16)",
-    color: "#f4efe0",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.1)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.16)",
+    color: "var(--th-ink, #f4efe0)",
     fontSize: "0.88rem",
     fontWeight: 700,
     maxWidth: "100%",
     minWidth: 0,
   },
-  patternPillLimit: { background: "#f2b134", color: "#3a2600", boxShadow: "0 0 0 2px #b45309" },
+  patternPillLimit: { background: "var(--th-gold-deep, #f2b134)", color: "#3a2600", boxShadow: "0 0 0 2px #b45309" },
   pillDot: { opacity: 0.6 },
-  pillFan: { color: "#f2b134", fontWeight: 800 },
+  pillFan: { color: "var(--th-gold-deep, #f2b134)", fontWeight: 800 },
   pillFanLimit: { color: "#3a2600", fontWeight: 800 },
   // The total: a dark accent box with gold figures.
   totalBox: {
@@ -4046,21 +4046,21 @@ const styles: Record<string, CSSProperties> = {
     gap: 2,
     padding: "10px 14px",
     borderRadius: "max(14px, calc(var(--t, 44px) * 0.42))",
-    background: "rgba(0,0,0,0.28)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.28)",
     border: "1.5px solid rgba(242,177,52,0.7)",
-    color: "#f4efe0",
+    color: "var(--th-ink, #f4efe0)",
   },
-  totalBoxLimit: { borderColor: "#fff3c4", background: "linear-gradient(180deg, rgba(60,45,10,0.7) 0%, rgba(0,0,0,0.3) 100%)" },
+  totalBoxLimit: { borderColor: "var(--th-cream, #fff3c4)", background: "linear-gradient(180deg, rgba(60,45,10,0.7) 0%, rgba(var(--th-lo-rgb, 0,0,0), 0.3) 100%)" },
   totalTop: { display: "flex", alignItems: "center", justifyContent: "center", gap: 10, flexWrap: "wrap" },
   totalLabel: { fontSize: "0.8rem", letterSpacing: "0.12em", textTransform: "uppercase", opacity: 0.75 },
-  totalFan: { fontSize: "2rem", fontWeight: 900, color: "#f2b134", lineHeight: 1.1 },
+  totalFan: { fontSize: "2rem", fontWeight: 900, color: "var(--th-gold-deep, #f2b134)", lineHeight: 1.1 },
   totalMath: { fontSize: "1.05rem", fontVariantNumeric: "tabular-nums" },
-  totalPoints: { color: "#f2b134", fontSize: "1.3rem" },
+  totalPoints: { color: "var(--th-gold-deep, #f2b134)", fontSize: "1.3rem" },
   totalNote: { fontSize: "0.85rem", opacity: 0.85 },
   limitTag: {
     padding: "2px 12px",
     borderRadius: 9999,
-    border: "2px solid #fff3c4",
+    border: "2px solid var(--th-cream, #fff3c4)",
     background: "linear-gradient(180deg, #ffe680 0%, #f2b134 55%, #d98a12 100%)",
     color: "#3a2600",
     fontSize: "0.8rem",

@@ -16,5 +16,63 @@
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--oj-safe-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--oj-safe-left, 0px));
 }
-html, body, #root { margin: 0; padding: 0; height: 100%; background: #12382d; }
+html, body, #root { margin: 0; padding: 0; height: 100%; background: var(--th-room-base, #12382d); }
 *, *::before, *::after { box-sizing: border-box; }
+
+/* ---------- Themes ----------
+   The felt is the default and defines nothing here: every screen's colours are written as
+   var(--th-…, <felt value>), so the fallbacks are the felt. OLED black and White replace the
+   room (backgrounds, cards, text, lines). Tiles, boards, pieces, the gold coin and the gold
+   buttons look the same in every theme. Set by ui/roomTheme.ts as <html data-theme>. */
+:root[data-theme="oled"] {
+  color-scheme: dark;
+  --th-room: linear-gradient(#000000, #000000);
+  --th-room-base: #000000;
+  --th-ink: #f4efe0;
+  --th-ink-rgb: 244, 239, 224;
+  --th-ink-dim: #ada89a;
+  --th-ink-faint: #8c8779;
+  --th-cream: #fff3c4;
+  --th-gold: #ffd978;
+  --th-gold-soft: #ffe3a1;
+  --th-gold-deep: #f2b134;
+  --th-line: #26241f;
+  --th-hi-rgb: 255, 255, 255;
+  --th-lo-rgb: 52, 49, 41;
+  --th-card: #0e0e0c;
+  --th-elevated: #1c1b17;
+  --th-compass: #0e0e0c;
+  --th-glass: rgba(16, 15, 13, 0.94);
+  --th-scrim: rgba(0, 0, 0, 0.72);
+  --th-pick: #f4efe0;
+  --th-pick-ink: #0e0e0c;
+  --th-danger: #fecaca;
+  --th-ok: #bbf7d0;
+}
+:root[data-theme="white"] {
+  color-scheme: light;
+  --th-room: linear-gradient(#ffffff, #ffffff);
+  --th-room-base: #ffffff;
+  --th-ink: #1a1814;
+  --th-ink-rgb: 26, 24, 20;
+  --th-ink-dim: #57524a;
+  --th-ink-faint: #686256;
+  --th-cream: #1a1814;
+  --th-gold: #8f5b0a;
+  --th-gold-soft: #8f5b0a;
+  --th-gold-deep: #b07410;
+  --th-line: #e3dfd4;
+  --th-hi-rgb: 26, 24, 20;
+  --th-lo-rgb: 150, 140, 115;
+  --th-card: #f8f6f1;
+  --th-elevated: #e9e5db;
+  --th-compass: #f8f6f1;
+  --th-glass: rgba(250, 248, 243, 0.96);
+  --th-scrim: rgba(26, 24, 20, 0.32);
+  --th-pick: #f2b134;
+  --th-pick-ink: #2a1a06;
+  --th-danger: #b42318;
+  --th-ok: #1f6b53;
+}
+/* On white, glowing text shadows read as smudges. */
+:root[data-theme="white"] body * { text-shadow: none !important; }

@@ -16,7 +16,7 @@ export function PacksScreen({ packIds, onPackIds, onBack }: { packIds: readonly 
       <Glass as="div" style={{ padding: "0 14px", marginTop: 12 }}>
         <ul aria-label="Packs" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {WORD_PACKS.map((pack, i) => (
-            <li key={pack.id} style={{ display: "flex", alignItems: "center", gap: 12, borderBottom: i === WORD_PACKS.length - 1 ? "none" : "1px solid rgba(255,255,255,0.08)" }}>
+            <li key={pack.id} style={{ display: "flex", alignItems: "center", gap: 12, borderBottom: i === WORD_PACKS.length - 1 ? "none" : "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }}>
               <Ivory w={34} h={40}>
                 <span style={{ fontSize: 17, fontWeight: 800 }}>{pack.name[0]}</span>
                 <span style={{ width: 16, height: 3, borderRadius: 2, background: PLAYER_COLOURS[(i + 2) % PLAYER_COLOURS.length] }} />

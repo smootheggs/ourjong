@@ -3,7 +3,7 @@ import type { BotLevel } from "@ourjong/engine";
 
 /**
  * Preferences that outlive the app: sound, haptics, the coach's default, the bot strength and
- * the mahjong rules you last picked. They are the only things Ourjong writes to storage; player
+ * the mahjong rules you last picked, and the theme. They are the only things SlothLynx writes to storage; player
  * names, hands in progress and the ledger stay in memory, as before.
  *
  * Storage can be missing, blocked (a private window) or hold anything at all (an older build,
@@ -12,6 +12,9 @@ import type { BotLevel } from "@ourjong/engine";
  */
 
 export type MahjongRules = "hk" | "tw" | "jp";
+/** The room around the games: the green felt, OLED black or White. */
+export type ThemeId = "felt" | "oled" | "white";
+export const THEME_IDS: readonly ThemeId[] = ["felt", "oled", "white"];
 
 export interface Settings {
   readonly sound: boolean;
@@ -21,6 +24,10 @@ export interface Settings {
   readonly botLevel: BotLevel;
   /** The rule set the mahjong menu starts on. */
   readonly mahjongRules: MahjongRules;
+  /** The room around the games. */
+  readonly theme: ThemeId;
+  /** Follow the phone instead: White by day, OLED black when the phone is dark. */
+  readonly matchPhone: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,6 +36,8 @@ export const DEFAULT_SETTINGS: Settings = {
   coachDefault: false,
   botLevel: 1,
   mahjongRules: "hk",
+  theme: "felt",
+  matchPhone: false,
 };
 
 export const SETTINGS_KEY = "ourjong.settings.v1";
@@ -44,6 +53,7 @@ export interface KeyValueStore {
 
 const isBotLevel = (v: unknown): v is BotLevel => v === 1 || v === 2 || v === 3;
 const isRules = (v: unknown): v is MahjongRules => v === "hk" || v === "tw" || v === "jp";
+const isTheme = (v: unknown): v is ThemeId => v === "felt" || v === "oled" || v === "white";
 
 /** Any value in, valid settings out: unknown or malformed fields take their default. */
 export function parseSettings(raw: unknown): Settings {
@@ -56,6 +66,8 @@ export function parseSettings(raw: unknown): Settings {
     coachDefault: bool("coachDefault"),
     botLevel: isBotLevel(o.botLevel) ? o.botLevel : DEFAULT_SETTINGS.botLevel,
     mahjongRules: isRules(o.mahjongRules) ? o.mahjongRules : DEFAULT_SETTINGS.mahjongRules,
+    theme: isTheme(o.theme) ? o.theme : DEFAULT_SETTINGS.theme,
+    matchPhone: bool("matchPhone"),
   };
 }
 
@@ -122,10 +134,12 @@ export function resetSettings(): void {
   listeners.forEach((listener) => listener());
 }
 
-function subscribe(listener: () => void): () => void {
+/** Calls `listener` after every change; returns the way to stop. */
+export function subscribeSettings(listener: () => void): () => void {
   listeners.add(listener);
   return () => listeners.delete(listener);
 }
+const subscribe = subscribeSettings;
 
 /** The settings, re-rendering whenever any of them change. */
 export function useSettings(): Settings {

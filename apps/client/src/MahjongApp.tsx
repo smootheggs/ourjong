@@ -852,7 +852,7 @@ function MainMenu({
 }
 
 const GLOBAL_CSS = `
-html, body, #root { margin: 0; padding: 0; width: 100%; max-width: 100%; height: 100%; overflow: hidden; background: #12382d; }
+html, body, #root { margin: 0; padding: 0; width: 100%; max-width: 100%; height: 100%; overflow: hidden; background: var(--th-room-base, #12382d); }
 /* The viewport never moves sideways: nothing may widen the page, and no rubber-banding either.
    Panels that really scroll (the guide, puzzles, setup screens) do so inside themselves, and only
    vertically; anything wider than the screen (the menu's rings) is clipped by its own screen. */
@@ -866,17 +866,17 @@ button { font-family: inherit; }
 .oj-corner-coin { transition: transform 140ms ease, box-shadow 140ms ease; }
 @media (hover: hover) {
   .oj-corner-coin:hover { transform: scale(1.06); }
-  .oj-item:hover { background: rgba(255,255,255,0.08) !important; }
+  .oj-item:hover { background: rgba(var(--th-hi-rgb, 255,255,255), 0.08) !important; }
 }
 .oj-corner-coin:active { transform: scale(0.94); }
-.oj-corner-coin:focus-visible, .oj-item:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 2px; }
+.oj-corner-coin:focus-visible, .oj-item:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 2px; }
 .oj-dropdown-right { transform-origin: top right !important; }
 .oj-emoji { transition: transform 140ms ease, background 140ms ease, box-shadow 140ms ease; }
 @media (hover: hover) {
-  .oj-emoji:hover { transform: scale(1.14); background: rgba(255,255,255,0.16) !important; box-shadow: 0 0 16px rgba(255,255,255,0.22); }
+  .oj-emoji:hover { transform: scale(1.14); background: rgba(var(--th-hi-rgb, 255,255,255), 0.16) !important; box-shadow: 0 0 16px rgba(var(--th-hi-rgb, 255,255,255), 0.22); }
 }
 .oj-emoji:active { transform: scale(0.94); }
-.oj-emoji:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 2px; }
+.oj-emoji:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 2px; }
 .oj-dropdown { transform-origin: top left; animation: oj-drop 160ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both; }
 @keyframes oj-drop { from { opacity: 0; transform: translateY(-6px) scale(0.94); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) { .oj-dropdown { animation: none; } }
@@ -897,7 +897,7 @@ button { font-family: inherit; }
 .oj-start:active { transform: translateY(3px) scale(0.98); box-shadow: 0 1px 0 #9a6410, 0 6px 14px rgba(0,0,0,0.4) !important; }
 .oj-start:focus-visible, .oj-link:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 3px; }
 .oj-link { transition: color 150ms ease, opacity 150ms ease; }
-@media (hover: hover) { .oj-link:hover { color: #ffe3a1 !important; } }
+@media (hover: hover) { .oj-link:hover { color: var(--th-gold-soft, #ffe3a1) !important; } }
 @media (prefers-reduced-motion: reduce) {
   .oj-menu-body > *, .oj-menu-rings { animation: none; }
 }
@@ -919,8 +919,8 @@ const styles: Record<string, CSSProperties> = {
     overflow: "hidden",
     display: "flex",
     flexDirection: "column",
-    background: "#12382d",
-    color: "#f4efe0",
+    background: "var(--th-room-base, #12382d)",
+    color: "var(--th-ink, #f4efe0)",
     fontFamily: "system-ui, sans-serif",
   },
   // A floating glass bar: translucent dark, blurred, with a hairline edge and a soft shadow.
@@ -940,27 +940,27 @@ const styles: Record<string, CSSProperties> = {
     justifyContent: "center",
     padding: 0,
     borderRadius: "50%",
-    border: "1px solid rgba(255,255,255,0.18)",
-    background: "linear-gradient(180deg, rgba(20,40,34,0.7), rgba(8,20,16,0.7))",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.18)",
+    background: "linear-gradient(180deg, var(--th-glass, rgba(20,40,34,0.7)), var(--th-glass, rgba(8,20,16,0.7)))",
     WebkitBackdropFilter: "blur(12px)",
     backdropFilter: "blur(12px)",
-    color: "#f4efe0",
+    color: "var(--th-ink, #f4efe0)",
     cursor: "pointer",
     touchAction: "manipulation",
-    boxShadow: "0 3px 10px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.12)",
+    boxShadow: "0 3px 10px rgba(var(--th-lo-rgb, 0,0,0), 0.45), inset 0 1px 0 rgba(255,255,255,0.12)",
   },
-  socialButtonOpen: { borderColor: "rgba(242,177,52,0.6)", color: "#ffe3a1" },
+  socialButtonOpen: { borderColor: "rgba(242,177,52,0.6)", color: "var(--th-gold-soft, #ffe3a1)" },
   socialDropdown: {
     position: "absolute",
     top: "calc(100% + 8px)",
     right: 0,
     padding: 8,
     borderRadius: 16,
-    background: "linear-gradient(180deg, rgba(20,40,34,0.82), rgba(8,20,16,0.82))",
+    background: "linear-gradient(180deg, var(--th-glass, rgba(20,40,34,0.82)), var(--th-glass, rgba(8,20,16,0.82)))",
     WebkitBackdropFilter: "blur(16px) saturate(1.3)",
     backdropFilter: "blur(16px) saturate(1.3)",
-    border: "1px solid rgba(255,255,255,0.14)",
-    boxShadow: "0 14px 36px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14)",
+    boxShadow: "0 14px 36px rgba(var(--th-lo-rgb, 0,0,0), 0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
   },
   emojiGrid: {
     display: "grid",
@@ -976,7 +976,7 @@ const styles: Record<string, CSSProperties> = {
     padding: 0,
     border: "none",
     borderRadius: 12,
-    background: "rgba(255,255,255,0.05)",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.05)",
     fontSize: "1.75rem",
     lineHeight: 1,
     cursor: "pointer",
@@ -996,7 +996,7 @@ const styles: Record<string, CSSProperties> = {
     alignItems: "center",
     justifyContent: "center",
     padding: 0,
-    border: "1px solid rgba(255,255,255,0.18)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.18)",
     borderRadius: "50%",
     background: "linear-gradient(180deg, #ffd978, #e09a1d)",
     color: "#3a2400",
@@ -1006,9 +1006,9 @@ const styles: Record<string, CSSProperties> = {
     lineHeight: 1,
     cursor: "pointer",
     touchAction: "manipulation",
-    boxShadow: "0 3px 10px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.55)",
+    boxShadow: "0 3px 10px rgba(var(--th-lo-rgb, 0,0,0), 0.45), inset 0 1px 0 rgba(255,255,255,0.55)",
   },
-  cornerCoinOpen: { boxShadow: "0 0 0 3px rgba(242,177,52,0.4), 0 3px 10px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.55)" },
+  cornerCoinOpen: { boxShadow: "0 0 0 3px rgba(242,177,52,0.4), 0 3px 10px rgba(var(--th-lo-rgb, 0,0,0), 0.45), inset 0 1px 0 rgba(255,255,255,0.55)" },
   dropdown: {
     position: "absolute",
     top: "calc(100% + 8px)",
@@ -1021,12 +1021,12 @@ const styles: Record<string, CSSProperties> = {
     gap: 2,
     padding: 6,
     borderRadius: 16,
-    background: "linear-gradient(180deg, rgba(20,40,34,0.82), rgba(8,20,16,0.82))",
+    background: "linear-gradient(180deg, var(--th-glass, rgba(20,40,34,0.82)), var(--th-glass, rgba(8,20,16,0.82)))",
     WebkitBackdropFilter: "blur(16px) saturate(1.3)",
     backdropFilter: "blur(16px) saturate(1.3)",
-    border: "1px solid rgba(255,255,255,0.14)",
-    boxShadow: "0 14px 36px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
-    color: "#f4efe0",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14)",
+    boxShadow: "0 14px 36px rgba(var(--th-lo-rgb, 0,0,0), 0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
+    color: "var(--th-ink, #f4efe0)",
   },
   item: {
     display: "flex",
@@ -1038,7 +1038,7 @@ const styles: Record<string, CSSProperties> = {
     border: "none",
     borderRadius: 11,
     background: "transparent",
-    color: "rgba(244,239,224,0.9)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.9)",
     fontFamily: "inherit",
     fontSize: "0.95rem",
     fontWeight: 600,
@@ -1047,9 +1047,9 @@ const styles: Record<string, CSSProperties> = {
     touchAction: "manipulation",
     whiteSpace: "nowrap",
   },
-  itemOn: { background: "rgba(242,177,52,0.16)", color: "#ffe3a1" },
-  itemDanger: { color: "#fecaca" },
-  itemRule: { height: 1, margin: "4px 8px", background: "rgba(255,255,255,0.1)" },
+  itemOn: { background: "rgba(242,177,52,0.16)", color: "var(--th-gold-soft, #ffe3a1)" },
+  itemDanger: { color: "var(--th-danger, #fecaca)" },
+  itemRule: { height: 1, margin: "4px 8px", background: "rgba(var(--th-hi-rgb, 255,255,255), 0.1)" },
   switchBlock: {
     width: "100%",
     minHeight: 44,
@@ -1073,7 +1073,7 @@ const styles: Record<string, CSSProperties> = {
     overflowY: "auto",
     padding: "clamp(16px, 4vmin, 48px)",
     background:
-      "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)",
+      "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%))",
   },
   // The rings are bigger than a portrait tablet. This box clips them, and clipped overflow cannot be scrolled to.
   menuRingsClip: { position: "absolute", inset: 0, overflow: "clip", pointerEvents: "none" },
@@ -1087,7 +1087,7 @@ const styles: Record<string, CSSProperties> = {
     borderRadius: "50%",
     border: "1px solid rgba(242,177,52,0.14)",
     boxShadow:
-      "inset 0 0 0 clamp(40px, 9vmin, 110px) rgba(0,0,0,0.04), 0 0 0 clamp(40px, 9vmin, 110px) rgba(242,177,52,0.04)",
+      "inset 0 0 0 clamp(40px, 9vmin, 110px) rgba(var(--th-lo-rgb, 0,0,0), 0.04), 0 0 0 clamp(40px, 9vmin, 110px) rgba(242,177,52,0.04)",
     pointerEvents: "none",
   },
   menuBody: {
@@ -1112,7 +1112,7 @@ const styles: Record<string, CSSProperties> = {
     fontWeight: 900,
     fontSize: "clamp(1.8rem, 6.5vmin, 3.6rem)",
     lineHeight: 1,
-    boxShadow: "0 10px 30px rgba(0,0,0,0.45), 0 0 0 clamp(4px, 1vmin, 8px) rgba(242,177,52,0.18), inset 0 2px 0 rgba(255,255,255,0.55)",
+    boxShadow: "0 10px 30px rgba(var(--th-lo-rgb, 0,0,0), 0.45), 0 0 0 clamp(4px, 1vmin, 8px) rgba(242,177,52,0.18), inset 0 2px 0 rgba(255,255,255,0.55)",
   },
   menuTitle: {
     margin: "clamp(4px, 1.2vmin, 12px) 0 0",
@@ -1121,8 +1121,8 @@ const styles: Record<string, CSSProperties> = {
     letterSpacing: "0.16em",
     paddingLeft: "0.16em",
     lineHeight: 1.05,
-    color: "#f7f1de",
-    textShadow: "0 4px 24px rgba(0,0,0,0.45)",
+    color: "var(--th-cream, #f7f1de)",
+    textShadow: "0 4px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
   },
   menuTagline: {
     margin: 0,
@@ -1140,7 +1140,7 @@ const styles: Record<string, CSSProperties> = {
     minWidth: "clamp(200px, 34vmin, 300px)",
     minHeight: "clamp(48px, 8vmin, 64px)",
     padding: "0 clamp(28px, 6vmin, 56px)",
-    border: "1.5px solid rgba(255,255,255,0.65)",
+    border: "1.5px solid rgba(var(--th-hi-rgb, 255,255,255), 0.65)",
     borderRadius: 16,
     background: "linear-gradient(180deg, #ffe08a 0%, #f6b73c 48%, #de8a14 100%)",
     color: "#3a2300",
@@ -1150,13 +1150,13 @@ const styles: Record<string, CSSProperties> = {
     lineHeight: 1,
     cursor: "pointer",
     touchAction: "manipulation",
-    textShadow: "0 1px 0 rgba(255,255,255,0.5)",
-    boxShadow: "0 5px 0 #9a6410, 0 12px 26px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.7)",
+    textShadow: "0 1px 0 rgba(var(--th-hi-rgb, 255,255,255), 0.5)",
+    boxShadow: "0 5px 0 #9a6410, 0 12px 26px rgba(var(--th-lo-rgb, 0,0,0), 0.4), inset 0 1px 0 rgba(255,255,255,0.7)",
   },
   menuResume: {
     border: "none",
     background: "transparent",
-    color: "rgba(244,239,224,0.75)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.75)",
     fontSize: "clamp(0.8rem, 2vmin, 1rem)",
     fontWeight: 600,
     letterSpacing: "0.04em",
@@ -1169,8 +1169,8 @@ const styles: Record<string, CSSProperties> = {
     padding: 3,
     marginBottom: "clamp(4px, 1.2vmin, 12px)",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.3)",
-    boxShadow: "inset 0 1px 3px rgba(0,0,0,0.4)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
+    boxShadow: "inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
   },
   menuRuleNative: { fontFamily: '"Noto Serif TC", "Songti TC", serif', fontWeight: 600 },
   menuModes: {
@@ -1179,8 +1179,8 @@ const styles: Record<string, CSSProperties> = {
     padding: 3,
     marginTop: "clamp(6px, 1.6vmin, 16px)",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.3)",
-    boxShadow: "inset 0 1px 3px rgba(0,0,0,0.4)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
+    boxShadow: "inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
   },
   menuMode: {
     minHeight: "clamp(32px, 5vmin, 42px)",
@@ -1188,7 +1188,7 @@ const styles: Record<string, CSSProperties> = {
     border: "none",
     borderRadius: 9999,
     background: "transparent",
-    color: "rgba(244,239,224,0.75)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.75)",
     fontSize: "clamp(0.8rem, 1.9vmin, 1rem)",
     fontWeight: 700,
     cursor: "pointer",
@@ -1201,19 +1201,19 @@ const styles: Record<string, CSSProperties> = {
     padding: "0 clamp(12px, 2.6vmin, 22px)",
     border: "none",
     borderRadius: 9999,
-    background: "rgba(244,239,224,0.94)",
-    color: "#12382d",
+    background: "var(--th-pick, rgba(244,239,224,0.94))",
+    color: "var(--th-pick-ink, #12382d)",
     fontSize: "clamp(0.8rem, 1.9vmin, 1rem)",
     fontWeight: 700,
     cursor: "pointer",
     touchAction: "manipulation",
     whiteSpace: "nowrap",
-    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
+    boxShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
     transition: "background 150ms ease, color 150ms ease",
   },
   diffWrap: { display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: "clamp(6px, 1.6vmin, 14px)", maxWidth: "100%" },
   diffCompact: { display: "flex", flexDirection: "column", gap: 6, padding: "6px 8px 8px" },
-  diffLabel: { fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(244,239,224,0.6)" },
+  diffLabel: { fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.6)" },
   diffTrack: { marginTop: 0, width: "100%" },
   diffOptionCompact: { flex: "1 1 auto", minWidth: 0, padding: "0 8px", fontSize: "0.78rem", letterSpacing: 0 },
   // Two lines tall whatever the hint says, so picking a difficulty never moves what is below it.
@@ -1227,14 +1227,14 @@ const styles: Record<string, CSSProperties> = {
     padding: "0 12px",
     fontSize: "0.8rem",
     lineHeight: 1.35,
-    color: "rgba(244,239,224,0.6)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.6)",
     textAlign: "center",
   },
   menuLinks: { display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 6, marginTop: "clamp(4px, 1.2vmin, 12px)" },
   menuLink: {
     border: "none",
     background: "transparent",
-    color: "rgba(244,239,224,0.6)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.6)",
     fontSize: "clamp(0.74rem, 1.7vmin, 0.92rem)",
     fontWeight: 600,
     letterSpacing: "0.06em",
@@ -1255,7 +1255,7 @@ const styles: Record<string, CSSProperties> = {
     border: "none",
     borderRadius: 999,
     background: "transparent",
-    color: "rgba(244,239,224,0.8)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.8)",
     fontSize: "0.95rem",
     fontWeight: 600,
     cursor: "pointer",
@@ -1268,9 +1268,9 @@ const styles: Record<string, CSSProperties> = {
     minHeight: "clamp(32px, 4.4vmin, 44px)",
     padding: "0 clamp(8px, 1.4vmin, 14px) 0 clamp(10px, 1.6vmin, 16px)",
     borderRadius: 9999,
-    border: "1px solid rgba(255,255,255,0.14)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14)",
     background: "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02))",
-    color: "rgba(244,239,224,0.75)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.75)",
     fontFamily: "inherit",
     fontSize: "clamp(0.78rem, 1.6vmin, 1rem)",
     fontWeight: 700,
@@ -1285,7 +1285,7 @@ const styles: Record<string, CSSProperties> = {
   switchOn: {
     borderColor: "rgba(242,177,52,0.55)",
     background: "linear-gradient(180deg, rgba(242,177,52,0.22), rgba(242,177,52,0.08))",
-    color: "#ffe3a1",
+    color: "var(--th-gold-soft, #ffe3a1)",
   },
   switchIcon: { display: "inline-flex", alignItems: "center", fontSize: "1.05em" },
   switchTrack: {
@@ -1294,8 +1294,8 @@ const styles: Record<string, CSSProperties> = {
     height: 18,
     flex: "none",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.4)",
-    boxShadow: "inset 0 1px 3px rgba(0,0,0,0.5)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
+    boxShadow: "inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     transition: "background 160ms ease",
   },
   switchTrackOn: { background: "linear-gradient(180deg, #ffd978, #e8a21f)" },
@@ -1306,8 +1306,8 @@ const styles: Record<string, CSSProperties> = {
     width: 14,
     height: 14,
     borderRadius: "50%",
-    background: "#f4efe0",
-    boxShadow: "0 1px 3px rgba(0,0,0,0.5)",
+    background: "var(--th-ink, #f4efe0)",
+    boxShadow: "0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.5)",
     transition: "transform 180ms cubic-bezier(0.3, 1.4, 0.5, 1)",
   },
   switchThumbOn: { transform: "translateX(16px)" },

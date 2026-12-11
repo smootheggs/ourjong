@@ -194,13 +194,13 @@ export function WhoAmIPlay({
       <AnswerBar label="Pass" hint={sensing === false ? "Tap to pass" : "Tilt up to pass"} arrow="up" onClick={() => respond("pass")} />
       <div style={{ flex: 1, minHeight: 0, display: "flex", alignItems: "center", justifyContent: "center", gap: 18 }}>
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 6 }}>
-          <TimerRing fraction={left / round.durationMs} label={formatClock(left)} colour="#ffd978" size={96} />
+          <TimerRing fraction={left / round.durationMs} label={formatClock(left)} colour="var(--th-gold, #ffd978)" size={96} />
           <span style={{ fontSize: 12, color: INK_DIM }}>{word?.category}</span>
         </div>
         <section
           aria-label="The card"
           aria-live="polite"
-          style={{ flex: "1 1 auto", maxWidth: 640, minHeight: 180, alignSelf: "stretch", maxHeight: 320, borderRadius: 26, background: "#fbf7ea", boxShadow: "0 10px 0 #c9bd98, 0 24px 50px rgba(0,0,0,0.5)", transform: "rotate(-1.5deg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, color: "#2a1d48", padding: "16px 20px", textAlign: "center" }}
+          style={{ flex: "1 1 auto", maxWidth: 640, minHeight: 180, alignSelf: "stretch", maxHeight: 320, borderRadius: 26, background: "#fbf7ea", boxShadow: "0 10px 0 #c9bd98, 0 24px 50px rgba(var(--th-lo-rgb, 0,0,0), 0.5)", transform: "rotate(-1.5deg)", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 8, color: "#2a1d48", padding: "16px 20px", textAlign: "center" }}
         >
           <span style={{ fontSize: 13, letterSpacing: 2, fontWeight: 700, color: "#7a4fd0" }}>WHO AM I?</span>
           <span style={{ fontFamily: SERIF, fontSize: "clamp(36px, 9vw, 84px)", fontWeight: 700, lineHeight: 1.05, overflowWrap: "anywhere" }}>{word?.text}</span>
@@ -232,7 +232,7 @@ function AnswerBar({ label, hint, arrow, onClick }: { label: string; hint: strin
       className="ojk-btn"
       onClick={onClick}
       aria-label={label}
-      style={{ minHeight: 48, border: "1px dashed rgba(244,239,224,0.25)", borderRadius: 14, background: "rgba(0,0,0,0.12)", color: INK_DIM, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, fontSize: 14, fontFamily: SANS, cursor: "pointer" }}
+      style={{ minHeight: 48, border: "1px dashed rgba(var(--th-ink-rgb, 244,239,224), 0.25)", borderRadius: 14, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.12)", color: INK_DIM, display: "flex", alignItems: "center", justifyContent: "center", gap: 10, fontSize: 14, fontFamily: SANS, cursor: "pointer" }}
     >
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true">
         <path d={arrow === "up" ? "M12 19V5M6 11l6-6 6 6" : "M12 5v14M6 13l6 6 6-6"} />
@@ -272,7 +272,7 @@ function Results({ round, guesserName, match, players, onNext, onQuit }: { round
         {players.map((p) => (
           <span key={p.id} style={{ display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ fontSize: 14 }}>{p.name}</span>
-            <Note size={24} colour={p.id === round.guesser ? "#ffd978" : CREAM}>
+            <Note size={24} colour={p.id === round.guesser ? "var(--th-gold, #ffd978)" : CREAM}>
               {match.scores[p.id] ?? 0}
             </Note>
           </span>

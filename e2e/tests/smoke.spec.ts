@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-// Ourjong's 1.0 promises: the menu opens, a local game deals and plays, Pass & Play hides the
+// SlothLynx's (Ourjong's) 1.0 promises: the menu opens, a local game deals and plays, Pass & Play hides the
 // hands, settings stick between launches, and nothing logs an error along the way.
 
 test.beforeEach(async ({ page }) => {
@@ -43,6 +43,34 @@ test("settings are kept between launches", async ({ page }) => {
   await page.getByRole("button", { name: "Settings" }).click();
   await expect(page.getByRole("switch", { name: "Sounds" })).toHaveAttribute("aria-checked", "false");
   await expect(page.getByRole("radio", { name: "Expert" })).toHaveAttribute("aria-checked", "true");
+});
+
+test("the theme changes the room, is kept, and can follow the phone", async ({ page }) => {
+  await page.goto("/");
+  const html = page.locator("html");
+  await expect(html).not.toHaveAttribute("data-theme", /./);
+  await page.getByRole("button", { name: "Settings" }).click();
+  await page.getByRole("radio", { name: "OLED black" }).click();
+  await expect(html).toHaveAttribute("data-theme", "oled");
+  await expect(page.locator("body")).toHaveCSS("background-color", "rgb(0, 0, 0)");
+
+  // Kept, and on before the app's own code runs (no flash of felt).
+  await page.reload();
+  await expect(html).toHaveAttribute("data-theme", "oled");
+  await page.getByRole("button", { name: "Settings" }).click();
+  await expect(page.getByRole("radio", { name: "OLED black" })).toHaveAttribute("aria-checked", "true");
+
+  // Match the phone: White by day, OLED black at night.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.getByRole("switch", { name: "Match the phone" }).click();
+  await expect(html).toHaveAttribute("data-theme", "white");
+  await page.emulateMedia({ colorScheme: "dark" });
+  await expect(html).toHaveAttribute("data-theme", "oled");
+
+  // Back to the felt.
+  await page.getByRole("radio", { name: "Felt" }).click();
+  await expect(page.getByRole("switch", { name: "Match the phone" })).toHaveAttribute("aria-checked", "false");
+  await expect(html).not.toHaveAttribute("data-theme", /./);
 });
 
 test("the hall keeps a mahjong game to resume", async ({ page }) => {

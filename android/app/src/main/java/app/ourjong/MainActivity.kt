@@ -1,10 +1,13 @@
 package app.ourjong
 
 import android.annotation.SuppressLint
+import android.content.Context
+import android.content.res.Configuration
 import android.graphics.Color
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
+import android.webkit.JavascriptInterface
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -19,7 +22,7 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.webkit.WebViewAssetLoader
 
 /**
- * Ourjong: the web game (apps/client) carried inside the APK and shown full screen.
+ * SlothLynx (formerly Ourjong): the web game (apps/client) carried inside the APK and shown full screen.
  *
  * Pages are served from the APK's assets at https://appassets.androidplatform.net/, a name only
  * this WebView answers, so nothing is ever fetched from the internet (the app has no internet
@@ -28,10 +31,18 @@ import androidx.webkit.WebViewAssetLoader
 class MainActivity : ComponentActivity() {
 
     private lateinit var web: WebView
+    private lateinit var frame: FrameLayout
 
-    @SuppressLint("SetJavaScriptEnabled")
+    /** The theme the page last asked for ("felt", "oled" or "white"), kept for the next start. */
+    private var room = "felt"
+
+    @SuppressLint("SetJavaScriptEnabled", "JavascriptInterface")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        room = getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_ROOM, "felt") ?: "felt"
+        night = isNight()
+        val ground = roomColour(room)
+        window.decorView.setBackgroundColor(ground)
         // A game in progress keeps the screen on.
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
@@ -40,7 +51,7 @@ class MainActivity : ComponentActivity() {
             .build()
 
         web = WebView(this).apply {
-            setBackgroundColor(BACKGROUND)
+            setBackgroundColor(ground)
             settings.apply {
                 javaScriptEnabled = true
                 domStorageEnabled = true          // names and difficulty are kept in localStorage
@@ -60,13 +71,17 @@ class MainActivity : ComponentActivity() {
                 // A fresh page doesn't know the safe areas yet: tell it again.
                 override fun onPageFinished(view: WebView, url: String) = pushSafeArea()
             }
+            // The page's only way to talk to the app: night mode for "Match the phone", and the
+            // theme it shows, so the window behind it and the bar icons match. Only the game's
+            // own pages from the APK are ever loaded here (see shouldInterceptRequest).
+            addJavascriptInterface(this@MainActivity.RoomBridge(), "SlothLynxRoom")
         }
         // Full screen, edge to edge: the system bars hide (a swipe from the edge shows them for a
         // moment) and the page's own felt runs right up to the screen's edges, camera cut-out
         // included. The page keeps its buttons and text clear of the cut-out itself, using the
         // safe-area sizes this activity hands it as CSS variables (see pushSafeArea).
-        val frame = FrameLayout(this).apply {
-            setBackgroundColor(BACKGROUND)
+        frame = FrameLayout(this).apply {
+            setBackgroundColor(ground)
             addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
         }
         setContentView(frame)
@@ -90,6 +105,7 @@ class MainActivity : ComponentActivity() {
             insets
         }
         hideSystemBars()
+        showRoom(room)
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -105,6 +121,52 @@ class MainActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+    }
+
+    /** Night mode switched (uiMode is in configChanges, so the page stays): tell the page. */
+    private var night = false
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        val nowNight = isNight(newConfig)
+        if (nowNight != night) {
+            night = nowNight
+            if (::web.isInitialized) web.evaluateJavascript("window.dispatchEvent(new Event('oj-uimode'))", null)
+        }
+    }
+
+    private fun isNight(config: Configuration = resources.configuration) =
+        (config.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
+
+    /** Paints the window behind the page and sets the bar icons for a theme. UI thread only. */
+    private fun showRoom(theme: String) {
+        val colour = roomColour(theme)
+        window.decorView.setBackgroundColor(colour)
+        if (::frame.isInitialized) frame.setBackgroundColor(colour)
+        if (::web.isInitialized) web.setBackgroundColor(colour)
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            // Dark icons on White, light icons on the felt and OLED black (when a swipe shows the bars).
+            isAppearanceLightStatusBars = theme == "white"
+            isAppearanceLightNavigationBars = theme == "white"
+        }
+    }
+
+    /** Called from the page's JavaScript, on a background thread. */
+    inner class RoomBridge {
+        @JavascriptInterface
+        fun isNight(): Boolean = this@MainActivity.isNight()
+
+        @JavascriptInterface
+        fun setRoom(theme: String) {
+            val clean = if (theme == "oled" || theme == "white") theme else "felt"
+            runOnUiThread {
+                if (clean != room) {
+                    room = clean
+                    getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_ROOM, clean).apply()
+                }
+                showRoom(clean)
+            }
+        }
     }
 
     override fun onResume() {
@@ -149,8 +211,14 @@ class MainActivity : ComponentActivity() {
 
     private companion object {
         const val HOST = WebViewAssetLoader.DEFAULT_DOMAIN
-        /** The game's splash green, so there's no white flash while it starts. */
-        val BACKGROUND = Color.parseColor("#12382D")
+        const val PREFS = "slothlynx"
+        const val KEY_ROOM = "room"
+        /** The ground behind the page for each theme, so there's no flash of another colour. */
+        fun roomColour(theme: String): Int = when (theme) {
+            "oled" -> Color.BLACK
+            "white" -> Color.WHITE
+            else -> Color.parseColor("#12382D") // the felt's splash green
+        }
         /** Anything outside the game gets an empty answer instead of a network request. */
         fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
     }

@@ -34,8 +34,8 @@ const SQUARE_LOOK: Record<Square, { label: string; bg: string; fg: string; name:
   plain: { label: "·", bg: "transparent", fg: INK_DIM, name: "plain square" },
   DL: { label: "DL", bg: "#7ec8f2", fg: "#0b2a3a", name: "double letter" },
   TL: { label: "TL", bg: "#2f7fd0", fg: "#ffffff", name: "triple letter" },
-  blank: { label: "blank", bg: "rgba(255,255,255,0.18)", fg: INK, name: "a blank tile, worth nothing" },
-  board: { label: "board", bg: "rgba(242,177,52,0.2)", fg: "#ffe3a1", name: "already on the board" },
+  blank: { label: "blank", bg: "rgba(var(--th-hi-rgb, 255,255,255), 0.18)", fg: INK, name: "a blank tile, worth nothing" },
+  board: { label: "board", bg: "rgba(242,177,52,0.2)", fg: "var(--th-gold-soft, #ffe3a1)", name: "already on the board" },
 };
 
 /**
@@ -111,9 +111,9 @@ export function CrosswordScreen({
               aria-checked={on}
               className="ojk-btn"
               onClick={() => onGame({ ...game, turn: i })}
-              style={{ minHeight: 60, borderRadius: 14, border: `1px solid ${on ? GOLD_DEEP : "rgba(255,255,255,0.14)"}`, background: on ? "rgba(242,177,52,0.16)" : "rgba(0,0,0,0.18)", color: INK, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 4 }}
+              style={{ minHeight: 60, borderRadius: 14, border: `1px solid ${on ? GOLD_DEEP : "rgba(var(--th-hi-rgb, 255,255,255), 0.14)"}`, background: on ? "rgba(242,177,52,0.16)" : "rgba(var(--th-lo-rgb, 0,0,0), 0.18)", color: INK, cursor: "pointer", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 4 }}
             >
-              <span style={{ fontSize: 12, color: on ? "#ffe3a1" : INK_DIM, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
+              <span style={{ fontSize: 12, color: on ? "var(--th-gold-soft, #ffe3a1)" : INK_DIM, maxWidth: "100%", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{p.name}</span>
               <span style={{ fontFamily: SERIF, fontSize: 24, color: CREAM, lineHeight: 1.1 }}>{scores[i] ?? 0}</span>
             </button>
           );
@@ -160,7 +160,7 @@ export function CrosswordScreen({
           )}
           {bingo && <span>All seven tiles +{BINGO_BONUS}</span>}
         </div>
-        <span aria-live="polite" style={{ fontFamily: SERIF, fontSize: 44, fontWeight: 700, color: "#ffd978", lineHeight: 1 }}>
+        <span aria-live="polite" style={{ fontFamily: SERIF, fontSize: 44, fontWeight: 700, color: "var(--th-gold, #ffd978)", lineHeight: 1 }}>
           {turn.total}
         </span>
       </Glass>
@@ -172,7 +172,7 @@ export function CrosswordScreen({
       {/* The bag. */}
       <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 4 }} aria-label={`${bag} tiles left in the bag`}>
         <span style={{ fontSize: 14 }}>In the bag</span>
-        <div style={{ flex: 1, height: 8, borderRadius: 4, background: "rgba(255,255,255,0.12)", overflow: "hidden" }}>
+        <div style={{ flex: 1, height: 8, borderRadius: 4, background: "rgba(var(--th-hi-rgb, 255,255,255), 0.12)", overflow: "hidden" }}>
           <div style={{ width: `${(bag / (BAG_SIZE - RACK_SIZE * seats.length)) * 100}%`, maxWidth: "100%", height: "100%", background: GOLD_DEEP, borderRadius: 4 }} />
         </div>
         <span style={{ fontFamily: SERIF, fontSize: 22, color: CREAM }}>{bag} left</span>
@@ -201,7 +201,7 @@ export function CrosswordScreen({
               .map((e, i) => (
                 <li key={i}>
                   {seats[e.player]?.name ?? "?"} · {e.word || <em style={{ color: INK_DIM }}>passed</em>}
-                  <span style={{ float: "right", fontFamily: HAND, fontSize: 20, color: "#ffe3a1" }}>{e.points > 0 ? `+${e.points}` : "0"}</span>
+                  <span style={{ float: "right", fontFamily: HAND, fontSize: 20, color: "var(--th-gold-soft, #ffe3a1)" }}>{e.points > 0 ? `+${e.points}` : "0"}</span>
                 </li>
               ))}
           </ol>
@@ -215,7 +215,7 @@ export function CrosswordScreen({
           onGame({ players: seats.length, turn: 0, log: [] });
           reset();
         }}
-        style={{ alignSelf: "center", marginTop: 8, color: confirmNew ? "#fecaca" : undefined }}
+        style={{ alignSelf: "center", marginTop: 8, color: confirmNew ? "var(--th-danger, #fecaca)" : undefined }}
       >
         {confirmNew ? "Tap again to start a new game" : "New game"}
       </TextButton>
@@ -242,7 +242,7 @@ function WordEntry({ index, draft, dictionary, onChange, onRemove }: { index: nu
           spellCheck={false}
           maxLength={20}
           onChange={(e) => onChange({ ...draft, text: e.target.value, letters: lettersOf(e.target.value, draft.letters) })}
-          style={{ flex: 1, minWidth: 0, height: 46, borderRadius: 12, border: "1px solid rgba(255,255,255,0.16)", background: "rgba(0,0,0,0.22)", color: INK, fontFamily: SANS, fontSize: 18, letterSpacing: "2px", textTransform: "uppercase", padding: "0 12px" }}
+          style={{ flex: 1, minWidth: 0, height: 46, borderRadius: 12, border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.16)", background: "rgba(var(--th-lo-rgb, 0,0,0), 0.22)", color: INK, fontFamily: SANS, fontSize: 18, letterSpacing: "2px", textTransform: "uppercase", padding: "0 12px" }}
         />
         {onRemove && (
           <button type="button" className="ojk-btn" onClick={onRemove} aria-label={`Remove ${label.toLowerCase()}`} style={{ width: 40, height: 40, border: 0, background: "transparent", color: INK_DIM, fontSize: 18, cursor: "pointer" }}>
@@ -313,7 +313,7 @@ function LetterTile({ letter, blank, board }: { letter: string; blank: boolean; 
     <div
       role="img"
       aria-label={`${letter.toUpperCase()}${blank ? ", blank" : ""}`}
-      style={{ position: "relative", width: 42, height: 46, borderRadius: 7, background: IVORY, boxShadow: `0 3px 0 ${IVORY_EDGE}, 0 5px 8px rgba(0,0,0,0.28)`, display: "flex", alignItems: "center", justifyContent: "center", opacity: board ? 0.72 : 1 }}
+      style={{ position: "relative", width: 42, height: 46, borderRadius: 7, background: IVORY, boxShadow: `0 3px 0 ${IVORY_EDGE}, 0 5px 8px rgba(var(--th-lo-rgb, 0,0,0), 0.28)`, display: "flex", alignItems: "center", justifyContent: "center", opacity: board ? 0.72 : 1 }}
     >
       <span style={{ fontFamily: SANS, fontSize: 22, fontWeight: 800, color: blank ? "#8a8070" : "#1f2430" }}>{letter.toUpperCase()}</span>
       {!blank && <span style={{ position: "absolute", right: 4, bottom: 2, fontSize: 9, fontWeight: 700, color: "#1f2430" }}>{LETTER_VALUES[letter]}</span>}
@@ -323,7 +323,7 @@ function LetterTile({ letter, blank, board }: { letter: string; blank: boolean; 
 
 function Mark({ ok }: { ok: boolean }) {
   return (
-    <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: 12, background: ok ? "#4ade80" : "#f87171", color: "#0b2a21", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 14 }}>
+    <span aria-hidden="true" style={{ width: 24, height: 24, borderRadius: 12, background: ok ? "#4ade80" : "#f87171", color: "var(--th-pick-ink, #0b2a21)", display: "inline-flex", alignItems: "center", justifyContent: "center", fontWeight: 800, fontSize: 14 }}>
       {ok ? "✓" : "✕"}
     </span>
   );
@@ -333,7 +333,7 @@ const squareButton: CSSProperties = {
   width: 42,
   height: 24,
   borderRadius: 6,
-  border: "1px solid rgba(255,255,255,0.3)",
+  border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.3)",
   fontFamily: SANS,
   fontSize: 10.5,
   fontWeight: 800,

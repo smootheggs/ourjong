@@ -282,7 +282,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
                 setView("setup");
               }}
             >
-              <span style={confirmEnd ? { color: "#fecaca" } : undefined}>{confirmEnd ? "Tap again to end the game" : "End this game"}</span>
+              <span style={confirmEnd ? { color: "var(--th-danger, #fecaca)" } : undefined}>{confirmEnd ? "Tap again to end the game" : "End this game"}</span>
             </PanelButton>
           </div>
         </Panel>
@@ -302,7 +302,7 @@ function HandOver({ name, lastMove, onShow, onMenu }: { name: string; lastMove: 
         position: "fixed",
         inset: 0,
         boxSizing: "border-box",
-        background: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%), #12382d",
+        background: "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)), var(--th-room-base, #12382d)",
         color: INK,
         fontFamily: SANS,
         display: "flex",
@@ -318,7 +318,7 @@ function HandOver({ name, lastMove, onShow, onMenu }: { name: string; lastMove: 
       <div style={{ position: "absolute", top: "max(14px, var(--safe-top))", left: "max(16px, var(--safe-left))" }}>
         <RummyCoin onClick={onMenu} label="Rummy menu" size={48} />
       </div>
-      <p style={{ margin: 0, fontSize: "0.8rem", fontWeight: 700, letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(244,239,224,0.66)" }}>Pass the tablet to</p>
+      <p style={{ margin: 0, fontSize: "0.8rem", fontWeight: 700, letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)" }}>Pass the tablet to</p>
       <h1
         style={{
           margin: 0,
@@ -328,8 +328,8 @@ function HandOver({ name, lastMove, onShow, onMenu }: { name: string; lastMove: 
           fontWeight: 800,
           letterSpacing: "0.08em",
           lineHeight: 1.1,
-          color: "#f7f1de",
-          textShadow: "0 4px 24px rgba(0,0,0,0.45)",
+          color: "var(--th-cream, #f7f1de)",
+          textShadow: "0 4px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
         }}
       >
         {name}
@@ -367,10 +367,10 @@ function RoundEnd({ game, onNext, onSetup, onHall }: { game: RummyState; onNext:
         </thead>
         <tbody>
           {order.map(({ s, i }) => (
-            <tr key={i} style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+            <tr key={i} style={{ borderTop: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }}>
               <td style={{ padding: "8px 0", textAlign: "left", fontWeight: i === end.winner ? 700 : 500 }}>{s.name}</td>
               <td style={{ textAlign: "right", color: INK_DIM }}>{rackPenalty(s.rack)}</td>
-              <td style={{ textAlign: "right", color: game.roundScores![i]! > 0 ? "#bbf7d0" : game.roundScores![i]! < 0 ? "#fecaca" : INK }}>{signed(game.roundScores![i]!)}</td>
+              <td style={{ textAlign: "right", color: game.roundScores![i]! > 0 ? "var(--th-ok, #bbf7d0)" : game.roundScores![i]! < 0 ? "var(--th-danger, #fecaca)" : INK }}>{signed(game.roundScores![i]!)}</td>
               <td style={{ textAlign: "right", fontWeight: 700 }}>{signed(game.scores[i]!)}</td>
             </tr>
           ))}

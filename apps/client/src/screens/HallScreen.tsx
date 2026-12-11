@@ -49,7 +49,7 @@ export function HallScreen({
         <div aria-hidden="true" style={{ flex: "1 1 0", maxHeight: "8vh" }} />
         <header style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
           {/* The app's mascot, the same art as the launcher icon: a sloth riding a lynx. */}
-          <img src={`${import.meta.env.BASE_URL}sloth-lynx.svg`} alt="" width={64} height={56} draggable={false} style={{ width: "clamp(132px, 26vmin, 200px)", height: "auto", display: "block", filter: "drop-shadow(0 10px 18px rgba(0,0,0,0.35))", userSelect: "none" }} />
+          <img src={`${import.meta.env.BASE_URL}sloth-lynx.svg`} alt="" width={64} height={56} draggable={false} style={{ width: "clamp(132px, 26vmin, 200px)", height: "auto", display: "block", filter: "drop-shadow(0 10px 18px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }} />
           <h1 style={{ margin: "4px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 54px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
           <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline, on your tablet</p>
         </header>
@@ -64,7 +64,7 @@ export function HallScreen({
                   <StoneIcon colour={1} size={24} />
                 </span>
               ) : resume.id === "chess" ? (
-                <span style={{ display: "flex", gap: 2, padding: 4, borderRadius: 8, background: "rgba(0,0,0,0.28)" }}>
+                <span style={{ display: "flex", gap: 2, padding: 4, borderRadius: 8, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.28)" }}>
                   {(["n", "q", "k"] as const).map((k) => (
                     <span key={k} style={{ width: 30, height: 30, display: "block" }}>
                       <PieceIcon kind={k} white />
@@ -109,7 +109,7 @@ export function HallScreen({
         <nav aria-label="More" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10 }}>
           <TextButton onClick={onSettings}>Settings</TextButton>
         </nav>
-        <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "rgba(244,239,224,0.55)" }}>SlothLynx {__APP_VERSION__}</p>
+        <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.55)" }}>SlothLynx {__APP_VERSION__}</p>
       </div>
     </main>
   );
@@ -117,9 +117,9 @@ export function HallScreen({
 
 const glass: CSSProperties = {
   background: GLASS_BG,
-  border: "1px solid rgba(255,255,255,0.10)",
+  border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.10)",
   borderRadius: 18,
-  boxShadow: "0 18px 40px rgba(0,0,0,0.35)",
+  boxShadow: "0 18px 40px rgba(var(--th-lo-rgb, 0,0,0), 0.35)",
 };
 
 function MiniTile({ top, bottom }: { top: string; bottom: string }) {
@@ -144,7 +144,7 @@ function GameCard({ game, onOpen }: { game: HallGame; onOpen: () => void }) {
     <>
       <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
         {game.id === "rummy" ? (
-          <div aria-hidden="true" style={{ width: 64, height: 64, borderRadius: "50%", background: COIN_GRADIENT, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", boxShadow: "0 5px 0 #6b4508, 0 10px 24px rgba(0,0,0,0.45)" }}>
+          <div aria-hidden="true" style={{ width: 64, height: 64, borderRadius: "50%", background: COIN_GRADIENT, display: "flex", alignItems: "center", justifyContent: "center", flex: "none", boxShadow: "0 5px 0 #6b4508, 0 10px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)" }}>
             <Ivory w={30} h={40}>
               <span style={{ fontSize: 24, fontWeight: 800, color: "#c62828" }}>7</span>
             </Ivory>
@@ -210,7 +210,7 @@ function GameNightDoor({ onOpen }: { onOpen: () => void }) {
         <span style={{ fontSize: 15, color: INK_DIM }}>{GAME_NIGHT.available ? GAME_NIGHT.blurb : `${GAME_NIGHT.blurb} ${GAME_NIGHT.arrives}.`}</span>
       </div>
       {GAME_NIGHT.available && (
-        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke={GOLD_SOFT} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+        <svg width="22" height="22" viewBox="0 0 24 24" fill="none" style={{ stroke: GOLD_SOFT }} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
           <path d="M9 6l6 6-6 6" />
         </svg>
       )}
@@ -227,9 +227,9 @@ function GameNightDoor({ onOpen }: { onOpen: () => void }) {
     textAlign: "left",
     color: INK,
     fontFamily: SANS,
-    background: `radial-gradient(ellipse at 20% 50%, #1f5f5a 0%, #143e4c 50%, #0a1828 100%)`,
+    background: `var(--th-room, radial-gradient(ellipse at 20% 50%, #1f5f5a 0%, #143e4c 50%, #0a1828 100%))`,
     border: "1px solid rgba(242,177,52,0.45)",
-    boxShadow: "0 18px 40px rgba(0,0,0,0.35)",
+    boxShadow: "0 18px 40px rgba(var(--th-lo-rgb, 0,0,0), 0.35)",
   };
   if (!GAME_NIGHT.available) {
     return (

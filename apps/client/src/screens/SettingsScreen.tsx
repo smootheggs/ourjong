@@ -1,7 +1,8 @@
 import { DIFFICULTIES } from "../difficulty";
+import type { ThemeId } from "../settings";
 import { resetSettings, updateSettings, useSettings } from "../settings";
 import { Glass, GlassButton, Row, Screen, ScreenHeader, SectionLabel, Segmented, Title, Toggle } from "../ui/kit";
-import { INK_DIM } from "../ui/theme";
+import { COIN_GRADIENT, GOLD_DEEP, INK, INK_DIM, LINE } from "../ui/theme";
 import { useState } from "react";
 
 /**
@@ -19,8 +20,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
 
       <Glass label="About this build" accent="rgba(242,177,52,0.55)" style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: 6 }}>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12 }}>
-          <span style={{ fontSize: 18, fontWeight: 700 }}>Ourjong {__APP_VERSION__}</span>
-          <span style={{ height: 24, padding: "0 10px", borderRadius: 999, background: "rgba(242,177,52,0.18)", color: "#ffe3a1", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center" }}>
+          <span style={{ fontSize: 18, fontWeight: 700 }}>SlothLynx {__APP_VERSION__}</span>
+          <span style={{ height: 24, padding: "0 10px", borderRadius: 999, background: "rgba(242,177,52,0.18)", color: "var(--th-gold-soft, #ffe3a1)", fontSize: 12, fontWeight: 600, display: "flex", alignItems: "center" }}>
             Offline
           </span>
         </div>
@@ -29,17 +30,29 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         </span>
       </Glass>
 
+      <SectionLabel>Theme</SectionLabel>
+      <Glass style={{ padding: 12, display: "flex", flexDirection: "column", gap: 10 }}>
+        <div role="radiogroup" aria-label="Theme" style={{ display: "flex", gap: 8 }}>
+          {THEMES.map((t) => (
+            <ThemeChoice key={t.id} theme={t} selected={!settings.matchPhone && settings.theme === t.id} onPick={() => updateSettings({ theme: t.id, matchPhone: false })} />
+          ))}
+        </div>
+        <div style={{ height: 1, background: LINE }} />
+        <Toggle label="Match the phone" hint="White by day, OLED black when the phone is dark" checked={settings.matchPhone} onChange={(matchPhone) => updateSettings({ matchPhone })} />
+        <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM, padding: "0 4px 4px" }}>Tiles, boards, pieces and the gold coin look the same in every theme. Only the room around them changes.</span>
+      </Glass>
+
       <SectionLabel>At the table</SectionLabel>
       <Glass style={{ padding: "2px 16px" }}>
         <Toggle label="Sounds" checked={settings.sound} onChange={(sound) => updateSettings({ sound })} />
-        <div style={{ height: 1, background: "rgba(255,255,255,0.08)" }} />
+        <div style={{ height: 1, background: "rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }} />
         <Toggle
           label="Haptics"
           hint="A tiny buzz on dice and tiles, where the device allows it"
           checked={settings.haptics}
           onChange={(haptics) => updateSettings({ haptics })}
         />
-        <div style={{ height: 1, background: "rgba(255,255,255,0.08)" }} />
+        <div style={{ height: 1, background: "rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }} />
         <Toggle label="Coach on for new games" checked={settings.coachDefault} onChange={(coachDefault) => updateSettings({ coachDefault })} />
       </Glass>
 
@@ -71,12 +84,53 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
               resetSettings();
               setConfirmReset(false);
             }}
-            style={{ flex: "none", borderColor: "rgba(254,202,202,0.5)", color: "#fecaca", borderRadius: 999 }}
+            style={{ flex: "none", borderColor: "rgba(254,202,202,0.5)", color: "var(--th-danger, #fecaca)", borderRadius: 999 }}
           >
             {confirmReset ? "Tap to confirm" : "Reset"}
           </GlassButton>
         </Row>
       </Glass>
     </Screen>
+  );
+}
+
+const THEMES: readonly { id: ThemeId; label: string; ground: string; edge: string }[] = [
+  { id: "felt", label: "Felt", ground: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)", edge: "#c9bd98" },
+  { id: "oled", label: "OLED black", ground: "#000000", edge: "#c9bd98" },
+  { id: "white", label: "White", ground: "#ffffff", edge: "#9e9068" },
+];
+
+/** One theme, shown as a little table: its ground, the coin and three tiles. */
+function ThemeChoice({ theme, selected, onPick }: { theme: (typeof THEMES)[number]; selected: boolean; onPick: () => void }) {
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={selected}
+      onClick={onPick}
+      style={{
+        flex: "1 1 0",
+        minWidth: 0,
+        padding: 8,
+        borderRadius: 16,
+        border: selected ? `2px solid ${GOLD_DEEP}` : `1px solid ${LINE}`,
+        background: selected ? "rgba(242,177,52,0.12)" : "transparent",
+        color: INK,
+        font: "inherit",
+        cursor: "pointer",
+        display: "flex",
+        flexDirection: "column",
+        gap: 8,
+        alignItems: "stretch",
+      }}
+    >
+      <span aria-hidden="true" style={{ position: "relative", height: 72, borderRadius: 10, background: theme.ground, border: "1px solid rgba(128,128,128,0.35)", display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 4, paddingBottom: 10, boxSizing: "border-box" }}>
+        <span style={{ position: "absolute", top: 8, left: 8, width: 18, height: 18, borderRadius: "50%", background: COIN_GRADIENT }} />
+        {[0, 1, 2].map((i) => (
+          <span key={i} style={{ width: 16, height: 22, borderRadius: 3, background: "#fbf7ea", border: `1px solid ${theme.edge}`, boxShadow: `0 2px 0 ${theme.edge}` }} />
+        ))}
+      </span>
+      <span style={{ fontSize: 14, fontWeight: selected ? 700 : 500, color: selected ? GOLD_DEEP : INK, textAlign: "center" }}>{theme.label}</span>
+    </button>
   );
 }

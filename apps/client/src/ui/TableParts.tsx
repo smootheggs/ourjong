@@ -6,8 +6,8 @@ import type { CSSProperties, ReactNode } from "react";
  * so the two read as one family with Mahjong.
  */
 
-const GLASS = "rgba(10, 28, 22, 0.78)";
-const LINE = "rgba(255, 255, 255, 0.14)";
+const GLASS = "var(--th-glass, rgba(10, 28, 22, 0.78))";
+const LINE = "rgba(var(--th-hi-rgb, 255,255,255), 0.14)";
 
 /** One player: an icon, their name and a line under it, and something on the right (a clock, captures). */
 export function SeatBar({ icon, name, sub, right, active = false, label }: { icon: ReactNode; name: string; sub: ReactNode; right?: ReactNode; active?: boolean; label?: string }) {
@@ -37,7 +37,7 @@ export function SeatBar({ icon, name, sub, right, active = false, label }: { ico
           height: 40,
           flex: "none",
           borderRadius: "50%",
-          background: "rgba(0,0,0,0.3)",
+          background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -49,7 +49,7 @@ export function SeatBar({ icon, name, sub, right, active = false, label }: { ico
       </span>
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 1 }}>
         <span style={{ fontSize: 16, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{name}</span>
-        <span style={{ fontSize: 13, color: "rgba(244,239,224,0.7)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>
+        <span style={{ fontSize: 13, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.7)", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>
       </span>
       {right}
     </section>
@@ -114,7 +114,7 @@ export function InfoCard({
         ...style,
       }}
     >
-      {label && showLabel && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(244,239,224,0.66)" }}>{label}</span>}
+      {label && showLabel && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)" }}>{label}</span>}
       <div aria-live={live ? "polite" : undefined} style={{ minHeight: 0, overflowY: "auto", fontSize: 15, lineHeight: 1.5 }}>
         {children}
       </div>
@@ -172,7 +172,7 @@ export function TableLinks({ links }: { links: readonly { label: string; onClick
           type="button"
           className="ojk-btn"
           onClick={l.onClick}
-          style={{ minHeight: 44, padding: "0 4px", border: 0, background: "transparent", color: "#ffe3a1", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+          style={{ minHeight: 44, padding: "0 4px", border: 0, background: "transparent", color: "var(--th-gold-soft, #ffe3a1)", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
         >
           {l.label}
         </button>

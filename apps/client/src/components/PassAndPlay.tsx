@@ -281,7 +281,7 @@ const PP_CSS = `
   .pp-seatlist { display: grid !important; grid-template-columns: 1fr 1fr; }
 }
 .pp-choice { transition: background 150ms ease, color 150ms ease; }
-.pp-choice:focus-visible, .pp-reveal:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 2px; }
+.pp-choice:focus-visible, .pp-reveal:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 2px; }
 @media (prefers-reduced-motion: reduce) { .pp-privacy, .pp-privacy > div > * { animation: none; } }
 `;
 
@@ -296,10 +296,10 @@ const pp: Record<string, CSSProperties> = {
     padding: "max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left))",
     // Opaque on purpose: the frost is only for looks, nothing behind it may show through.
     background:
-      "radial-gradient(120% 90% at 50% 20%, rgba(30,66,56,0.99), rgba(7,20,16,1) 70%)",
+      "var(--th-room, radial-gradient(120% 90% at 50% 20%, rgba(30,66,56,0.99), rgba(7,20,16,1) 70%))",
     WebkitBackdropFilter: "blur(30px) saturate(1.2)",
     backdropFilter: "blur(30px) saturate(1.2)",
-    color: "#f4efe0",
+    color: "var(--th-ink, #f4efe0)",
     touchAction: "manipulation",
     userSelect: "none",
   },
@@ -311,9 +311,9 @@ const pp: Record<string, CSSProperties> = {
     gap: "clamp(2px, 1vmin, 8px)",
     padding: "clamp(18px, 4vmin, 40px) clamp(24px, 6vmin, 64px)",
     borderRadius: 28,
-    background: "rgba(255,255,255,0.05)",
-    border: "1px solid rgba(255,255,255,0.14)",
-    boxShadow: "0 24px 60px rgba(0,0,0,0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.05)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.14)",
+    boxShadow: "0 24px 60px rgba(var(--th-lo-rgb, 0,0,0), 0.5), inset 0 1px 0 rgba(255,255,255,0.1)",
     maxWidth: "min(92vw, 460px)",
   },
   privacyGlyph: {
@@ -321,7 +321,7 @@ const pp: Record<string, CSSProperties> = {
     fontWeight: 900,
     fontSize: "clamp(3.5rem, 16vmin, 7rem)",
     lineHeight: 1,
-    color: "#f2b134",
+    color: "var(--th-gold-deep, #f2b134)",
     textShadow: "0 4px 24px rgba(242,177,52,0.35)",
   },
   privacyKicker: {
@@ -329,7 +329,7 @@ const pp: Record<string, CSSProperties> = {
     fontSize: "clamp(0.8rem, 2.4vmin, 1rem)",
     letterSpacing: "0.22em",
     textTransform: "uppercase",
-    color: "rgba(244,239,224,0.65)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.65)",
     fontWeight: 600,
   },
   privacyWind: {
@@ -341,7 +341,7 @@ const pp: Record<string, CSSProperties> = {
   privacySeat: {
     margin: 0,
     fontSize: "clamp(0.75rem, 2vmin, 0.9rem)",
-    color: "rgba(244,239,224,0.45)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.45)",
   },
   reveal: {
     marginTop: "clamp(14px, 3.5vmin, 28px)",
@@ -356,7 +356,7 @@ const pp: Record<string, CSSProperties> = {
     letterSpacing: "0.02em",
     cursor: "pointer",
     touchAction: "manipulation",
-    boxShadow: "0 8px 22px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
+    boxShadow: "0 8px 22px rgba(var(--th-lo-rgb, 0,0,0), 0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
   },
   revealWaiting: { opacity: 0.45, cursor: "default" },
 
@@ -369,8 +369,8 @@ const pp: Record<string, CSSProperties> = {
     justifyContent: "center",
     alignItems: "center",
     padding: "max(16px, var(--safe-top)) 16px max(16px, var(--safe-bottom))",
-    background: "radial-gradient(120% 90% at 50% 0%, #1f5a47, #12382d 60%, #0a241c)",
-    color: "#f4efe0",
+    background: "var(--th-room, radial-gradient(120% 90% at 50% 0%, #1f5a47, #12382d 60%, #0a241c))",
+    color: "var(--th-ink, #f4efe0)",
   },
   setupBody: {
     display: "flex",
@@ -382,7 +382,7 @@ const pp: Record<string, CSSProperties> = {
     padding: "clamp(40px, 8vmin, 56px) 0 16px",
   },
   setupTitle: { margin: 0, fontSize: "clamp(1.6rem, 5vmin, 2.2rem)", fontWeight: 800 },
-  setupSub: { margin: "0 0 4px", color: "rgba(244,239,224,0.65)", fontSize: "0.95rem" },
+  setupSub: { margin: "0 0 4px", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.65)", fontSize: "0.95rem" },
   seatList: { display: "flex", flexDirection: "column", gap: 8, width: "100%" },
   seatCard: {
     display: "flex",
@@ -390,12 +390,12 @@ const pp: Record<string, CSSProperties> = {
     gap: 12,
     padding: "8px 8px 8px 14px",
     borderRadius: 16,
-    background: "rgba(255,255,255,0.06)",
-    border: "1px solid rgba(255,255,255,0.12)",
+    background: "rgba(var(--th-hi-rgb, 255,255,255), 0.06)",
+    border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.12)",
   },
-  seatGlyph: { fontFamily: SERIF, fontWeight: 900, fontSize: "1.7rem", color: "#f2b134", width: "1.4em", textAlign: "center" },
+  seatGlyph: { fontFamily: SERIF, fontWeight: 900, fontSize: "1.7rem", color: "var(--th-gold-deep, #f2b134)", width: "1.4em", textAlign: "center" },
   seatName: { flex: 1, fontSize: "1.05rem", fontWeight: 700 },
-  seatChoice: { display: "flex", gap: 3, padding: 3, borderRadius: 9999, background: "rgba(0,0,0,0.3)" },
+  seatChoice: { display: "flex", gap: 3, padding: 3, borderRadius: 9999, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)" },
   choice: {
     minHeight: 40,
     minWidth: 76,
@@ -403,7 +403,7 @@ const pp: Record<string, CSSProperties> = {
     border: "none",
     borderRadius: 9999,
     background: "transparent",
-    color: "rgba(244,239,224,0.75)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.75)",
     fontSize: "0.92rem",
     fontWeight: 700,
     cursor: "pointer",
@@ -415,13 +415,13 @@ const pp: Record<string, CSSProperties> = {
     padding: "0 14px",
     border: "none",
     borderRadius: 9999,
-    background: "rgba(244,239,224,0.94)",
-    color: "#12382d",
+    background: "var(--th-pick, rgba(244,239,224,0.94))",
+    color: "var(--th-pick-ink, #12382d)",
     fontSize: "0.92rem",
     fontWeight: 700,
     cursor: "pointer",
     touchAction: "manipulation",
-    boxShadow: "0 2px 6px rgba(0,0,0,0.3)",
+    boxShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
   },
   deal: {
     marginTop: 8,
@@ -435,12 +435,12 @@ const pp: Record<string, CSSProperties> = {
     fontWeight: 800,
     cursor: "pointer",
     touchAction: "manipulation",
-    boxShadow: "0 8px 22px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
+    boxShadow: "0 8px 22px rgba(var(--th-lo-rgb, 0,0,0), 0.4), inset 0 1px 0 rgba(255,255,255,0.55)",
   },
   back: {
     border: "none",
     background: "transparent",
-    color: "rgba(244,239,224,0.6)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.6)",
     fontSize: "0.9rem",
     fontWeight: 600,
     letterSpacing: "0.06em",

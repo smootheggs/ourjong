@@ -149,8 +149,8 @@ export function MenuToggle({ label, checked, onChange }: { label: string; checke
   return (
     <button type="button" role="switch" aria-checked={checked} onClick={() => onChange(!checked)} style={S.toggle}>
       <span>{label}</span>
-      <span aria-hidden="true" style={{ ...S.knobTrack, background: checked ? "rgba(244,239,224,0.94)" : "rgba(0,0,0,0.35)" }}>
-        <span style={{ ...S.knob, transform: checked ? "translateX(18px)" : "none", background: checked ? "#12382d" : "rgba(244,239,224,0.75)" }} />
+      <span aria-hidden="true" style={{ ...S.knobTrack, background: checked ? "var(--th-pick, rgba(244,239,224,0.94))" : "rgba(var(--th-lo-rgb, 0,0,0), 0.35)" }}>
+        <span style={{ ...S.knob, transform: checked ? "translateX(18px)" : "none", background: checked ? "#12382d" : "rgba(var(--th-ink-rgb, 244,239,224), 0.75)" }} />
       </span>
     </button>
   );
@@ -182,8 +182,8 @@ const S: Record<string, CSSProperties> = {
     boxSizing: "border-box",
     padding:
       "max(clamp(16px, 4vmin, 48px), calc(var(--safe-top) + 44px)) max(clamp(16px, 4vmin, 48px), var(--safe-right)) max(clamp(16px, 4vmin, 48px), var(--safe-bottom)) max(clamp(16px, 4vmin, 48px), var(--safe-left))",
-    background: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%), #12382d",
-    color: "#f4efe0",
+    background: "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)), var(--th-room-base, #12382d)",
+    color: "var(--th-ink, #f4efe0)",
     fontFamily: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
   },
   ringsClip: { position: "fixed", inset: 0, overflow: "clip", pointerEvents: "none" },
@@ -196,7 +196,7 @@ const S: Record<string, CSSProperties> = {
     transform: "translate(-50%, -50%)",
     borderRadius: "50%",
     border: "1px solid rgba(242,177,52,0.14)",
-    boxShadow: "inset 0 0 0 clamp(40px, 9vmin, 110px) rgba(0,0,0,0.04), 0 0 0 clamp(40px, 9vmin, 110px) rgba(242,177,52,0.04)",
+    boxShadow: "inset 0 0 0 clamp(40px, 9vmin, 110px) rgba(var(--th-lo-rgb, 0,0,0), 0.04), 0 0 0 clamp(40px, 9vmin, 110px) rgba(242,177,52,0.04)",
   },
   // margin: auto centres the body when it fits and lets it scroll from the top when it does not.
   body: { position: "relative", margin: "auto", display: "flex", flexDirection: "column", alignItems: "center", gap: "clamp(8px, 1.8vmin, 16px)", textAlign: "center", width: "100%", maxWidth: 560 },
@@ -214,7 +214,7 @@ const S: Record<string, CSSProperties> = {
     fontWeight: 900,
     fontSize: "clamp(1.8rem, 6.5vmin, 3.6rem)",
     lineHeight: 1,
-    boxShadow: "0 10px 30px rgba(0,0,0,0.45), 0 0 0 clamp(4px, 1vmin, 8px) rgba(242,177,52,0.18), inset 0 2px 0 rgba(255,255,255,0.55)",
+    boxShadow: "0 10px 30px rgba(var(--th-lo-rgb, 0,0,0), 0.45), 0 0 0 clamp(4px, 1vmin, 8px) rgba(242,177,52,0.18), inset 0 2px 0 rgba(255,255,255,0.55)",
   },
   title: {
     margin: "clamp(4px, 1.2vmin, 12px) 0 0",
@@ -223,8 +223,8 @@ const S: Record<string, CSSProperties> = {
     letterSpacing: "0.16em",
     paddingLeft: "0.16em",
     lineHeight: 1.05,
-    color: "#f7f1de",
-    textShadow: "0 4px 24px rgba(0,0,0,0.45)",
+    color: "var(--th-cream, #f7f1de)",
+    textShadow: "0 4px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
     overflowWrap: "anywhere",
   },
   tagline: {
@@ -233,7 +233,7 @@ const S: Record<string, CSSProperties> = {
     letterSpacing: "0.32em",
     paddingLeft: "0.32em",
     textTransform: "uppercase",
-    color: "rgba(244,239,224,0.66)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)",
     lineHeight: 1.5,
   },
   start: {
@@ -244,7 +244,7 @@ const S: Record<string, CSSProperties> = {
     minWidth: "clamp(200px, 34vmin, 300px)",
     minHeight: "clamp(48px, 8vmin, 64px)",
     padding: "0 clamp(28px, 6vmin, 56px)",
-    border: "1.5px solid rgba(255,255,255,0.65)",
+    border: "1.5px solid rgba(var(--th-hi-rgb, 255,255,255), 0.65)",
     borderRadius: 16,
     background: "linear-gradient(180deg, #ffe08a 0%, #f6b73c 48%, #de8a14 100%)",
     color: "#3a2300",
@@ -254,14 +254,14 @@ const S: Record<string, CSSProperties> = {
     lineHeight: 1,
     cursor: "pointer",
     touchAction: "manipulation",
-    textShadow: "0 1px 0 rgba(255,255,255,0.5)",
-    boxShadow: "0 5px 0 #9a6410, 0 12px 26px rgba(0,0,0,0.4), inset 0 1px 0 rgba(255,255,255,0.7)",
+    textShadow: "0 1px 0 rgba(var(--th-hi-rgb, 255,255,255), 0.5)",
+    boxShadow: "0 5px 0 #9a6410, 0 12px 26px rgba(var(--th-lo-rgb, 0,0,0), 0.4), inset 0 1px 0 rgba(255,255,255,0.7)",
   },
   resume: {
     minHeight: 44,
     border: "none",
     background: "transparent",
-    color: "rgba(244,239,224,0.78)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.78)",
     fontSize: "clamp(0.85rem, 2vmin, 1rem)",
     fontWeight: 600,
     letterSpacing: "0.04em",
@@ -269,17 +269,17 @@ const S: Record<string, CSSProperties> = {
     padding: "4px 12px",
   },
   group: { display: "flex", flexDirection: "column", alignItems: "center", gap: 6, marginTop: "clamp(6px, 1.6vmin, 14px)", maxWidth: "100%" },
-  groupLabel: { fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(244,239,224,0.66)" },
-  track: { display: "flex", gap: 3, padding: 3, maxWidth: "100%", borderRadius: 9999, background: "rgba(0,0,0,0.3)", boxShadow: "inset 0 1px 3px rgba(0,0,0,0.4)" },
-  option: { ...pill, background: "transparent", color: "rgba(244,239,224,0.78)" },
-  optionOn: { ...pill, background: "rgba(244,239,224,0.94)", color: "#12382d", boxShadow: "0 2px 6px rgba(0,0,0,0.3)" },
-  hint: { display: "flex", alignItems: "center", justifyContent: "center", height: "2.7em", maxWidth: 300, padding: "0 12px", fontSize: "0.8rem", lineHeight: 1.35, color: "rgba(244,239,224,0.66)" },
+  groupLabel: { fontSize: "0.72rem", fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)" },
+  track: { display: "flex", gap: 3, padding: 3, maxWidth: "100%", borderRadius: 9999, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)", boxShadow: "inset 0 1px 3px rgba(var(--th-lo-rgb, 0,0,0), 0.4)" },
+  option: { ...pill, background: "transparent", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.78)" },
+  optionOn: { ...pill, background: "var(--th-pick, rgba(244,239,224,0.94))", color: "var(--th-pick-ink, #12382d)", boxShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.3)" },
+  hint: { display: "flex", alignItems: "center", justifyContent: "center", height: "2.7em", maxWidth: 300, padding: "0 12px", fontSize: "0.8rem", lineHeight: 1.35, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)" },
   links: { display: "flex", flexWrap: "wrap", justifyContent: "center", alignItems: "center", gap: 6, marginTop: "clamp(4px, 1.2vmin, 12px)" },
   link: {
     minHeight: 44,
     border: "none",
     background: "transparent",
-    color: "rgba(244,239,224,0.66)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.66)",
     fontSize: "clamp(0.78rem, 1.7vmin, 0.92rem)",
     fontWeight: 600,
     letterSpacing: "0.06em",
@@ -300,7 +300,7 @@ const S: Record<string, CSSProperties> = {
     border: "none",
     borderRadius: 999,
     background: "transparent",
-    color: "rgba(244,239,224,0.8)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.8)",
     fontSize: "0.95rem",
     fontWeight: 600,
     cursor: "pointer",
@@ -313,8 +313,8 @@ const S: Record<string, CSSProperties> = {
     padding: "0 6px 0 16px",
     border: "none",
     borderRadius: 9999,
-    background: "rgba(0,0,0,0.3)",
-    color: "rgba(244,239,224,0.85)",
+    background: "rgba(var(--th-lo-rgb, 0,0,0), 0.3)",
+    color: "rgba(var(--th-ink-rgb, 244,239,224), 0.85)",
     fontSize: "clamp(0.8rem, 1.9vmin, 0.95rem)",
     fontWeight: 600,
     cursor: "pointer",
@@ -336,9 +336,9 @@ const MENU_CSS = `
 .ojm-start { transition: transform 140ms ease, filter 140ms ease, box-shadow 140ms ease; }
 @media (hover: hover) { .ojm-start:hover { transform: translateY(-2px); filter: brightness(1.07); } }
 .ojm-start:active { transform: translateY(3px) scale(0.98); box-shadow: 0 1px 0 #9a6410, 0 6px 14px rgba(0,0,0,0.4) !important; }
-.ojm-menu button:focus-visible, .ojm-menu input:focus-visible { outline: 2px solid #ffe3a1; outline-offset: 3px; }
+.ojm-menu button:focus-visible, .ojm-menu input:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 3px; }
 .ojm-link { transition: color 150ms ease; }
-@media (hover: hover) { .ojm-link:hover { color: #ffe3a1 !important; } }
+@media (hover: hover) { .ojm-link:hover { color: var(--th-gold-soft, #ffe3a1) !important; } }
 /* On a narrow phone a long track (four clocks, three sizes) shrinks its pills rather than overflow. */
 @media (max-width: 420px) { .ojm-menu [role="radiogroup"] > button { padding: 0 10px !important; font-size: 0.8rem !important; } }
 @media (prefers-reduced-motion: reduce) { .ojm-body > *, .ojm-rings { animation: none; } }

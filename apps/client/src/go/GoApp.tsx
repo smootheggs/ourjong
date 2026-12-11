@@ -212,7 +212,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
   };
   const message = hint ? (
     <>
-      <strong style={{ color: "#ffe3a1" }}>Coach.</strong> {hint.reason}.
+      <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
     </>
   ) : (
     note
@@ -232,7 +232,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
       <InfoCard label="Game" showLabel={false} live compact={c} style={c ? undefined : { flex: "1 1 auto", minHeight: 76 }}>
         {c ? (
           message ? (
-            <span role="status" style={{ color: hint ? INK : "#ffe3a1" }}>
+            <span role="status" style={{ color: hint ? INK : "var(--th-gold-soft, #ffe3a1)" }}>
               {message}
             </span>
           ) : (
@@ -245,7 +245,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
             <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 22, fontWeight: 700, color: CREAM }}>{status}</h2>
             <p style={{ margin: "2px 0 0", fontSize: 13, color: INK_DIM }}>{facts}</p>
             {message && (
-              <p role="status" style={{ margin: "8px 0 0", paddingTop: 8, borderTop: "1px solid rgba(244,239,224,0.12)", color: hint ? INK : "#ffe3a1" }}>
+              <p role="status" style={{ margin: "8px 0 0", paddingTop: 8, borderTop: "1px solid rgba(var(--th-ink-rgb, 244,239,224), 0.12)", color: hint ? INK : "var(--th-gold-soft, #ffe3a1)" }}>
                 {message}
               </p>
             )}
@@ -291,7 +291,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
           total={score.white}
           lead={score.winner === WHITE}
         />
-        <p style={{ margin: "10px 0 0", fontSize: 20, fontWeight: 700, color: "#ffe3a1" }}>{score.winner === null ? "A tie (jigo)" : `${stoneName(score.winner)} by ${score.margin}`}</p>
+        <p style={{ margin: "10px 0 0", fontSize: 20, fontWeight: 700, color: "var(--th-gold-soft, #ffe3a1)" }}>{score.winner === null ? "A tie (jigo)" : `${stoneName(score.winner)} by ${score.margin}`}</p>
         <p style={{ margin: "4px 0 0", fontSize: 14, color: INK_DIM, lineHeight: 1.45 }}>
           Stones marked × are dead: the count takes them off. Tap any group to mark it dead or alive before you agree.
         </p>
@@ -381,13 +381,13 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
 
 function CountRow({ colour, name, detail, total, lead }: { colour: Stone; name: string; detail: string; total: number; lead: boolean }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }}>
       <StoneIcon colour={colour} />
       <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <span style={{ fontSize: 16, fontWeight: 600 }}>{name}</span>
         <span style={{ fontSize: 13, color: INK_DIM }}>{detail}</span>
       </span>
-      <span style={{ fontSize: 26, fontWeight: 700, color: lead ? "#ffd978" : INK, fontVariantNumeric: "tabular-nums" }}>{total}</span>
+      <span style={{ fontSize: 26, fontWeight: 700, color: lead ? "var(--th-gold, #ffd978)" : INK, fontVariantNumeric: "tabular-nums" }}>{total}</span>
     </div>
   );
 }
