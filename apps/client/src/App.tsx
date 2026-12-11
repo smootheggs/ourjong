@@ -8,6 +8,11 @@ import { GoApp } from "./go/GoApp";
 import { XiangqiApp } from "./xiangqi/XiangqiApp";
 import { ShogiApp } from "./shogi/ShogiApp";
 import { BackgammonApp } from "./backgammon/BackgammonApp";
+import { BlackjackApp } from "./cardgames/BlackjackApp";
+import { Big2App } from "./cardgames/Big2App";
+import { SpadesApp } from "./cardgames/SpadesApp";
+import { PokerApp } from "./cardgames/PokerApp";
+import { SkatApp } from "./cardgames/SkatApp";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HallScreen } from "./screens/HallScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
@@ -28,6 +33,11 @@ const TABLES: readonly { id: Exclude<AreaId, "mahjong">; App: ComponentType<Tabl
   { id: "xiangqi", App: XiangqiApp, detail: "A game in progress" },
   { id: "shogi", App: ShogiApp, detail: "A game in progress" },
   { id: "backgammon", App: BackgammonApp, detail: "A match in progress" },
+  { id: "big2", App: Big2App, detail: "A game in progress" },
+  { id: "spades", App: SpadesApp, detail: "A game in progress" },
+  { id: "poker", App: PokerApp, detail: "Your chips are on the table" },
+  { id: "blackjack", App: BlackjackApp, detail: "Your chips are on the table" },
+  { id: "skat", App: SkatApp, detail: "A game in progress" },
 ];
 
 /** `?preview=cards` opens the deck sheet instead of the hall (for checking the cards by eye). */

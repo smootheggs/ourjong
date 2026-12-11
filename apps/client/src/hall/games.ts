@@ -2,7 +2,7 @@
  * The tables in the Game Hall, in the order the menu shows them. A game that hasn't shipped yet
  * is listed with when it arrives, so the hall reads like the roadmap.
  */
-export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon";
+export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon" | "blackjack" | "big2" | "spades" | "poker" | "skat";
 
 export interface HallGame {
   readonly id: AreaId;
@@ -81,6 +81,51 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "Matches & cube",
     blurb: "The race round the board: hits, the bar, bearing off, and the doubling cube in matches to 3, 5 or 7.",
     chips: ["Cube", "Bots", "Pass & Play"],
+    available: true,
+  },
+  {
+    id: "big2",
+    glyph: "鋤",
+    name: "Big 2",
+    native: "鋤大D",
+    blurb: "Hong Kong's climbing game: beat the last play or pass, twos are high, first out wins.",
+    chips: ["4 players", "Bots"],
+    available: true,
+  },
+  {
+    id: "spades",
+    glyph: "♠",
+    name: "Spades",
+    native: "Bid & tricks",
+    blurb: "Partners bid their tricks, spades always trump, and bags come back to bite.",
+    chips: ["Partners", "Bots"],
+    available: true,
+  },
+  {
+    id: "poker",
+    glyph: "♣",
+    name: "Poker",
+    native: "Texas hold'em",
+    blurb: "No-limit hold'em as a sit-and-go against up to five bots, blinds rising until one stack is left.",
+    chips: ["No limit", "Bots"],
+    available: true,
+  },
+  {
+    id: "blackjack",
+    glyph: "21",
+    name: "Blackjack",
+    native: "Twenty-one",
+    blurb: "You against the dealer from a six-deck shoe, with a coach that knows basic strategy.",
+    chips: ["Shoe", "Coach"],
+    available: true,
+  },
+  {
+    id: "skat",
+    glyph: "♦",
+    name: "Skat",
+    native: "Reizen & Stiche",
+    blurb: "Germany's great three-hander: bid, take the skat, declare suit, grand or null, and make 61.",
+    chips: ["3 players", "Bots"],
     available: true,
   },
 ];

@@ -1,0 +1,12 @@
+{
+  "name": "@ourjong/cardgames",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "The card games on the playing-card kit: Blackjack, Big 2, Spades, Texas hold'em and Skat. Rules, scoring and bots; no UI.",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  }
+}

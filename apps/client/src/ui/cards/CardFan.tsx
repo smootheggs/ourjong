@@ -14,8 +14,8 @@ export function fanSpacing(count: number, cardWidth: number, maxWidth: number, s
   return Math.max(cardWidth * 0.2, Math.min(cardWidth * spread, fit));
 }
 
-export interface CardFanProps {
-  readonly cards: readonly Card[];
+export interface CardFanProps<C extends Card = Card> {
+  readonly cards: readonly C[];
   readonly cardWidth: number;
   /** The room the hand has; it overlaps more as it grows. */
   readonly maxWidth: number;
@@ -27,7 +27,7 @@ export interface CardFanProps {
   readonly selected?: ReadonlySet<number>;
   /** Ids that can't be played now, greyed. */
   readonly muted?: ReadonlySet<number>;
-  readonly onPick?: (card: Card) => void;
+  readonly onPick?: (card: C) => void;
   /** Cards start in the deck at this offset and slide into place (a deal), one after another. */
   readonly dealFrom?: { readonly x: number; readonly y: number };
   readonly style?: CSSProperties;
@@ -35,7 +35,7 @@ export interface CardFanProps {
 }
 
 /** A hand of cards, overlapped left to right, each still tappable on its visible strip. */
-export function CardFan({ cards, cardWidth, maxWidth, faceDown, back, arc, selected, muted, onPick, dealFrom, style, label }: CardFanProps) {
+export function CardFan<C extends Card = Card>({ cards, cardWidth, maxWidth, faceDown, back, arc, selected, muted, onPick, dealFrom, style, label }: CardFanProps<C>) {
   const n = cards.length;
   const gap = fanSpacing(n, cardWidth, maxWidth);
   const height = Math.round((cardWidth * CARD_H) / CARD_W);
