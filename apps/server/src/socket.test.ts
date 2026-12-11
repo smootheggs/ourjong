@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { LIMITS, RateLimiter, parseActionPayload, parseJoinPayload } from "./socket.ts";
-import { RoomError } from "./room.ts";
+import { RoomError } from "@ourjong/rooms";
 
 const codeOf = (fn: () => unknown): string => {
   try {

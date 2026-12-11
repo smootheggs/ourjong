@@ -1,7 +1,7 @@
 {
   "name": "client",
   "private": true,
-  "version": "2.3.0",
+  "version": "2.4.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@fontsource/caveat": "^5.3.1",
+    "qrcode-generator": "^1.5.2",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "socket.io-client": "^4.8.4"

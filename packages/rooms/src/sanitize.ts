@@ -106,6 +106,24 @@ import type {
   }
   
   /**
+   * Riichi keeps its dora indicators in the game's extensions, all ten fixed at the deal. Only the
+   * face-up ones go out; the ura dora (under them) only once the hand is over.
+   */
+  function sanitizeExtensions(extensions: GameState["extensions"], showdown: boolean): GameState["extensions"] {
+    const riichi = extensions?.riichi as { doraIndicators?: readonly Tile[]; uraIndicators?: readonly Tile[]; revealed?: number } | undefined;
+    if (riichi === undefined || !Array.isArray(riichi.doraIndicators)) return extensions;
+    const revealed = typeof riichi.revealed === "number" ? riichi.revealed : 1;
+    return {
+      ...extensions,
+      riichi: {
+        ...riichi,
+        doraIndicators: riichi.doraIndicators.slice(0, revealed),
+        uraIndicators: showdown ? riichi.uraIndicators : [],
+      },
+    };
+  }
+
+  /**
    * A copy of `state` that is safe to send to the player with id `playerId`. Never mutates
    * `state`. An unknown id gets the spectator view (everything hidden).
    */
@@ -120,7 +138,7 @@ import type {
       round: state.round,
       currentTurn: state.currentTurn,
       lastDiscard: state.lastDiscard,
-      extensions: state.extensions,
+      extensions: sanitizeExtensions(state.extensions, showdown),
       viewer: { playerId, seat: viewerSeat },
       phase: sanitizePhase(state.phase, viewerSeat),
       players: state.players.map((player) => sanitizePlayer(player, viewerSeat, showdown)),

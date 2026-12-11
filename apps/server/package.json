@@ -3,7 +3,7 @@
     "version": "0.1.0",
     "private": true,
     "type": "module",
-    "description": "Multiplayer WebSocket backend for Ourjong (Express + Socket.io on top of @ourjong/engine)",
+    "description": "Online game server for SlothLynx (Express + Socket.io in front of @ourjong/rooms)",
     "scripts": {
       "build": "tsc",
       "dev": "tsx watch src/index.ts",
@@ -13,6 +13,7 @@
     },
     "dependencies": {
       "@ourjong/engine": "*",
+      "@ourjong/rooms": "*",
       "express": "^4.21.2",
       "socket.io": "^4.8.1"
     },

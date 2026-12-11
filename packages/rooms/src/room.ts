@@ -1,18 +1,15 @@
-import { randomBytes, randomInt, randomUUID } from "node:crypto";
-import {
-  CLAIM_TIME_MS,
-  TURN_TIME_MS,
-  getBestDiscard,
-  initializeHKOSGame,
-  processAction,
-} from "@ourjong/engine";
-import type { ClaimKind, GameAction, GameState, Player, SeatIndex, Tile } from "@ourjong/engine";
+import { CLAIM_TIME_MS, RULE_SETS, TURN_TIME_MS, getBestDiscard, initializeGame, nextBotAction, processAction } from "@ourjong/engine";
+import type { BotDifficulty, BotLevel, ClaimKind, GameAction, GameState, Player, SeatIndex, Tile } from "@ourjong/engine";
 
 /**
  * Rooms: who is sitting where, and the one authoritative GameState per room.
  *
- * This module knows nothing about sockets, so it can be tested on its own. The socket layer
- * (socket.ts) calls into it and broadcasts the sanitized results.
+ * This module knows nothing about sockets, so it can be tested on its own, and it runs in Node
+ * (the online server) and in a browser (a tablet hosting on the local network) alike: its only
+ * randomness is Web Crypto. The hub (hub.ts) calls into it and sends out the sanitized results.
+ *
+ * Bots: the host may start before four people have joined; the empty seats then get bots,
+ * which play through the engine's own bot controller, a beat apart so people can follow.
  *
  * Identity: each seat has a public `playerId` (it appears in the game state that everyone
  * receives) and a secret `token` (only ever sent to its owner, used to reconnect). The token
@@ -20,6 +17,29 @@ import type { ClaimKind, GameAction, GameState, Player, SeatIndex, Tile } from "
  */
 
 export const SEATS_PER_ROOM = 4;
+/** Between one bot move and the next (and after a person's move), so the table can be followed. */
+export const BOT_DELAY_MS = 700;
+/** The rule sets a room can play: Hong Kong Old Style, Taiwanese 16-tile, Japanese Riichi. */
+export type RoomRules = "hk" | "tw" | "jp";
+const ENGINE_RULES = { hk: RULE_SETS["hk-old-style"], tw: RULE_SETS.taiwanese, jp: RULE_SETS.riichi } as const;
+
+/* ---------- Randomness (Web Crypto: in Node and in every browser) ---------- */
+
+const cryptoApi = (): Crypto => {
+  const c = (globalThis as { crypto?: Crypto }).crypto;
+  if (!c || typeof c.getRandomValues !== "function") throw new Error("Web Crypto is not available");
+  return c;
+};
+const randomHex = (bytes: number): string => Array.from(cryptoApi().getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+/** A uniform integer in [0, n), without modulo bias. */
+const randomBelow = (n: number): number => {
+  const limit = Math.floor(0x1_0000_0000 / n) * n;
+  const buffer = new Uint32Array(1);
+  for (;;) {
+    cryptoApi().getRandomValues(buffer);
+    if (buffer[0]! < limit) return buffer[0]! % n;
+  }
+};
 const ROOM_CODE = /^[A-Z]{4}$/;
 // No I or O: they are too easy to mistake for 1 and 0 when read out loud.
 const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
@@ -61,8 +81,10 @@ export interface Seat {
   /** Secret reconnect token. */
   readonly token: string;
   name: string;
-  /** The socket currently bound to this seat, or null while disconnected. */
+  /** The socket currently bound to this seat, or null while disconnected (always null for a bot). */
   socketId: string | null;
+  /** A bot the host seated with "Start now". */
+  bot?: boolean;
 }
 
 /**
@@ -72,6 +94,7 @@ export interface Seat {
 export interface RoomSettings {
   turnTimeMs: number;
   claimTimeMs: number;
+  rules: RoomRules;
 }
 
 /** The turn times a host can pick, in ms; 0 is "infinite". */
@@ -91,9 +114,13 @@ export interface Room {
   seats: Seat[];
   /** Chosen by the host while the table is still filling; locked once the game starts. */
   settings: RoomSettings;
-  /** Null until the fourth player joins. */
+  /** Null until the fourth player joins (or the host starts with bots). */
   state: GameState | null;
   updatedAt: number;
+  /** How the room's bots play. */
+  botLevel: BotLevel;
+  /** The earliest a bot may move next. */
+  botReadyAt: number;
 }
 
 export interface JoinRequest {
@@ -127,6 +154,8 @@ export interface RoomManagerOptions {
   turnTimeMs?: number;
   /** Claim-window clock in ms (default 7 s). 0 turns the clock off. */
   claimTimeMs?: number;
+  /** Pause between bot moves (default BOT_DELAY_MS). */
+  botDelayMs?: number;
 }
 
 export const normalizeRoomCode = (code: unknown): string => {
@@ -255,6 +284,14 @@ export function buildPlayerAction(
       };
     }
 
+    case "declare": {
+      // Riichi: declared with the discard it is made on (one of the player's own tiles).
+      const payload = raw.payload;
+      if (raw.declaration !== "riichi" || !isRecord(payload)) throw new RoomError("forbidden_action", "Malformed declaration");
+      const tile = ownTile(player, { id: payload.tileId });
+      return { type: "declare", seq, seat, timestamp: now, declaration: "riichi", payload: { tileId: tile.id } };
+    }
+
     case "system":
       // The server starts every hand itself, so "hand-start" is not a client action.
       if (raw.event === "round-advance") return { type: "system", seq, event: "round-advance" };
@@ -340,16 +377,16 @@ export class RoomManager {
   private readonly maxRooms: number;
   private readonly turnTimeMs: number;
   private readonly claimTimeMs: number;
+  private readonly botDelayMs: number;
 
   constructor(options: RoomManagerOptions = {}) {
     this.now = options.now ?? Date.now;
     // Cryptographic randomness: a guessable seed would let a client work out the wall.
-    this.makeSeed = options.makeSeed ?? (() => randomBytes(16).toString("hex"));
-    this.makeCode =
-      options.makeCode ??
-      (() => Array.from({ length: 4 }, () => CODE_LETTERS[randomInt(CODE_LETTERS.length)]).join(""));
-    this.makePlayerId = options.makePlayerId ?? (() => randomUUID().slice(0, 8));
-    this.makeToken = options.makeToken ?? (() => randomBytes(24).toString("hex"));
+    this.makeSeed = options.makeSeed ?? (() => randomHex(16));
+    this.makeCode = options.makeCode ?? (() => Array.from({ length: 4 }, () => CODE_LETTERS[randomBelow(CODE_LETTERS.length)]).join(""));
+    this.makePlayerId = options.makePlayerId ?? (() => randomHex(4));
+    this.makeToken = options.makeToken ?? (() => randomHex(24));
+    this.botDelayMs = options.botDelayMs ?? BOT_DELAY_MS;
     this.maxRooms = options.maxRooms ?? DEFAULT_MAX_ROOMS;
     this.turnTimeMs = options.turnTimeMs ?? TURN_TIME_MS;
     this.claimTimeMs = options.claimTimeMs ?? claimTimeFor(this.turnTimeMs);
@@ -462,26 +499,60 @@ export class RoomManager {
   }
 
   /**
-   * The host (the first seat) picks the turn time while the table is filling. The claim time
-   * follows from it. Anyone else, or anyone after the game has started, is refused.
+   * The host (the first seat) picks the turn time and the rules while the table is filling. The
+   * claim time follows from the turn time. Anyone else, or anyone after the game has started, is
+   * refused. Takes the turn time alone (as before) or `{ turnTimeMs?, rules? }`.
    */
-  updateSettings(socketId: string, turnTimeMs: unknown): Room {
+  updateSettings(socketId: string, change: unknown): Room {
+    const room = this.hostRoom(socketId, "change the settings");
+    const patch = typeof change === "number" ? { turnTimeMs: change } : typeof change === "object" && change !== null ? (change as { turnTimeMs?: unknown; rules?: unknown }) : {};
+    if (patch.turnTimeMs !== undefined) {
+      if (typeof patch.turnTimeMs !== "number" || !TURN_TIME_OPTIONS_MS.includes(patch.turnTimeMs)) {
+        throw new RoomError("bad_payload", "That turn time is not one of the options");
+      }
+      room.settings = { ...room.settings, turnTimeMs: patch.turnTimeMs, claimTimeMs: claimTimeFor(patch.turnTimeMs) };
+    }
+    if (patch.rules !== undefined) {
+      if (patch.rules !== "hk" && patch.rules !== "tw" && patch.rules !== "jp") throw new RoomError("bad_payload", "Those rules are not one of the options");
+      room.settings = { ...room.settings, rules: patch.rules };
+    }
+    if (patch.turnTimeMs === undefined && patch.rules === undefined) {
+      throw new RoomError("bad_payload", "That turn time is not one of the options");
+    }
+    room.updatedAt = this.now();
+    return room;
+  }
+
+  /**
+   * "Start now": the host deals in before four people are here; every empty seat gets a bot
+   * playing at `level`. Refused for anyone but the host, and once the game is running.
+   */
+  startNow(socketId: string, level: BotLevel = 2): Room {
+    const room = this.hostRoom(socketId, "start the game");
+    let n = 1;
+    while (room.seats.length < SEATS_PER_ROOM) {
+      room.seats.push({ playerId: this.makePlayerId(), token: "", name: `Bot ${n++}`, socketId: null, bot: true });
+    }
+    room.botLevel = level;
+    room.state = this.dealNewHand(room);
+    room.botReadyAt = this.now() + this.botDelayMs;
+    room.updatedAt = this.now();
+    return room;
+  }
+
+  /** The room `socketId` hosts, before its game starts; throws otherwise. */
+  private hostRoom(socketId: string, what: string): Room {
     const session = this.sessions.get(socketId);
     const room = session ? this.rooms.get(session.code) : undefined;
     if (session === undefined || room === undefined) {
       throw new RoomError("not_in_room", "Join a room first");
     }
     if (room.seats[0]?.playerId !== session.playerId) {
-      throw new RoomError("forbidden_action", "Only the host can change the settings");
+      throw new RoomError("forbidden_action", `Only the host can ${what}`);
     }
     if (room.state !== null) {
       throw new RoomError("forbidden_action", "The settings are locked once the game has started");
     }
-    if (typeof turnTimeMs !== "number" || !TURN_TIME_OPTIONS_MS.includes(turnTimeMs)) {
-      throw new RoomError("bad_payload", "That turn time is not one of the options");
-    }
-    room.settings = { turnTimeMs, claimTimeMs: claimTimeFor(turnTimeMs) };
-    room.updatedAt = this.now();
     return room;
   }
 
@@ -519,6 +590,7 @@ export class RoomManager {
 
     room.state = next;
     room.updatedAt = now;
+    room.botReadyAt = now + this.botDelayMs;
     return { room, state: next };
   }
 
@@ -534,6 +606,22 @@ export class RoomManager {
 
     for (const room of this.rooms.values()) {
       let moved = false;
+      // A bot's move first (one per tick, and only once its pause is over).
+      if (room.state !== null && now >= room.botReadyAt && room.seats.some((seat) => seat.bot)) {
+        const state = room.state;
+        const action = nextBotAction(state, (seat) => room.seats[seat]?.bot === true, room.botLevel, { timestamp: now });
+        if (action !== null) {
+          try {
+            room.state = processAction(state, action);
+            room.updatedAt = now;
+            room.botReadyAt = now + this.botDelayMs;
+            moved = true;
+          } catch (error) {
+            console.warn(`[room ${room.code}] bot ${action.type} failed:`, error);
+            room.botReadyAt = now + 5 * this.botDelayMs;
+          }
+        }
+      }
       for (let i = 0; i < MAX_FALLBACKS_PER_TICK; i++) {
         const state = room.state;
         if (state === null) break;
@@ -574,9 +662,11 @@ export class RoomManager {
     const room: Room = {
       code,
       seats: [],
-      settings: { turnTimeMs: this.turnTimeMs, claimTimeMs: this.claimTimeMs },
+      settings: { turnTimeMs: this.turnTimeMs, claimTimeMs: this.claimTimeMs, rules: "hk" },
       state: null,
       updatedAt: this.now(),
+      botLevel: 2,
+      botReadyAt: 0,
     };
     this.rooms.set(code, room);
     return room;
@@ -585,7 +675,8 @@ export class RoomManager {
   /** A fresh game for the room's four seats, with the hand already started (East has drawn). */
   private dealNewHand(room: Room): GameState {
     const ids = room.seats.map((seat) => seat.playerId) as [string, string, string, string];
-    const dealt = initializeHKOSGame(room.code, ids, this.makeSeed());
+    const dealt = initializeGame(ENGINE_RULES[room.settings.rules], room.code, ids, this.makeSeed());
+    const difficulty: Record<BotLevel, BotDifficulty> = { 1: "easy", 2: "medium", 3: "hard" };
     const named: GameState = {
       ...dealt,
       // The clocks live in the rules, so the engine stamps a deadline on every turn and claim window.
@@ -594,7 +685,12 @@ export class RoomManager {
         ...(room.settings.turnTimeMs > 0 ? { turnTimeMs: room.settings.turnTimeMs } : {}),
         ...(room.settings.claimTimeMs > 0 ? { claimTimeMs: room.settings.claimTimeMs } : {}),
       },
-      players: dealt.players.map((player, index) => ({ ...player, name: room.seats[index]!.name })),
+      // People have no difficulty; bots carry theirs (the engine's mark of a bot seat).
+      players: dealt.players.map((player, index) => {
+        const { difficulty: _ignored, ...rest } = player;
+        const seat = room.seats[index]!;
+        return { ...rest, name: seat.name, ...(seat.bot ? { difficulty: difficulty[room.botLevel] } : {}) };
+      }),
     };
     return this.startHand(named);
   }

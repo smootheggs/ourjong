@@ -67,3 +67,15 @@ describe("loadSettings / saveSettings", () => {
     expect(loadSettings(null)).toEqual(DEFAULT_SETTINGS);
   });
 });
+
+describe("the game server's address", () => {
+  it("keeps an http(s) origin and nothing else", async () => {
+    const { cleanServerUrl } = await import("./settings");
+    expect(cleanServerUrl("https://play.example.com/path?x=1")).toBe("https://play.example.com");
+    expect(cleanServerUrl("play.example.com")).toBe("https://play.example.com");
+    expect(cleanServerUrl("http://192.168.1.5:3001")).toBe("http://192.168.1.5:3001");
+    for (const bad of ["", "   ", "javascript:alert(1)", "ftp://x", "https://user:pw@x.com", 42, null, "x".repeat(300)]) {
+      expect(cleanServerUrl(bad)).toBe("");
+    }
+  });
+});

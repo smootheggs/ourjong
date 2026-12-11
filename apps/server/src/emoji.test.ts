@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { RoomManager } from "./room.ts";
+import { RoomManager } from "@ourjong/rooms";
 import { EMOJI_COOLDOWN_MS, QUICK_EMOJIS, registerSocketHandlers } from "./socket.ts";
 import type { OurjongServer } from "./socket.ts";
 

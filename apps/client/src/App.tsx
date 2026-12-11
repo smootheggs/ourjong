@@ -9,16 +9,18 @@ import { HallScreen } from "./screens/HallScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { KitStyles } from "./ui/kit";
 import type { AreaId } from "./hall/games";
+import { lanInvite } from "./network/lanHost";
 
 /** Where the app is: the hall, a table, or a screen of its own. */
 type Area = "hall" | "settings" | "night" | AreaId;
 
 /**
- * Ourjong's Game Hall. Each table keeps its own state while you are elsewhere (mahjong stays
+ * SlothLynx's Game Hall. Each table keeps its own state while you are elsewhere (mahjong stays
  * mounted but draws nothing), so going back to the hall never loses a hand.
  */
 export default function App() {
-  const [area, setArea] = useState<Area>("hall");
+  // A guest who scanned a host's code goes straight to that mahjong table.
+  const [area, setArea] = useState<Area>(() => (lanInvite() ? "mahjong" : "hall"));
   const [mahjongInProgress, setMahjongInProgress] = useState(false);
   const [rummyInProgress, setRummyInProgress] = useState(false);
   const [chessInProgress, setChessInProgress] = useState(false);

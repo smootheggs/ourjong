@@ -1,0 +1,16 @@
+# The online game server for SlothLynx's Play Together (apps/server, on @ourjong/rooms).
+#   docker build -f Dockerfile.server -t slothlynx-server .
+#   docker run -p 3001:3001 slothlynx-server
+# Put it behind HTTPS (any host with TLS: Fly.io, Render, Railway, a reverse proxy): the app's
+# page is https, so it can only reach a wss:// server. Health check: GET /health.
+FROM node:22-alpine
+WORKDIR /app
+COPY package.json package-lock.json ./
+COPY packages/engine packages/engine
+COPY packages/rooms packages/rooms
+COPY apps/server apps/server
+RUN npm ci -w @ourjong/server -w @ourjong/rooms -w @ourjong/engine --include-workspace-root --ignore-scripts && npm cache clean --force
+ENV NODE_ENV=production PORT=3001
+EXPOSE 3001
+USER node
+CMD ["npx", "tsx", "apps/server/src/index.ts"]

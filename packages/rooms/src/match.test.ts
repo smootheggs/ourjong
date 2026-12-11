@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { GameState, HandEndReason, SeatIndex } from "@ourjong/engine";
 import { RoomError, RoomManager, TURN_TIME_OPTIONS_MS, claimTimeFor } from "./room.ts";
 import type { Room } from "./room.ts";
-import { parseSettingsPayload } from "./socket.ts";
+import { parseSettingsPayload } from "./protocol.ts";
 
 const START = 1_000;
 
@@ -53,7 +53,7 @@ describe("host settings", () => {
   it("starts from the defaults: 15 s turns, 7 s claims", () => {
     const { rooms } = manager();
     const room = fill(rooms, 1);
-    expect(room.settings).toEqual({ turnTimeMs: 15_000, claimTimeMs: 7_000 });
+    expect(room.settings).toMatchObject({ turnTimeMs: 15_000, claimTimeMs: 7_000 });
   });
 
   it("lets the host (first seat) pick a turn time, and derives the claim time", () => {
@@ -61,7 +61,7 @@ describe("host settings", () => {
     const room = fill(rooms, 2);
     for (const turn of TURN_TIME_OPTIONS_MS) {
       rooms.updateSettings("s0", turn);
-      expect(room.settings).toEqual({ turnTimeMs: turn, claimTimeMs: claimTimeFor(turn) });
+      expect(room.settings).toMatchObject({ turnTimeMs: turn, claimTimeMs: claimTimeFor(turn) });
     }
     expect(claimTimeFor(10_000)).toBe(5_000);
     expect(claimTimeFor(15_000)).toBe(7_000);

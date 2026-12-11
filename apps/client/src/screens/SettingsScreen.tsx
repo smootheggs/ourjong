@@ -1,10 +1,10 @@
 import { DIFFICULTIES } from "../difficulty";
 import type { ThemeId } from "../settings";
-import { resetSettings, updateSettings, useSettings } from "../settings";
+import { cleanServerUrl, resetSettings, updateSettings, useSettings } from "../settings";
 import { Glass, GlassButton, Row, Screen, ScreenHeader, SectionLabel, Segmented, Title, Toggle } from "../ui/kit";
 import { COIN_GRADIENT, GOLD_DEEP, GOLD_GRADIENT, INK, INK_DIM, LINE } from "../ui/theme";
 import { COMPACT_QUERY, useMedia } from "../ui/useMedia";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 /**
  * Settings and About (mockup: "Out of dev · phone: Settings and About"). Everything here is
@@ -38,7 +38,7 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </span>
         </div>
         <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM }}>
-          Plays with no connection and asks for no permissions. Updates arrive through Obtainium from the project's GitHub releases.
+          Plays with no connection. Play Together uses your Wi-Fi (or a game server you set up), so the app may use the network; it asks for nothing else. Updates arrive through Obtainium from the project's GitHub releases.
         </span>
       </Glass>
     </>
@@ -85,6 +85,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
   );
   const saved = (
     <>
+      <SectionLabel>Play together online</SectionLabel>
+      <ServerField value={settings.serverUrl} />
       <SectionLabel>Saved on this device</SectionLabel>
       <Glass style={{ padding: "10px 16px" }}>
         <Row last>
@@ -229,5 +231,49 @@ function ThemeChoice({ theme, selected, onPick }: { theme: (typeof THEMES)[numbe
       </span>
       <span style={{ fontSize: 14, fontWeight: selected ? 700 : 500, color: selected ? GOLD_DEEP : INK, textAlign: "center" }}>{theme.label}</span>
     </button>
+  );
+}
+
+/**
+ * The online game server's address (apps/server, run wherever you like). Saved when you leave
+ * the field or press Enter; anything that isn't an http(s) address is refused with a note.
+ */
+function ServerField({ value }: { value: string }) {
+  const [text, setText] = useState(value);
+  const [bad, setBad] = useState(false);
+  useEffect(() => setText(value), [value]);
+  const save = () => {
+    const clean = cleanServerUrl(text);
+    setBad(text.trim() !== "" && clean === "");
+    if (clean !== "" || text.trim() === "") {
+      updateSettings({ serverUrl: clean });
+      setText(clean);
+    }
+  };
+  return (
+    <Glass style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 8 }}>
+      <label style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+        <span style={{ fontSize: 14, fontWeight: 600 }}>Game server</span>
+        <input
+          type="url"
+          inputMode="url"
+          value={text}
+          placeholder="https://your-server.example"
+          autoComplete="off"
+          spellCheck={false}
+          onChange={(e) => {
+            setText(e.target.value);
+            setBad(false);
+          }}
+          onBlur={save}
+          onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
+          aria-invalid={bad}
+          style={{ height: 44, padding: "0 14px", borderRadius: 12, border: `1px solid ${bad ? "var(--th-danger, #fecaca)" : LINE}`, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.25)", color: INK, font: "inherit", fontSize: 15, outline: "none" }}
+        />
+      </label>
+      <span role={bad ? "alert" : undefined} style={{ fontSize: 13, lineHeight: 1.4, color: bad ? "var(--th-danger, #fecaca)" : INK_DIM }}>
+        {bad ? "That isn't a web address (https://…)." : "Only needed to play over the internet. Tables on the same Wi-Fi need no server."}
+      </span>
+    </Glass>
   );
 }

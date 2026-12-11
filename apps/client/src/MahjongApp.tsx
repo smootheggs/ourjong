@@ -18,6 +18,8 @@ import { KitStyles } from "./ui/kit";
 import type { BotLevel } from "@ourjong/engine";
 import { INITIAL_DICE_FLOW, diceKeyOf, diceReducer, startRoll } from "./diceFlow";
 import { useMultiplayer } from "./network/useMultiplayer";
+import type { NetTarget } from "./network/useMultiplayer";
+import { lanInvite, playTogetherAvailable } from "./network/lanHost";
 import { DEFAULT_SEAT_SETUP, PassAndPlayTable, SeatSetupScreen, humanSeatsOf } from "./components/PassAndPlay";
 import type { SeatSetup } from "./components/PassAndPlay";
 
@@ -66,13 +68,14 @@ function createInitialState(seed: string = freshSeed(), names?: SeatNames, rules
 
 /** "menu" is the landing screen; the rest are the pages the top bar switches between. */
 type View = "menu" | "setup" | "players" | "play" | "guide" | "tutorial" | "settings";
-// "online" is still here, switched off for now: the menu offers Local and Pass & Play only.
+// "online" is Play Together: other devices on this Wi-Fi, or a game server (components/Lobby).
 type Mode = "local" | "hotseat" | "online";
 
 
 const MODES: readonly { id: Mode; label: string; hint: string }[] = [
   { id: "local", label: "Local Play", hint: "You and three computer players" },
   { id: "hotseat", label: "Pass & Play", hint: "Share one device, with bots in any empty seat" },
+  { id: "online", label: "Play Together", hint: "Phones on this Wi-Fi, or online through a game server" },
 ];
 
 export interface MahjongAppProps {
@@ -117,7 +120,9 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
     }
     dispatchToEngine(action);
   }, []);
-  const [view, setView] = useState<View>("menu");
+  // Opened from a host's code (a guest's phone): straight to Play Together, joining that table.
+  const [invite] = useState(lanInvite);
+  const [view, setView] = useState<View>(invite ? "play" : "menu");
 
   // The opening dice. Each time a hand is dealt the engine works out the roll first; the table
   // then plays the dice onto exactly those numbers and the game waits until they settle.
@@ -126,11 +131,13 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
     if (state.phase.type !== "setup" || dice.key === diceKeyOf(state)) return;
     dispatchDice(startRoll(state)); // before the first paint, so nothing flashes unrolled
   }, [state, dice.key]);
-  const [mode, setMode] = useState<Mode>("local");
+  const [mode, setMode] = useState<Mode>(invite ? "online" : "local");
   // Whether a local or Pass & Play game has been dealt this session (the hall offers to resume it).
   const [dealt, setDealt] = useState(false);
   // The kind of game that is actually running (the menu's choice only applies to the next one).
-  const [gameMode, setGameMode] = useState<Mode>("local");
+  const [gameMode, setGameMode] = useState<Mode>(invite ? "online" : "local");
+  // Play Together: where the link goes (null until a way to play is picked in the lobby).
+  const [netTarget, setNetTarget] = useState<NetTarget | null>(null);
   // Pass & Play: who sits where (edited on the setup screen), and whose hand is on screen now.
   const [seatSetup, setSeatSetup] = useState<SeatSetup>(DEFAULT_SEAT_SETUP);
   const [hotseatView, setHotseatView] = useState<SeatIndex>(0);
@@ -139,7 +146,7 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
   const [peekOn, setPeekOn] = useState(false);
   // How strong the bots are. One setting for the whole app, remembered between visits; the tables
   // read it live, so changing it mid-game applies from the bots' next move.
-  const { botLevel, mahjongRules } = useSettings();
+  const { botLevel, mahjongRules, serverUrl } = useSettings();
   const setMahjongRules = useCallback((rules: MahjongRules) => updateSettings({ mahjongRules: rules }), []);
   const setBotLevel = useCallback((level: BotLevel) => updateSettings({ botLevel: level }), []);
   // Emoji floating over each seat (absolute seat numbers). `id` changes on every send so the
@@ -157,7 +164,7 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
 
   // The socket exists only in Multiplayer mode, and it survives switching to the guide or the
   // tutorial, so you stay seated at the table while you look something up.
-  const online = useMultiplayer(mode === "online", showEmoji);
+  const online = useMultiplayer(mode === "online" ? netTarget : null, showEmoji);
   const seated = online.gameState !== null && online.mySeat !== null;
 
   // Online: tell the server (it relays to everyone else) and show it over your own seat at once.
@@ -198,6 +205,7 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
       setView("setup");
       return;
     }
+    if (mode === "online") setGameMode("online");
     if (mode === "local") {
       setCoachOn(getSettings().coachDefault);
       setDealt(true);
@@ -300,8 +308,9 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
       {/* The app is a fullscreen canvas: the page itself never scrolls. */}
       <style>{GLOBAL_CSS}</style>
       {view === "play" && !(gameMode === "online" && !seated) && <SocialMenu onEmoji={handleEmojiClick} />}
-      {/* No bar and no title: just the coin, floating in the corner, opening the menu. */}
-      <CornerMenu
+      {/* No bar and no title: just the coin, floating in the corner, opening the menu. (The
+          Play Together lobby has its own way back.) */}
+      {!(view === "play" && gameMode === "online" && !seated) && <CornerMenu
         view={view}
         mode={gameMode}
         seated={seated}
@@ -314,7 +323,7 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
         confirmLeave={confirmLeave}
         onLeave={leaveTable}
         onGo={setView}
-      />
+      />}
 
       <ErrorBoundary onRecover={() => setView("menu")}>
       <main style={view === "play" && !(gameMode === "online" && !seated) ? styles.mainFixed : styles.mainPage}>
@@ -354,15 +363,13 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
             />
           ) : (
             <Lobby
-              status={online.status}
-              joining={online.joining}
-              roomCode={online.roomCode}
-              room={online.room}
-              error={online.error}
-              actionError={online.actionError}
-              onJoin={online.join}
-              onLeave={online.leave}
-              onUpdateSettings={online.updateSettings}
+              net={online}
+              target={netTarget}
+              onTarget={setNetTarget}
+              invite={invite}
+              serverUrl={serverUrl}
+              onBack={() => setView("menu")}
+              onSettings={() => setView("settings")}
             />
           ))}
 
@@ -810,7 +817,7 @@ function MainMenu({
 
         <div className="oj-rest">
         <div style={styles.menuModes} role="group" aria-label="Game mode">
-          {MODES.map((item) => (
+          {MODES.filter((item) => item.id !== "online" || playTogetherAvailable()).map((item) => (
             <button
               key={item.id}
               type="button"

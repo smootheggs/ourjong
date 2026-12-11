@@ -19,7 +19,8 @@ name on purpose: changing them would break updates through Obtainium and saved s
 | `packages/chess` | Chess: every rule (castling, en passant, promotion, repetition, fifty moves), SAN and PGN, opening names, and its own bot at three strengths with a coach. Checked by perft. Pure TypeScript. |
 | `packages/go` | Go: 9×9, 13×13 and 19×19, captures, ko, area scoring with komi, dead-stone estimates, SGF, and its own Monte Carlo tree search bot at three strengths with a coach. Pure TypeScript. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
-| `apps/server` | Online rooms (Socket.io). Written and tested, switched off in the app for now. |
+| `packages/rooms` | Mahjong rooms for play over a network: seats, bots in empty seats, the rules the host picks, the authoritative game, what each player may see, and the message protocol. Runs in Node (the online server) and in a browser (a tablet hosting on the Wi-Fi). |
+| `apps/server` | The online game server: Socket.io in front of `@ourjong/rooms`. |
 | `android` | A small WebView shell that carries the built game in its APK, with no permissions. |
 | `e2e` | Browser smoke tests: the built game driven in Chromium at tablet and phone sizes. |
 
@@ -35,6 +36,20 @@ npm run e2e -w e2e                       # smoke tests against that build
 
 The version lives in `apps/client/package.json`; the About screen, the PWA and the APK
 (`versionCode` 1.2.3 → 10203) all read it. Bump it for each release.
+
+## Play Together
+
+Mahjong at one table from several devices (Settings → About → Game server; the mahjong menu's
+"Play Together"):
+
+- **Online**: run the game server anywhere with Node 22 and HTTPS in front of it, then enter its
+  address in Settings. `npm ci && PORT=3001 npm start -w @ourjong/server`, or the
+  `Dockerfile.server` image. Rooms are four-letter codes; the host can start with bots in any
+  empty seat and picks the rules (HK, TW, Riichi) and the turn clock.
+- **On this Wi-Fi**: a tablet hosts and the others scan its QR code with their phone camera; the
+  game is served to them from the tablet, so they need no app. Hosting needs the app's local
+  server (Android), which needs the INTERNET permission. The browser side is tested end to end
+  with `e2e/tools/lan-relay.mjs` standing in for the app.
 
 ## Releases
 

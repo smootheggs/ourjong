@@ -1,20 +1,13 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { io } from "socket.io-client";
-import type { Socket } from "socket.io-client";
-import type {
-  DrawAction,
-  GameAction,
-  GameState,
-  KongAction,
-  Meld,
-  Player,
-  SeatIndex,
-  Tile,
-  Wall,
-} from "@ourjong/engine";
+import { loopbackLink, socketIoLink, webSocketLink } from "./links";
+import type { RoomLink } from "./links";
+import { lanHost } from "./lanHost";
+import type { DrawAction, GameAction, GameState, KongAction, Meld, Player, SeatIndex, Tile, Wall } from "@ourjong/engine";
 
 /**
- * Online play: one socket to the game server, the lobby it feeds, and the game it plays.
+ * Play together: one link to a room host, the lobby it feeds, and the game it plays. The host is
+ * the online game server, or a tablet on the same Wi-Fi (see links.ts and lanHost.ts); the room
+ * protocol is the same either way (@ourjong/rooms).
  *
  * The server never sends hidden information. Where a tile is secret (opponents' hands, the
  * wall, other players' concealed kongs) it sends the string "hidden". This hook turns the
@@ -22,16 +15,22 @@ import type {
  * placeholder tile whose id is NEGATIVE. Real tiles always have ids >= 0, so the table can tell
  * them apart and draw a back. Everything else in the state is the real thing.
  *
- * Identity: after joining, the server gives this tab a secret token. It is kept in
+ * Identity: after joining, the host gives this tab a secret token. It is kept in
  * sessionStorage (one per browser tab, so two tabs make two players) and replayed on every
  * reconnect, which hands the same seat back, even in the middle of a game.
  */
 
-const SERVER_URL: string =
-  (import.meta as unknown as { env?: Record<string, string | undefined> }).env?.VITE_SERVER_URL ??
-  "http://localhost:3001";
+/** Where to play: the online server, a tablet on this Wi-Fi (as a guest), or hosting here. */
+export type NetTarget = { readonly kind: "online"; readonly url: string } | { readonly kind: "lan-guest"; readonly url: string } | { readonly kind: "lan-host" };
 
 const SESSION_KEY = "ourjong.session";
+const sessionKeyOf = (target: NetTarget) => `${SESSION_KEY}.${target.kind}`;
+
+function linkTo(target: NetTarget): RoomLink {
+  if (target.kind === "online") return socketIoLink(target.url);
+  if (target.kind === "lan-guest") return webSocketLink(target.url);
+  return loopbackLink(lanHost);
+}
 
 /* ---------- What the server sends (mirrors apps/server/src/socket.ts) ---------- */
 
@@ -40,9 +39,9 @@ export interface RoomSummary {
   /** True once the fourth player has joined and the game is running. */
   started: boolean;
   /** Public seating only. */
-  seats: { seat: number; name: string; connected: boolean }[];
-  /** Clocks the host picked. 0 means no limit. The server derives the claim time. */
-  settings: { turnTimeMs: number; claimTimeMs: number };
+  seats: { seat: number; name: string; connected: boolean; bot?: boolean }[];
+  /** Clocks and rules the host picked. 0 means no limit. The host derives the claim time. */
+  settings: { turnTimeMs: number; claimTimeMs: number; rules?: "hk" | "tw" | "jp" };
   /** The seat of the tab this was sent to. Seat 0 is the host. Null for a spectator. */
   yourSeat: number | null;
 }
@@ -61,10 +60,7 @@ type WireWall = Omit<Wall, "liveTiles" | "deadWall"> & {
   liveTiles: "hidden"[];
   deadWall: "hidden"[];
 };
-type WireAction =
-  | GameAction
-  | (Omit<DrawAction, "tile"> & { tile: WireTile })
-  | (Omit<KongAction, "tiles"> & { tiles: WireTile[] });
+type WireAction = GameAction | (Omit<DrawAction, "tile"> & { tile: WireTile }) | (Omit<KongAction, "tiles"> & { tiles: WireTile[] });
 
 export type WireGameState = Omit<GameState, "players" | "wall" | "history" | "random"> & {
   /** The server's clock (epoch ms) when it sent this; deadlines are on that clock. */
@@ -74,24 +70,6 @@ export type WireGameState = Omit<GameState, "players" | "wall" | "history" | "ra
   wall: WireWall;
   history: WireAction[];
 };
-
-interface ServerToClientEvents {
-  room_joined: (info: { code: string; playerId: string; token: string; seat: number }) => void;
-  room_update: (summary: RoomSummary) => void;
-  game_state: (state: WireGameState) => void;
-  join_error: (error: { code: string; message: string }) => void;
-  action_error: (error: { code: string; message: string }) => void;
-  replaced: () => void;
-  chat_emoji: (message: { seat: number; playerId: string; emoji: string }) => void;
-}
-
-interface ClientToServerEvents {
-  join_room: (payload: { code: string; name?: string; token?: string }) => void;
-  player_action: (action: GameAction) => void;
-  update_settings: (payload: { turnTimeMs: number }) => void;
-  leave_room: () => void;
-  chat_emoji: (payload: { emoji: string }) => void;
-}
 
 /* ---------- Hidden tiles -> placeholders ---------- */
 
@@ -104,8 +82,7 @@ const placeholder = (id: number): Tile => ({
 /** Stable negative ids, so React keys don't change from one update to the next. */
 const handSlotId = (seat: number, index: number) => -(1 + seat * 1000 + index);
 const drawnSlotId = (seat: number) => -(1 + seat * 1000 + 900);
-const meldSlotId = (seat: number, meld: number, index: number) =>
-  -(1 + seat * 1000 + 400 + meld * 10 + index);
+const meldSlotId = (seat: number, meld: number, index: number) => -(1 + seat * 1000 + 400 + meld * 10 + index);
 const wallSlotId = (index: number) => -(10_000 + index);
 const historySlotId = (action: number, index: number) => -(20_000 + action * 10 + index);
 
@@ -136,17 +113,15 @@ export function unwireState(view: WireGameState): GameState {
     extensions: view.extensions,
     // The shuffle seed never leaves the server.
     random: { seed: "" },
-    players: view.players.map(
-      (p): Player => ({
-        ...p,
-        hand: p.hand.map((tile, i) => unhide(tile, handSlotId(p.seat, i))),
-        drawnTile: p.drawnTile === null ? null : unhide(p.drawnTile, drawnSlotId(p.seat)),
-        melds: p.melds.map((meld, mi) => ({
-          ...meld,
-          tiles: meld.tiles.map((tile, ti) => unhide(tile, meldSlotId(p.seat, mi, ti))),
-        })),
-      }),
-    ),
+    players: view.players.map((p): Player => ({
+      ...p,
+      hand: p.hand.map((tile, i) => unhide(tile, handSlotId(p.seat, i))),
+      drawnTile: p.drawnTile === null ? null : unhide(p.drawnTile, drawnSlotId(p.seat)),
+      melds: p.melds.map((meld, mi) => ({
+        ...meld,
+        tiles: meld.tiles.map((tile, ti) => unhide(tile, meldSlotId(p.seat, mi, ti))),
+      })),
+    })),
     wall: {
       ...view.wall,
       liveTiles: view.wall.liveTiles.map((_, i) => placeholder(wallSlotId(i))),
@@ -165,9 +140,9 @@ interface Session {
   token?: string;
 }
 
-function loadSession(): Session | null {
+function loadSession(key: string): Session | null {
   try {
-    const raw = window.sessionStorage.getItem(SESSION_KEY);
+    const raw = window.sessionStorage.getItem(key);
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
@@ -179,10 +154,10 @@ function loadSession(): Session | null {
   }
 }
 
-function saveSession(session: Session | null): void {
+function saveSession(key: string, session: Session | null): void {
   try {
-    if (session) window.sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
-    else window.sessionStorage.removeItem(SESSION_KEY);
+    if (session) window.sessionStorage.setItem(key, JSON.stringify(session));
+    else window.sessionStorage.removeItem(key);
   } catch {
     // Storage blocked: online play still works, you just can't resume after a refresh.
   }
@@ -213,26 +188,32 @@ export interface Multiplayer {
   join: (code: string, name: string) => void;
   leave: () => void;
   sendAction: (action: GameAction) => void;
-  /** Host only, before the game starts: pick the turn time (the claim time follows). */
-  updateSettings: (turnTimeMs: number) => void;
+  /** Host only, before the game starts: pick the turn time (the claim time follows) and the rules. */
+  updateSettings: (change: { turnTimeMs?: number; rules?: "hk" | "tw" | "jp" }) => void;
+  /** Host only, before the game starts: bots take the empty seats and the game deals. */
+  startNow: (level: 1 | 2 | 3) => void;
   /** Quick chat: tell the other players you sent this emoji. */
   sendEmoji: (emoji: string) => void;
 }
 
 /**
- * @param enabled  Connects only while true, so local play never opens a socket. Turning it off
- *                 disconnects; turning it back on resumes the same seat with the saved token.
+ * @param target  Where to connect, or null for no link at all (local play never opens one).
+ *                Changing it drops the old link; coming back resumes the same seat with the
+ *                saved token.
  */
 export function useMultiplayer(
-  enabled = true,
+  target: NetTarget | null,
   /** Called when another player's emoji arrives, with the seat that sent it. */
   onEmoji?: (seat: SeatIndex, emoji: string) => void,
 ): Multiplayer {
   // Kept in a ref so a new callback each render never reconnects the socket.
   const onEmojiRef = useRef(onEmoji);
   onEmojiRef.current = onEmoji;
-  const socketRef = useRef<Socket<ServerToClientEvents, ClientToServerEvents> | null>(null);
+  const socketRef = useRef<RoomLink | null>(null);
   const sessionRef = useRef<Session | null>(null);
+  const keyRef = useRef(SESSION_KEY);
+  // One key per destination, so the effect below only reconnects when the destination changes.
+  const targetKey = target === null ? "" : JSON.stringify(target);
 
   const [status, setStatus] = useState<ConnectionStatus>("connecting");
   const [joining, setJoining] = useState(false);
@@ -254,16 +235,24 @@ export function useMultiplayer(
   }, []);
 
   useEffect(() => {
-    if (!enabled) return undefined;
+    if (targetKey === "") return undefined;
+    const where = JSON.parse(targetKey) as NetTarget;
+    keyRef.current = sessionKeyOf(where);
+    const key = keyRef.current;
 
-    const socket: Socket<ServerToClientEvents, ClientToServerEvents> = io(SERVER_URL, {
-      transports: ["websocket"],
-    });
+    let socket: RoomLink;
+    try {
+      socket = linkTo(where);
+    } catch {
+      setStatus("disconnected");
+      setError(where.kind === "lan-host" ? "This tablet can't host right now." : "Can't open a connection.");
+      return undefined;
+    }
     socketRef.current = socket;
     setStatus("connecting");
 
     // Came back after a refresh or a mode switch: take the old seat back.
-    sessionRef.current = loadSession();
+    sessionRef.current = loadSession(key);
     if (sessionRef.current) setJoining(true);
 
     // Runs on the first connect AND on every automatic reconnect. The server forgets which
@@ -286,26 +275,28 @@ export function useMultiplayer(
     socket.on("disconnect", () => setStatus("disconnected"));
     socket.on("connect_error", () => {
       setStatus("disconnected");
-      setError("Can't reach the game server. Retrying…");
+      setError(where.kind === "online" ? "Can't reach the game server. Retrying…" : "Can't reach the host tablet. Is it on the same Wi-Fi? Retrying…");
     });
 
-    socket.on("room_joined", (info) => {
+    socket.on("room_joined", (raw) => {
+      const info = raw as { code: string; playerId: string; token: string; seat: number };
       const session: Session = {
         code: info.code,
         name: sessionRef.current?.name ?? "",
         token: info.token,
       };
       sessionRef.current = session;
-      saveSession(session);
+      saveSession(key, session);
       setRoomCode(info.code);
       setMySeat(info.seat as SeatIndex);
       setJoining(false);
       setError(null);
     });
 
-    socket.on("room_update", (summary) => setRoom(summary));
+    socket.on("room_update", (summary) => setRoom(summary as RoomSummary));
 
-    socket.on("game_state", (view) => {
+    socket.on("game_state", (raw) => {
+      const view = raw as WireGameState;
       setGameState(unwireState(view));
       // Half the trip time is lost in transit, but that is far smaller than a skewed clock.
       if (typeof view.serverTime === "number") setClockOffsetMs(view.serverTime - Date.now());
@@ -314,20 +305,23 @@ export function useMultiplayer(
       setActionError(null);
     });
 
-    socket.on("join_error", (e) => {
+    socket.on("join_error", (raw) => {
+      const e = raw as { code: string; message: string };
       // A bad or stale seat should not be retried on every reconnect.
       sessionRef.current = null;
-      saveSession(null);
+      saveSession(key, null);
       resetTable();
       setError(e.message);
     });
 
-    socket.on("action_error", (e) => {
+    socket.on("action_error", (raw) => {
+      const e = raw as { code: string; message: string };
       // "stale_action" just means two clicks crossed with an update; nothing to tell the player.
       if (e.code !== "stale_action") setActionError(e.message);
     });
 
-    socket.on("chat_emoji", (message) => {
+    socket.on("chat_emoji", (raw) => {
+      const message = raw as { seat: number; playerId: string; emoji: string };
       if (message.seat >= 0 && message.seat <= 3) {
         onEmojiRef.current?.(message.seat as SeatIndex, message.emoji);
       }
@@ -335,18 +329,17 @@ export function useMultiplayer(
 
     socket.on("replaced", () => {
       sessionRef.current = null;
-      saveSession(null);
+      saveSession(key, null);
       resetTable();
       setError("Another tab or device took over this seat.");
     });
 
     return () => {
-      socket.removeAllListeners();
-      socket.disconnect();
+      socket.close();
       if (socketRef.current === socket) socketRef.current = null;
       resetTable();
     };
-  }, [enabled, resetTable]);
+  }, [targetKey, resetTable]);
 
   const join = useCallback((code: string, name: string) => {
     const socket = socketRef.current;
@@ -364,7 +357,7 @@ export function useMultiplayer(
   const leave = useCallback(() => {
     socketRef.current?.emit("leave_room");
     sessionRef.current = null;
-    saveSession(null);
+    saveSession(keyRef.current, null);
     resetTable();
     setError(null);
   }, [resetTable]);
@@ -377,8 +370,12 @@ export function useMultiplayer(
     socketRef.current?.emit("chat_emoji", { emoji });
   }, []);
 
-  const updateSettings = useCallback((turnTimeMs: number) => {
-    socketRef.current?.emit("update_settings", { turnTimeMs });
+  const updateSettings = useCallback((change: { turnTimeMs?: number; rules?: "hk" | "tw" | "jp" }) => {
+    socketRef.current?.emit("update_settings", change);
+  }, []);
+
+  const startNow = useCallback((level: 1 | 2 | 3) => {
+    socketRef.current?.emit("start_now", { level });
   }, []);
 
   return {
@@ -395,6 +392,7 @@ export function useMultiplayer(
     leave,
     sendAction,
     updateSettings,
+    startNow,
     sendEmoji,
   };
 }

@@ -1,7 +1,7 @@
 import { createServer } from "node:http";
 import express from "express";
 import { Server } from "socket.io";
-import { RoomManager } from "./room.ts";
+import { RoomManager } from "@ourjong/rooms";
 import { registerSocketHandlers } from "./socket.ts";
 import type { ClientToServerEvents, ServerToClientEvents } from "./socket.ts";
 
@@ -20,7 +20,8 @@ const TURN_TIME_MS = process.env.TURN_TIME_MS === undefined ? undefined : Number
 const CLAIM_TIME_MS =
   process.env.CLAIM_TIME_MS === undefined ? undefined : Number(process.env.CLAIM_TIME_MS);
 
-const TICK_MS = 1000;
+// Clocks and bots: a quarter second keeps the bots' pace even.
+const TICK_MS = 250;
 const PRUNE_MS = 60_000;
 
 const app = express();
@@ -64,16 +65,10 @@ app.get("/health", (_req, res) => {
   res.json({ ok: true, rooms: rooms.roomCount });
 });
 
-// The server-authoritative clock: once a second, play the fallback move for anyone who has run
-// out of time (discard for an idle turn, pass for an idle claim window) and tell the table.
-const tickTimer = setInterval(() => {
-  try {
-    for (const room of rooms.tick()) handlers.broadcastState(room);
-  } catch (error) {
-    // One bad tick must never take the clock down.
-    console.error("[tick] failed:", error);
-  }
-}, TICK_MS);
+// The server-authoritative clock: play the fallback move for anyone who has run out of time
+// (discard for an idle turn, pass for an idle claim window), and the bots' moves, and tell the table.
+// The hub never throws out of a tick: one bad room must never take the clock down.
+const tickTimer = setInterval(() => handlers.tick(), TICK_MS);
 tickTimer.unref();
 
 // Drop rooms that everyone left a while ago.
@@ -81,7 +76,7 @@ const pruneTimer = setInterval(() => rooms.prune(), PRUNE_MS);
 pruneTimer.unref();
 
 httpServer.listen(PORT, () => {
-  console.log(`Ourjong server listening on http://localhost:${PORT}`);
+  console.log(`SlothLynx server listening on http://localhost:${PORT}`);
 });
 
 // Log instead of dying: one bad message must not end every table's game.

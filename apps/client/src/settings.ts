@@ -40,6 +40,8 @@ export interface Settings {
   readonly goBoard: GoBoardId;
   /** Letters and numbers around the Go board. */
   readonly goCoords: boolean;
+  /** The online game server (https://…), or "" when none is set up. */
+  readonly serverUrl: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -55,6 +57,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chessDots: true,
   goBoard: "kaya",
   goCoords: false,
+  serverUrl: "",
 };
 
 export const SETTINGS_KEY = "ourjong.settings.v1";
@@ -78,6 +81,23 @@ const oneOf =
 const isChessBoard = oneOf<ChessBoardId>("jade", "walnut", "ocean", "graphite");
 const isGoBoard = oneOf<GoBoardId>("kaya", "walnut", "slate", "paper");
 
+/**
+ * A game server's address, cleaned: http(s) only, no path, query or credentials. "" for anything
+ * else (and for nothing). A bare host name gets https://.
+ */
+export function cleanServerUrl(value: unknown): string {
+  if (typeof value !== "string") return "";
+  const text = value.trim();
+  if (text === "" || text.length > 200) return "";
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    if ((url.protocol !== "https:" && url.protocol !== "http:") || url.username || url.password || url.hostname === "") return "";
+    return url.origin;
+  } catch {
+    return "";
+  }
+}
+
 /** Any value in, valid settings out: unknown or malformed fields take their default. */
 export function parseSettings(raw: unknown): Settings {
   const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
@@ -96,6 +116,7 @@ export function parseSettings(raw: unknown): Settings {
     chessDots: bool("chessDots"),
     goBoard: isGoBoard(o.goBoard) ? o.goBoard : DEFAULT_SETTINGS.goBoard,
     goCoords: bool("goCoords"),
+    serverUrl: cleanServerUrl(o.serverUrl),
   };
 }
 
