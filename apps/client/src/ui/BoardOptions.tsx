@@ -13,12 +13,18 @@ import { GOLD_DEEP, INK, LINE } from "./theme";
  * shown as a small corner of the board) and what is printed on it. Changes apply at once and are
  * saved with the other settings.
  */
-export function BoardOptions({ game, onClose }: { game: "chess" | "go"; onClose: () => void }) {
+const GAME_LABEL = { chess: "Chess", go: "Go", xiangqi: "Xiangqi", shogi: "Shogi" } as const;
+const GAME_GLYPH = { chess: "♞", go: "碁", xiangqi: "象", shogi: "将" } as const;
+
+export function BoardOptions({ game, onClose }: { game: "chess" | "go" | "xiangqi" | "shogi"; onClose: () => void }) {
   const s = useSettings();
+  // Xiangqi and shogi are played on the same woods as Go, each with a choice of its own.
+  const wood = game === "xiangqi" ? s.xiangqiBoard : game === "shogi" ? s.shogiBoard : s.goBoard;
+  const setWood = (id: GoBoardStyle["id"]) => updateSettings(game === "xiangqi" ? { xiangqiBoard: id } : game === "shogi" ? { shogiBoard: id } : { goBoard: id });
   return (
     <Panel
-      label={game === "chess" ? "Chess board options" : "Go board options"}
-      glyph={game === "chess" ? "♞" : "碁"}
+      label={`${GAME_LABEL[game]} board options`}
+      glyph={GAME_GLYPH[game]}
       title="Board"
       subtitle="Changes show at once, at every table"
       onDismiss={onClose}
@@ -32,7 +38,7 @@ export function BoardOptions({ game, onClose }: { game: "chess" | "go"; onClose:
               </Swatch>
             ))
           : GO_BOARDS.map((b) => (
-              <Swatch key={b.id} label={b.label} selected={s.goBoard === b.id} onPick={() => updateSettings({ goBoard: b.id })}>
+              <Swatch key={b.id} label={b.label} selected={wood === b.id} onPick={() => setWood(b.id)}>
                 <GoCorner look={b} />
               </Swatch>
             ))}
@@ -43,8 +49,19 @@ export function BoardOptions({ game, onClose }: { game: "chess" | "go"; onClose:
             <MenuToggle label="Coordinates (a–h, 1–8)" checked={s.chessCoords} onChange={(chessCoords) => updateSettings({ chessCoords })} />
             <MenuToggle label="Dots where a piece can go" checked={s.chessDots} onChange={(chessDots) => updateSettings({ chessDots })} />
           </>
-        ) : (
+        ) : game === "go" ? (
           <MenuToggle label="Coordinates (A–T, 1–19)" checked={s.goCoords} onChange={(goCoords) => updateSettings({ goCoords })} />
+        ) : game === "xiangqi" ? (
+          <>
+            <MenuToggle label="File numbers (一–九 and 1–9)" checked={s.xiangqiCoords} onChange={(xiangqiCoords) => updateSettings({ xiangqiCoords })} />
+            <MenuToggle label="Moves in Chinese (炮二平五)" checked={s.xiangqiNotation === "chinese"} onChange={(on) => updateSettings({ xiangqiNotation: on ? "chinese" : "wxf" })} />
+            <MenuToggle label="Dots where a piece can go" checked={s.chessDots} onChange={(chessDots) => updateSettings({ chessDots })} />
+          </>
+        ) : (
+          <>
+            <MenuToggle label="File and rank numbers (1–9, 一–九)" checked={s.shogiCoords} onChange={(shogiCoords) => updateSettings({ shogiCoords })} />
+            <MenuToggle label="Dots where a piece can go" checked={s.chessDots} onChange={(chessDots) => updateSettings({ chessDots })} />
+          </>
         )}
       </div>
     </Panel>

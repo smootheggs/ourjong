@@ -1,4 +1,4 @@
-import { BLACK, PASS, groupAt, neighboursOf, pointName, tryPlay } from "./board.ts";
+import { BLACK, EMPTY, PASS, groupAt, neighboursOf, pointName, tryPlay } from "./board.ts";
 import type { GoPosition, Stone } from "./board.ts";
 import { DEFAULT_KOMI, estimateDead, scoreArea } from "./scoring.ts";
 import { Sim } from "./sim.ts";
@@ -193,7 +193,8 @@ export function search(pos: GoPosition, opts: SearchOptions, rng: Rng, now: () =
 
 /* ---------- The bot's move ---------- */
 
-export type BotDecision = { readonly kind: "move"; readonly point: number; readonly winRate: number } | { readonly kind: "pass"; readonly winRate: number } | { readonly kind: "resign"; readonly winRate: number };
+export type BotDecision =
+  { readonly kind: "move"; readonly point: number; readonly winRate: number } | { readonly kind: "pass"; readonly winRate: number } | { readonly kind: "resign"; readonly winRate: number };
 
 /**
  * What the bot plays. It passes when the opponent has just passed and it is ahead on the count
@@ -217,8 +218,16 @@ export function botMove(pos: GoPosition, level: GoLevel, rng: Rng, opts: { komi?
   let pick = result.ranked[0];
   if (level === 1 && result.ranked.length > 1) {
     // The Novice sometimes takes one of the next-best moves.
-    const top = result.ranked.filter((r) => r.visits >= (result.ranked[0]!.visits * 0.35));
+    const top = result.ranked.filter((r) => r.visits >= result.ranked[0]!.visits * 0.35);
     pick = top[Math.floor(rng() * top.length)];
+  }
+  // With few playouts (a slow phone, a busy moment) a pass can come out on top by chance. Early
+  // in the game, with most of the board open, the bot never passes first: it plays its best move.
+  if (pick && pick.move === PASS && pos.passes === 0) {
+    let stones = 0;
+    for (const v of pos.board) if (v !== EMPTY) stones++;
+    const alternative = result.ranked.find((r) => r.move !== PASS);
+    if (alternative && stones < pos.board.length / 2) pick = alternative;
   }
   if (!pick || pick.move === PASS) return { kind: "pass", winRate: result.winRate };
   return { kind: "move", point: pick.move, winRate: pick.winRate };

@@ -28,6 +28,8 @@ export function HallScreen({
   resumes: readonly { id: AreaId; title: string; detail: string; onResume: () => void }[];
 }) {
   const compact = useMedia(COMPACT_QUERY);
+  // A short phone fits the six tables three to a row.
+  const short = useMedia("(max-height: 700px)");
   const sideways = useMedia("(max-height: 599px) and (min-width: 600px)");
   return (
     <main
@@ -66,7 +68,7 @@ export function HallScreen({
             />
             <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
               <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 32, lineHeight: 1.05, fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.35, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline</p>
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.35, color: INK_DIM }}>Mahjong, chess, xiangqi, shogi, go and rummy · offline</p>
             </div>
           </header>
         ) : (
@@ -81,7 +83,7 @@ export function HallScreen({
               style={{ width: "clamp(132px, 26vmin, 200px)", height: "auto", display: "block", filter: "drop-shadow(0 10px 18px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }}
             />
             <h1 style={{ margin: "4px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 54px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
-            <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline, on your tablet</p>
+            <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Mahjong, chess, xiangqi, shogi, go and rummy tiles · offline</p>
           </header>
         )}
 
@@ -135,7 +137,7 @@ export function HallScreen({
         <div
           style={{
             display: "grid",
-            gridTemplateColumns: compact ? `repeat(${sideways ? 4 : 2}, minmax(0, 1fr))` : "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
+            gridTemplateColumns: compact ? `repeat(${sideways ? HALL_GAMES.length : short ? 3 : 2}, minmax(0, 1fr))` : "repeat(auto-fit, minmax(min(100%, 300px), 1fr))",
             gap: compact ? 10 : 16,
             // On a tall phone the tiles grow into the room there is (up to a point) and show their blurb.
             ...(compact ? { flex: "1 1 auto", gridAutoRows: "minmax(0, 1fr)", maxHeight: sideways ? undefined : 560 } : null),
@@ -162,7 +164,7 @@ export function HallScreen({
 /** A tall phone shows each tile's blurb; a short one keeps to coin and name. */
 const HALL_CSS = `
 .hall-more { display: none; }
-@media (min-height: 760px) and (max-width: 599px) { .hall-more { display: -webkit-box; } }
+@media (min-height: 900px) and (max-width: 599px) { .hall-more { display: -webkit-box; } }
 `;
 
 const glass: CSSProperties = {
@@ -216,9 +218,9 @@ function GameCard({ game, onOpen, compact }: { game: HallGame; onOpen: () => voi
   const small = (
     <>
       {coin}
-      <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0 }}>
-        <span style={{ fontSize: 16, fontWeight: 700, lineHeight: 1.2 }}>{game.name}</span>
-        <span style={{ fontFamily: SERIF, fontSize: 12, color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{game.native}</span>
+      <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0, width: "100%", textAlign: "center" }}>
+        <span style={{ fontSize: "clamp(13px, 4vw, 16px)", fontWeight: 700, lineHeight: 1.15, maxWidth: "100%" }}>{game.name}</span>
+        <span style={{ fontFamily: SERIF, fontSize: "clamp(11px, 3.2vw, 12px)", color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{game.native}</span>
       </span>
       <span className="hall-more" style={{ fontSize: 12.5, lineHeight: 1.4, color: INK_DIM, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
         {game.blurb}

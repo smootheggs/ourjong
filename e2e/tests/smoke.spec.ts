@@ -145,7 +145,7 @@ test("the hall and every game menu fit on the screen without scrolling", async (
   };
   await page.goto("/");
   await fits();
-  for (const name of ["Open Mahjong", "Open Chess", "Open Go", "Open Rummy Tiles", "Open Game Night"]) {
+  for (const name of ["Open Mahjong", "Open Chess", "Open Go", "Open Xiangqi", "Open Shogi", "Open Rummy Tiles", "Open Game Night"]) {
     await page.goto("/");
     await page.getByRole("button", { name }).click();
     await fits();

@@ -40,6 +40,13 @@ export interface Settings {
   readonly goBoard: GoBoardId;
   /** Letters and numbers around the Go board. */
   readonly goCoords: boolean;
+  /** The xiangqi board's wood (the Go board's woods), its edge numbers, and how moves are written. */
+  readonly xiangqiBoard: GoBoardId;
+  readonly xiangqiCoords: boolean;
+  readonly xiangqiNotation: "wxf" | "chinese";
+  /** The shogi board's wood and its edge numbers. */
+  readonly shogiBoard: GoBoardId;
+  readonly shogiCoords: boolean;
   /** The online game server (https://…), or "" when none is set up. */
   readonly serverUrl: string;
 }
@@ -57,6 +64,11 @@ export const DEFAULT_SETTINGS: Settings = {
   chessDots: true,
   goBoard: "kaya",
   goCoords: false,
+  xiangqiBoard: "kaya",
+  xiangqiCoords: true,
+  xiangqiNotation: "wxf",
+  shogiBoard: "kaya",
+  shogiCoords: true,
   serverUrl: "",
 };
 
@@ -116,6 +128,11 @@ export function parseSettings(raw: unknown): Settings {
     chessDots: bool("chessDots"),
     goBoard: isGoBoard(o.goBoard) ? o.goBoard : DEFAULT_SETTINGS.goBoard,
     goCoords: bool("goCoords"),
+    xiangqiBoard: isGoBoard(o.xiangqiBoard) ? o.xiangqiBoard : DEFAULT_SETTINGS.xiangqiBoard,
+    xiangqiCoords: bool("xiangqiCoords"),
+    xiangqiNotation: o.xiangqiNotation === "chinese" ? "chinese" : "wxf",
+    shogiBoard: isGoBoard(o.shogiBoard) ? o.shogiBoard : DEFAULT_SETTINGS.shogiBoard,
+    shogiCoords: bool("shogiCoords"),
     serverUrl: cleanServerUrl(o.serverUrl),
   };
 }

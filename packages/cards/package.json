@@ -1,0 +1,12 @@
+{
+  "name": "@ourjong/cards",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "description": "Playing cards for every card game: the 52-card deck (and jokers, and double decks), seeded shuffles, dealing, sorting and names. No game rules here.",
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest"
+  }
+}

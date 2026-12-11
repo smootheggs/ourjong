@@ -11,9 +11,11 @@
  */
 export interface BoardLayout {
   readonly mode: "portrait" | "landscape";
-  /** The board's side, in CSS pixels. */
+  /** The board's width, in CSS pixels (its side, for a square board). */
   readonly board: number;
-  /** The side panel's width (landscape), or the column's width (portrait: the board's). */
+  /** The board's height: `board` for a square board, more for a tall one (see `aspect`). */
+  readonly boardHeight: number;
+  /** The side panel's width (landscape), or the column's width (portrait: the board's, or wider for a tall board). */
   readonly panel: number;
   /** Portrait on a short screen: the panel is squeezed to one line of moves and one row of buttons. */
   readonly compact: boolean;
@@ -32,6 +34,8 @@ export interface BoardLayoutOptions {
    * would shrink the board below nine tenths of the width.
    */
   readonly compactReserve?: number;
+  /** The board's width over its height (1, square, when left out; xiangqi and shogi are taller). */
+  readonly aspect?: number;
 }
 
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
@@ -39,14 +43,19 @@ const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v
 export function boardLayout(width: number, height: number, o: BoardLayoutOptions): BoardLayout {
   const w = Math.max(0, width);
   const h = Math.max(0, height);
-  const fullBoard = Math.floor(Math.max(0, Math.min(w, h - o.reserve)));
+  const a = o.aspect ?? 1;
+  const tall = (board: number) => (a === 1 ? board : Math.floor(board / a));
+  const fullBoard = Math.floor(Math.max(0, Math.min(w, (h - o.reserve) * a)));
   const compact = o.compactReserve !== undefined && fullBoard < w * 0.9 && o.compactReserve < o.reserve;
-  const portraitBoard = compact ? Math.floor(Math.max(0, Math.min(w, h - o.compactReserve!))) : fullBoard;
-  const side = Math.floor(clamp(w - h - o.gap, o.sideMin, o.sideMax));
-  const landscapeBoard = Math.floor(Math.max(0, Math.min(h, w - side - o.gap)));
+  const portraitBoard = compact ? Math.floor(Math.max(0, Math.min(w, (h - o.compactReserve!) * a))) : fullBoard;
+  const side = Math.floor(clamp(w - h * a - o.gap, o.sideMin, o.sideMax));
+  const landscapeBoard = Math.floor(Math.max(0, Math.min(h * a, w - side - o.gap)));
   const min = o.minBoard ?? 0;
   const portraitFits = portraitBoard >= min;
-  if (portraitFits && portraitBoard >= landscapeBoard * 0.96) return { mode: "portrait", board: portraitBoard, panel: portraitBoard, compact };
-  if (!portraitFits && landscapeBoard < min && portraitBoard >= landscapeBoard) return { mode: "portrait", board: portraitBoard, panel: portraitBoard, compact };
-  return { mode: "landscape", board: landscapeBoard, panel: Math.floor(Math.min(o.sideMax, w - landscapeBoard - o.gap)), compact: false };
+  // A tall board leaves the column wider than itself: the panel under it may use that width.
+  const panel = a === 1 ? portraitBoard : Math.floor(Math.min(w, Math.max(portraitBoard, 560)));
+  const portrait = { mode: "portrait" as const, board: portraitBoard, boardHeight: tall(portraitBoard), panel, compact };
+  if (portraitFits && portraitBoard >= landscapeBoard * 0.96) return portrait;
+  if (!portraitFits && landscapeBoard < min && portraitBoard >= landscapeBoard) return portrait;
+  return { mode: "landscape", board: landscapeBoard, boardHeight: Math.min(Math.floor(h), tall(landscapeBoard)), panel: Math.floor(Math.min(o.sideMax, w - landscapeBoard - o.gap)), compact: false };
 }

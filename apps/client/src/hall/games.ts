@@ -2,7 +2,7 @@
  * The tables in the Game Hall, in the order the menu shows them. A game that hasn't shipped yet
  * is listed with when it arrives, so the hall reads like the roadmap.
  */
-export type AreaId = "mahjong" | "rummy" | "chess" | "go";
+export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi";
 
 export interface HallGame {
   readonly id: AreaId;
@@ -33,7 +33,7 @@ export const HALL_GAMES: readonly HallGame[] = [
     id: "rummy",
     glyph: "7",
     name: "Rummy Tiles",
-    native: "Four players, one table",
+    native: "Runs & sets",
     blurb: "Runs and groups, a first meld of 30, and a table you rearrange as you go.",
     chips: ["Pass & Play", "Bots"],
     available: true,
@@ -54,6 +54,24 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "圍棋 · 囲碁",
     blurb: "9, 13 or 19 lines, a bot at three strengths and a coach. Capture, surround, and count the board at the end.",
     chips: ["9×9", "13×13", "19×19"],
+    available: true,
+  },
+  {
+    id: "xiangqi",
+    glyph: "象",
+    name: "Xiangqi",
+    native: "象棋",
+    blurb: "Chinese chess: chariots, cannons and the river between. Three bot strengths, a coach and Pass & Play.",
+    chips: ["紅 vs 黑", "Bots", "Pass & Play"],
+    available: true,
+  },
+  {
+    id: "shogi",
+    glyph: "将",
+    name: "Shogi",
+    native: "将棋",
+    blurb: "Japanese chess: captured pieces change sides and drop back in. Three bot strengths, a coach and Pass & Play.",
+    chips: ["Drops", "Bots", "Pass & Play"],
     available: true,
   },
 ];
