@@ -1,7 +1,7 @@
 # SlothLynx
 
 A game hall for one tablet or phone, fully offline: mahjong (Hong Kong Old Style, Taiwanese 16-tile
-and Japanese Riichi), chess, xiangqi, shogi, go, Rummy Tiles, and Game Night (helpers for the board games on your
+and Japanese Riichi), Rummy Tiles; chess, go, xiangqi, shogi and backgammon; Big 2, Spades, Texas hold'em, Blackjack and Skat; and Game Night (helpers for the board games on your
 table, and party games to pass around). No account, no ads, no network. Three themes: the green
 felt, OLED black and White (or follow the phone), set in Settings.
 
@@ -19,7 +19,9 @@ name on purpose: changing them would break updates through Obtainium and saved s
 | `packages/chess` | Chess: every rule (castling, en passant, promotion, repetition, fifty moves), SAN and PGN, opening names, and its own bot at three strengths with a coach. Checked by perft. Pure TypeScript. |
 | `packages/xiangqi` | Xiangqi (Chinese chess): every move rule (palace, river, horse legs, elephant eyes, cannon screens, flying general), no-move-loses, perpetual check and repetition, FEN, ICCS, WXF and Chinese notation, and its own bot at three strengths with a coach. Checked by perft. Pure TypeScript. |
 | `packages/shogi` | Shogi: drops, promotion (optional and forced), nifu, no mating pawn drop, sennichite and perpetual check, SFEN, USI, Western and Japanese notation, and its own bot at three strengths with a coach. Checked by perft. Pure TypeScript. |
-| `packages/cards` | Playing cards for the card games to come: decks (jokers, doubles, short decks), seeded shuffles, dealing round the table, sorting and names. The faces and backs are drawn in `apps/client/src/ui/cards` (`?preview=cards` shows the deck). |
+| `packages/backgammon` | Backgammon: legal plays (use both dice, the larger if only one), the bar, bearing off, gammons and backgammons, the doubling cube and matches with the Crawford rule, and its own bot (two-ply at Expert) with a coach. Pure TypeScript. |
+| `packages/cardgames` | The card games: Blackjack (shoe, splits, doubles, insurance, basic strategy), Big 2, Spades (partners, nil, bags), Texas hold'em (no limit, side pots, a sit-and-go) and Skat (auction, skat, suit/grand/null, matadors). Rules, scoring and bots. Pure TypeScript. |
+| `packages/cards` | Playing cards for the card games: decks (jokers, doubles, short decks), seeded shuffles, dealing round the table, sorting and names. The faces and backs are drawn in `apps/client/src/ui/cards` (`?preview=cards` shows the deck). |
 | `packages/go` | Go: 9×9, 13×13 and 19×19, captures, ko, area scoring with komi, dead-stone estimates, SGF, and its own Monte Carlo tree search bot at three strengths with a coach. Pure TypeScript. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
 | `packages/rooms` | Mahjong rooms for play over a network: seats, bots in empty seats, the rules the host picks, the authoritative game, what each player may see, and the message protocol. Runs in Node (the online server) and in a browser (a tablet hosting on the Wi-Fi). |

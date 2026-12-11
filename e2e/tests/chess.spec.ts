@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openTable } from "./hall";
 import type { Page } from "@playwright/test";
 
 // Chess 1.8: a game against the bot by tapping squares, undo, the coach, Pass & Play with a
@@ -14,7 +15,7 @@ const square = (page: Page, name: string) => page.getByRole("group", { name: "Ch
 
 async function openChess(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /Chess/ }).first().click();
+  await openTable(page, "Chess");
   await expect(page.getByRole("heading", { name: "Chess" })).toBeVisible();
 }
 
@@ -79,7 +80,7 @@ test("fool's mate ends the game", async ({ page }) => {
 
 test("board options change the board at once and are kept", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: "Open Chess" }).click();
+  await openTable(page, "Chess");
   await page.getByRole("button", { name: "Board" }).click();
   const options = page.getByRole("dialog", { name: "Chess board options" });
   await options.getByRole("radio", { name: "Walnut" }).click();
@@ -91,7 +92,7 @@ test("board options change the board at once and are kept", async ({ page }) => 
   await expect(a1).not.toContainText("1");
 
   await page.reload();
-  await page.getByRole("button", { name: "Open Chess" }).click();
+  await openTable(page, "Chess");
   await page.getByRole("button", { name: "Board" }).click();
   await expect(page.getByRole("radio", { name: "Walnut" })).toHaveAttribute("aria-checked", "true");
 });

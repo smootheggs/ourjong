@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openTable } from "./hall";
 import type { Page } from "@playwright/test";
 
 // Xiangqi and shogi (2.5): a move against the bot and its reply, undo, the coach, Pass & Play
@@ -14,10 +15,7 @@ const point = (page: Page, board: string, name: string) => page.getByRole("group
 
 async function open(page: Page, game: "Xiangqi" | "Shogi") {
   await page.goto("/");
-  await page
-    .getByRole("button", { name: new RegExp(game) })
-    .first()
-    .click();
+  await openTable(page, game);
   await expect(page.getByRole("heading", { name: game })).toBeVisible();
 }
 

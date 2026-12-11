@@ -4,8 +4,17 @@
  */
 export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon" | "blackjack" | "big2" | "spades" | "poker" | "skat";
 
+/** The hall's three rooms: tile games, board games and card games. */
+export type HallFamily = "tiles" | "boards" | "cards";
+export const FAMILIES: readonly { id: HallFamily; label: string }[] = [
+  { id: "tiles", label: "Tiles" },
+  { id: "boards", label: "Boards" },
+  { id: "cards", label: "Cards" },
+];
+
 export interface HallGame {
   readonly id: AreaId;
+  readonly family: HallFamily;
   /** The coin's glyph. */
   readonly glyph: string;
   readonly name: string;
@@ -22,6 +31,7 @@ export interface HallGame {
 export const HALL_GAMES: readonly HallGame[] = [
   {
     id: "mahjong",
+    family: "tiles",
     glyph: "麻",
     name: "Mahjong",
     native: "麻將",
@@ -31,6 +41,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "rummy",
+    family: "tiles",
     glyph: "7",
     name: "Rummy Tiles",
     native: "Runs & sets",
@@ -40,6 +51,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "chess",
+    family: "boards",
     glyph: "♞",
     name: "Chess",
     native: "國際象棋",
@@ -49,6 +61,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "go",
+    family: "boards",
     glyph: "碁",
     name: "Go",
     native: "圍棋 · 囲碁",
@@ -58,6 +71,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "xiangqi",
+    family: "boards",
     glyph: "象",
     name: "Xiangqi",
     native: "象棋",
@@ -67,6 +81,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "shogi",
+    family: "boards",
     glyph: "将",
     name: "Shogi",
     native: "将棋",
@@ -76,15 +91,17 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "backgammon",
+    family: "boards",
     glyph: "⚄",
     name: "Backgammon",
-    native: "Matches & cube",
+    native: "Race & cube",
     blurb: "The race round the board: hits, the bar, bearing off, and the doubling cube in matches to 3, 5 or 7.",
     chips: ["Cube", "Bots", "Pass & Play"],
     available: true,
   },
   {
     id: "big2",
+    family: "cards",
     glyph: "鋤",
     name: "Big 2",
     native: "鋤大D",
@@ -94,6 +111,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "spades",
+    family: "cards",
     glyph: "♠",
     name: "Spades",
     native: "Bid & tricks",
@@ -103,6 +121,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "poker",
+    family: "cards",
     glyph: "♣",
     name: "Poker",
     native: "Texas hold'em",
@@ -112,6 +131,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "blackjack",
+    family: "cards",
     glyph: "21",
     name: "Blackjack",
     native: "Twenty-one",
@@ -121,6 +141,7 @@ export const HALL_GAMES: readonly HallGame[] = [
   },
   {
     id: "skat",
+    family: "cards",
     glyph: "♦",
     name: "Skat",
     native: "Reizen & Stiche",

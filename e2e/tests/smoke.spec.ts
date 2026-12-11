@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openTable } from "./hall";
 
 // SlothLynx's (Ourjong's) 1.0 promises: the menu opens, a local game deals and plays, Pass & Play hides the
 // hands, settings stick between launches, and nothing logs an error along the way.
@@ -145,9 +146,16 @@ test("the hall and every game menu fit on the screen without scrolling", async (
   };
   await page.goto("/");
   await fits();
-  for (const name of ["Open Mahjong", "Open Chess", "Open Go", "Open Xiangqi", "Open Shogi", "Open Rummy Tiles", "Open Game Night"]) {
-    await page.goto("/");
-    await page.getByRole("button", { name }).click();
+  for (const room of ["Boards", "Cards"]) {
+    await page.getByRole("tab", { name: new RegExp(`^${room}`) }).click();
     await fits();
   }
+  for (const name of ["Mahjong", "Chess", "Go", "Xiangqi", "Shogi", "Backgammon", "Rummy Tiles", "Big 2", "Spades", "Poker", "Blackjack", "Skat"]) {
+    await page.goto("/");
+    await openTable(page, name);
+    await fits();
+  }
+  await page.goto("/");
+  await page.getByRole("button", { name: "Open Game Night" }).click();
+  await fits();
 });

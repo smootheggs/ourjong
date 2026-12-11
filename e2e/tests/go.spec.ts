@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { openTable } from "./hall";
 import type { Page } from "@playwright/test";
 
 // Go 2.0: a stone against the bot, Pass & Play captures, and counting after two passes.
@@ -13,7 +14,7 @@ const point = (page: Page, name: string) => page.getByRole("group", { name: /Go 
 
 async function openGo(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: "Open Go" }).click();
+  await openTable(page, "Go");
   await expect(page.getByRole("heading", { name: "Go", exact: true })).toBeVisible();
 }
 

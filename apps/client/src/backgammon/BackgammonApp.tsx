@@ -20,7 +20,7 @@ import {
   take,
 } from "@ourjong/backgammon";
 import type { BackgammonLevel, Match, Position, Side, Step } from "@ourjong/backgammon";
-import { getSettings } from "../settings";
+import { getSettings, updateSettings, useSettings } from "../settings";
 import { chime, haptic } from "../feedback";
 import { clack } from "../sfx";
 import { Coin } from "../ui/kit";
@@ -70,6 +70,8 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
   const [note, setNote] = useState<string | null>(null);
   const [rules, setRules] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [boardPanel, setBoardPanel] = useState(false);
+  const { boardSide } = useSettings();
   /** Who plays this match: the bot's strength, or two people. */
   const [table, setTable] = useState<{ pass: boolean; level: BackgammonLevel }>({ pass: false, level: setup.level });
   const token = useRef(0);
@@ -193,7 +195,10 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
           onStart={() => start()}
           onResume={match && !champion ? () => setView("board") : null}
           onHall={onExit}
-          links={[{ label: "How it plays", onClick: () => setRules(true) }]}
+          links={[
+            { label: "How it plays", onClick: () => setRules(true) },
+            { label: "Board", onClick: () => setBoardPanel(true) },
+          ]}
         >
           <MenuChoice<Setup["opponent"]>
             label="Opponent"
@@ -233,6 +238,11 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
                 "The cube: before rolling, offer to double the stakes. They take (and own the cube) or drop and lose what it showed. No doubling in the game after someone first reaches match point (Crawford).",
               ]}
             />
+          </Panel>
+        )}
+        {boardPanel && (
+          <Panel label="Backgammon board options" glyph="⚄" title="Board" onDismiss={() => setBoardPanel(false)} actions={<PanelButton onClick={() => setBoardPanel(false)}>Done</PanelButton>}>
+            <MenuToggle label="Board on the right when sideways" checked={boardSide === "right"} onChange={(right) => updateSettings({ boardSide: right ? "right" : "left" })} />
           </Panel>
         )}
       </>
@@ -419,6 +429,7 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
                 links={[
                   { label: "New game", onClick: () => setView("setup") },
                   { label: "Resign", onClick: () => setConfirm(true) },
+                  { label: "Board", onClick: () => setBoardPanel(true) },
                   { label: "Game Hall", onClick: onExit },
                 ]}
               />
@@ -486,6 +497,11 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
           onSetup={() => setView("setup")}
           onHall={onExit}
         />
+      )}
+      {boardPanel && (
+        <Panel label="Backgammon board options" glyph="⚄" title="Board" onDismiss={() => setBoardPanel(false)} actions={<PanelButton onClick={() => setBoardPanel(false)}>Done</PanelButton>}>
+          <MenuToggle label="Board on the right when sideways" checked={boardSide === "right"} onChange={(right) => updateSettings({ boardSide: right ? "right" : "left" })} />
+        </Panel>
       )}
     </>
   );

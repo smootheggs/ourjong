@@ -40,6 +40,8 @@ export interface Settings {
   readonly goBoard: GoBoardId;
   /** Letters and numbers around the Go board. */
   readonly goCoords: boolean;
+  /** The Game Hall's room last opened: tiles, boards or cards. */
+  readonly hallTab: "tiles" | "boards" | "cards";
   /** The colour of the playing cards' backs. */
   readonly cardBack: "red" | "blue";
   /** In landscape, which side of the screen the board sits on (so either hand can play). */
@@ -68,6 +70,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chessDots: true,
   goBoard: "kaya",
   goCoords: false,
+  hallTab: "tiles",
   cardBack: "red",
   boardSide: "left",
   xiangqiBoard: "kaya",
@@ -134,6 +137,7 @@ export function parseSettings(raw: unknown): Settings {
     chessDots: bool("chessDots"),
     goBoard: isGoBoard(o.goBoard) ? o.goBoard : DEFAULT_SETTINGS.goBoard,
     goCoords: bool("goCoords"),
+    hallTab: o.hallTab === "boards" || o.hallTab === "cards" ? o.hallTab : "tiles",
     cardBack: o.cardBack === "blue" ? "blue" : "red",
     boardSide: o.boardSide === "right" ? "right" : "left",
     xiangqiBoard: isGoBoard(o.xiangqiBoard) ? o.xiangqiBoard : DEFAULT_SETTINGS.xiangqiBoard,
