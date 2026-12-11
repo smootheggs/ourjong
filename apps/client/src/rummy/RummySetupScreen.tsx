@@ -1,14 +1,22 @@
+import { useState } from "react";
 import { INITIAL_MELD, MAX_PLAYERS, MIN_PLAYERS } from "@ourjong/rummy";
 import type { BotLevel } from "@ourjong/rummy";
-import { GlassButton, Glass, GoldButton, Row, Screen, SectionLabel, Segmented } from "../ui/kit";
-import { CREAM, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
+import { GameMenu, MenuChoice, MenuGroup } from "../ui/GameMenu";
+import { Panel, PanelButton, RuleList } from "../ui/Panel";
 import { RummyCoin } from "./RummyTile";
 import { LEVEL_NAMES, NAME_MAX, TIMER_CHOICES, withPlayerCount, withSeat } from "./model";
 import type { RummySetup, SeatKind } from "./model";
 
+const LEVEL_HINTS: Record<BotLevel, string> = {
+  1: "Plays what it sees, and rarely rearranges",
+  2: "Lays down sets and adds to the table",
+  3: "Rearranges the table to get rid of tiles",
+};
+
 /**
- * Setting up a game of Rummy Tiles: how many seats, who sits in each (a person or a bot), how
- * strong the bots are, and whether turns have a clock. Names are kept in memory only.
+ * Setting up a game of Rummy Tiles, in the Mahjong menu's look: how many seats, who sits in each
+ * (a person or a bot), how strong the bots are, and whether turns have a clock. Names are kept in
+ * memory only.
  */
 export function RummySetupScreen({
   setup,
@@ -24,120 +32,121 @@ export function RummySetupScreen({
   /** Back to a game in progress, when there is one. */
   onResume: (() => void) | null;
 }) {
+  const [rules, setRules] = useState(false);
   const people = setup.seats.filter((s) => s.kind === "person").length;
+  const bots = setup.seats.length - people;
+  const tagline = people > 1 ? `Pass & Play · ${people} at the table${bots ? ` and ${bots} bot${bots > 1 ? "s" : ""}` : ""}` : `Runs and groups · first meld ${INITIAL_MELD}`;
   return (
-    <Screen label="Rummy Tiles" maxWidth={640}>
-      <header style={{ display: "flex", alignItems: "center", minHeight: 56 }}>
-        <button
-          type="button"
-          className="ojk-btn"
-          onClick={onHall}
-          aria-label="Back to the Game Hall"
-          style={{ display: "flex", alignItems: "center", gap: 4, minHeight: 44, border: "none", background: "transparent", color: INK, fontFamily: SANS, fontSize: 15, fontWeight: 600, cursor: "pointer", padding: 0 }}
-        >
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-            <path d="M15 6l-6 6 6 6" />
-          </svg>
-          Game Hall
-        </button>
-      </header>
-
-      <div className="ojk-rise" style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center", marginTop: 4 }}>
-        <RummyCoin size={84} />
-        <h1 style={{ margin: "12px 0 0", fontFamily: SERIF, fontSize: "clamp(32px, 7vw, 44px)", fontWeight: 700, color: CREAM }}>Rummy Tiles</h1>
-        <p style={{ margin: 0, fontSize: 15, color: INK_DIM, maxWidth: 440, lineHeight: 1.45 }}>
-          Runs and groups, a first meld of {INITIAL_MELD}, and a table you rearrange as you go.
-        </p>
-      </div>
-
-      <SectionLabel>Players</SectionLabel>
-      <Segmented
-        label="Number of players"
-        value={setup.seats.length}
-        onChange={(n) => onSetup(withPlayerCount(setup, n))}
-        choices={Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => ({ value: MIN_PLAYERS + i, label: `${MIN_PLAYERS + i} players` }))}
-      />
-      <Glass as="div" style={{ padding: "0 14px", marginTop: 10 }}>
-        {setup.seats.map((seat, i) => (
-          <Row key={i} last={i === setup.seats.length - 1}>
-            {seat.kind === "person" ? (
-              <>
-                <label htmlFor={`rummy-seat-${i}`} className="ojk-sr">
-                  Seat {i + 1} name
-                </label>
-                <input
-                  id={`rummy-seat-${i}`}
-                  className="ojk-input ojk-focus"
-                  value={seat.name}
-                  maxLength={NAME_MAX}
-                  autoComplete="off"
-                  placeholder={i === 0 ? "Your name (optional)" : `Player ${i + 1}`}
-                  onChange={(e) => onSetup(withSeat(setup, i, { name: e.target.value }))}
-                  style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 12, border: "1px solid rgba(255,255,255,0.16)", background: "rgba(0,0,0,0.22)", color: INK, fontFamily: SANS, fontSize: 16, padding: "0 12px" }}
-                />
-              </>
-            ) : (
-              <span style={{ flex: 1, fontSize: 16, fontWeight: 600 }}>Bot · {LEVEL_NAMES[setup.botLevel]}</span>
-            )}
-            {i === 0 ? (
-              <span style={{ fontSize: 13, color: INK_DIM, width: 150, textAlign: "right" }}>Holds the tablet</span>
-            ) : (
-              <div style={{ width: 170 }}>
-                <Segmented<SeatKind>
-                  label={`Seat ${i + 1}`}
-                  value={seat.kind}
-                  onChange={(kind) => onSetup(withSeat(setup, i, { kind }))}
-                  choices={[
-                    { value: "person", label: "Person" },
-                    { value: "bot", label: "Bot" },
-                  ]}
-                />
+    <>
+      <GameMenu
+        label="Rummy Tiles"
+        coin={<RummyCoin size={84} />}
+        title="Rummy Tiles"
+        tagline={tagline}
+        primary={
+          <MenuChoice
+            label="Number of players"
+            showLabel={false}
+            value={setup.seats.length}
+            onChange={(n) => onSetup(withPlayerCount(setup, n))}
+            options={Array.from({ length: MAX_PLAYERS - MIN_PLAYERS + 1 }, (_, i) => ({ value: MIN_PLAYERS + i, label: `${MIN_PLAYERS + i} players` }))}
+          />
+        }
+        startLabel="Deal"
+        onStart={onDeal}
+        onResume={onResume}
+        onHall={onHall}
+        links={[{ label: "How it plays", onClick: () => setRules(true) }]}
+      >
+        <MenuGroup label="Seats">
+          <div className="rs-seats">
+            {setup.seats.map((seat, i) => (
+              <div key={i} className="rs-seat">
+                {seat.kind === "person" ? (
+                  <>
+                    <label htmlFor={`rummy-seat-${i}`} className="ojk-sr">
+                      Seat {i + 1} name
+                    </label>
+                    <input
+                      id={`rummy-seat-${i}`}
+                      className="rs-input"
+                      value={seat.name}
+                      maxLength={NAME_MAX}
+                      autoComplete="off"
+                      placeholder={i === 0 ? "Your name (optional)" : `Player ${i + 1}`}
+                      onChange={(e) => onSetup(withSeat(setup, i, { name: e.target.value }))}
+                    />
+                  </>
+                ) : (
+                  <span className="rs-bot">Bot · {LEVEL_NAMES[setup.botLevel]}</span>
+                )}
+                {i === 0 ? (
+                  <span className="rs-note">Holds the tablet</span>
+                ) : (
+                  <MenuChoice<SeatKind>
+                    label={`Seat ${i + 1}`}
+                    showLabel={false}
+                    value={seat.kind}
+                    onChange={(kind) => onSetup(withSeat(setup, i, { kind }))}
+                    options={[
+                      { value: "person", label: "Person" },
+                      { value: "bot", label: "Bot" },
+                    ]}
+                  />
+                )}
               </div>
-            )}
-          </Row>
-        ))}
-      </Glass>
-      {people > 1 && (
-        <p style={{ margin: "8px 4px 0", fontSize: 13, color: INK_DIM }}>Pass & Play: the rack hides between turns until the next player taps to see theirs.</p>
-      )}
-
-      {setup.seats.some((s) => s.kind === "bot") && (
-        <>
-          <SectionLabel>Bots</SectionLabel>
-          <Segmented<BotLevel>
-            label="Bot strength"
+            ))}
+          </div>
+        </MenuGroup>
+        {people > 1 && <p className="rs-pass">The rack hides between turns until the next player taps to see theirs.</p>}
+        {bots > 0 && (
+          <MenuChoice<BotLevel>
+            label="AI difficulty"
             value={setup.botLevel}
             onChange={(botLevel) => onSetup({ ...setup, botLevel })}
-            choices={([1, 2, 3] as const).map((level) => ({ value: level, label: LEVEL_NAMES[level] }))}
+            options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVEL_NAMES[l], hint: LEVEL_HINTS[l] }))}
+            showHint
           />
-        </>
+        )}
+        <MenuChoice
+          label="Turn clock"
+          value={setup.timer}
+          onChange={(timer) => onSetup({ ...setup, timer })}
+          showHint
+          options={TIMER_CHOICES.map((t) => ({ value: t, label: t === 0 ? "Off" : `${t / 60} min`, hint: t === 0 ? "No clock" : "When time runs out, the turn is undone and a tile drawn" }))}
+        />
+      </GameMenu>
+      <style>{SETUP_CSS}</style>
+      {rules && (
+        <Panel
+          label="How Rummy Tiles plays"
+          mark={<RummyCoin size={44} />}
+          title="How it plays"
+          onDismiss={() => setRules(false)}
+          actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}
+        >
+          <RuleList
+            items={[
+              "106 tiles: 1 to 13 in four colours, twice over, and two jokers (★). Everyone starts with 14.",
+              "A run is three or more of one colour in a row; a group is three or four of one number in different colours.",
+              `Your first turn on the table needs sets worth ${INITIAL_MELD} or more, from your own rack.`,
+              "After that, rearrange anything on the table, as long as every set is whole when you tap Done.",
+              "Can't play? Draw a tile. First to empty their rack wins the round; what's left on the other racks is the score (a joker costs 30).",
+            ]}
+          />
+        </Panel>
       )}
-
-      <SectionLabel>Turn clock</SectionLabel>
-      <Segmented
-        label="Turn clock"
-        value={setup.timer}
-        onChange={(timer) => onSetup({ ...setup, timer })}
-        choices={TIMER_CHOICES.map((t) => ({ value: t, label: t === 0 ? "Off" : `${t / 60}m`, hint: t === 0 ? "No clock" : "When time runs out the turn is undone and a tile drawn" }))}
-      />
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 24 }}>
-        <GoldButton onClick={onDeal}>Deal</GoldButton>
-        {onResume && <GlassButton onClick={onResume}>Back to the game in progress</GlassButton>}
-      </div>
-
-      <SectionLabel>How it plays</SectionLabel>
-      <Glass as="div" style={{ padding: "12px 16px" }}>
-        <ul style={{ margin: 0, paddingLeft: 18, display: "flex", flexDirection: "column", gap: 6, fontSize: 14, lineHeight: 1.5, color: INK }}>
-          <li>106 tiles: 1 to 13 in four colours, twice over, and two jokers (★). Everyone starts with 14.</li>
-          <li>
-            A <strong>run</strong> is three or more of one colour in a row; a <strong>group</strong> is three or four of one number in different colours.
-          </li>
-          <li>Your first turn on the table needs sets worth {INITIAL_MELD} or more, from your own rack.</li>
-          <li>After that, rearrange anything on the table, as long as every set is whole when you tap Done.</li>
-          <li>Can't play? Draw a tile. First to empty their rack wins the round; what's left on the other racks is the score (a joker costs 30).</li>
-        </ul>
-      </Glass>
-    </Screen>
+    </>
   );
 }
+
+const SETUP_CSS = `
+.rs-seats { display: flex; flex-direction: column; gap: 6px; width: min(460px, calc(100vw - 32px)); }
+.rs-seat { display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 4px 4px 4px 12px; border-radius: 18px; background: rgba(0,0,0,0.3); box-shadow: inset 0 1px 3px rgba(0,0,0,0.4); box-sizing: border-box; }
+.rs-seat > div { margin-top: 0 !important; flex: none; }
+.rs-input { flex: 1; min-width: 0; height: 40px; border-radius: 12px; border: 1px solid rgba(255,255,255,0.14); background: rgba(0,0,0,0.2); color: #f4efe0; font: inherit; font-size: 16px; padding: 0 12px; }
+.rs-input::placeholder { color: rgba(244,239,224,0.5); }
+.rs-bot { flex: 1; min-width: 0; text-align: left; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.rs-note { flex: none; padding: 0 12px; font-size: 13px; color: rgba(244,239,224,0.66); }
+.rs-pass { margin: 2px 0 0; max-width: 360px; font-size: 0.8rem; line-height: 1.4; color: rgba(244,239,224,0.66); }
+`;

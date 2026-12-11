@@ -269,7 +269,7 @@ export function ScorerScreen({
       </Glass>
 
       <div style={{ marginTop: 12 }}>
-        <Stepper label={`House extras (${unit})`} hint="Flowers or other table rules Ourjong doesn't count" value={state.extras} onChange={(extras) => set({ extras })} max={13} />
+        <Stepper label={`House extras (${unit})`} hint="Flowers or other table rules SlothLynx doesn't count" value={state.extras} onChange={(extras) => set({ extras })} max={13} />
       </div>
 
       {/* The result, on ivory like the mockup. */}
@@ -309,7 +309,7 @@ export function ScorerScreen({
           <span style={{ fontSize: 14, color: "#6a5a3a" }}>{score.reason}</span>
         )}
       </section>
-      {score.ok && state.rules === "hk" && <p style={{ margin: "8px 4px 0", fontSize: 12.5, color: INK_DIM }}>Payments as on Ourjong's table: 2 to the power of the faan (capped at 8), +1 each on a self-draw.</p>}
+      {score.ok && state.rules === "hk" && <p style={{ margin: "8px 4px 0", fontSize: 12.5, color: INK_DIM }}>Payments as on SlothLynx's table: 2 to the power of the faan (capped at 8), +1 each on a self-draw.</p>}
       {score.ok && state.rules === "tw" && <p style={{ margin: "8px 4px 0", fontSize: 12.5, color: INK_DIM }}>Payments: 50 plus 20 per tai; the dealer's extra tai when the dealer wins or pays.</p>}
 
       <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>

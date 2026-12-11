@@ -1,11 +1,11 @@
-# Builds Ourjong for Android on GitHub's servers, so no computer is needed.
+# Builds SlothLynx (formerly Ourjong) for Android on GitHub's servers, so no computer is needed.
 #   web:     installs packages from package-lock.json, runs every workspace's tests, builds the
 #            game and drives the built game in a real browser (e2e/).
 #            No secrets here, so nothing an npm package does can reach the signing key.
 #   android: packs that build into the APK and signs it with your key (SLOTH_KEYSTORE_* secrets;
 #            without them, the debug build). Fails if the APK asks for any permission.
 #   release: publishes each signed build of main as a GitHub release, for Obtainium.
-name: Build Ourjong APK
+name: Build SlothLynx APK
 
 on:
   push:
@@ -138,31 +138,31 @@ jobs:
             export SLOTH_KEYSTORE="$RUNNER_TEMP/release.p12"
             gradle :app:assembleRelease --stacktrace
             rm -f "$RUNNER_TEMP/release.p12"
-            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/Ourjong.apk"
+            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/SlothLynx.apk"
             echo "signed=true" >> "$GITHUB_OUTPUT"
           else
             echo "::warning::No release key in GitHub Secrets, so this is the debug build (debuggable, public debug key)."
             gradle :app:assembleDebug --stacktrace
-            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/out/Ourjong.apk"
+            cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/out/SlothLynx.apk"
           fi
 
       # The game never goes online and needs nothing from the tablet: no system permissions at all.
       - name: Check the APK asks for no permissions
         run: |
-          PERMS=$("$ANDROID_HOME"/build-tools/35.0.0/aapt2 dump permissions "$RUNNER_TEMP/out/Ourjong.apk")
+          PERMS=$("$ANDROID_HOME"/build-tools/35.0.0/aapt2 dump permissions "$RUNNER_TEMP/out/SlothLynx.apk")
           echo "$PERMS"
           # (AndroidX adds its own app-private DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION; that one is fine.)
           if echo "$PERMS" | grep "uses-permission" | grep -qv "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
-            echo "::error::The APK asks for a permission. Ourjong should need none."
+            echo "::error::The APK asks for a permission. SlothLynx should need none."
             exit 1
           fi
-          unzip -l "$RUNNER_TEMP/out/Ourjong.apk" | grep -q "assets/www/index.html" || { echo "::error::The game is missing from the APK"; exit 1; }
+          unzip -l "$RUNNER_TEMP/out/SlothLynx.apk" | grep -q "assets/www/index.html" || { echo "::error::The game is missing from the APK"; exit 1; }
           echo "No permissions, game inside: as intended."
 
       - name: Read the version
         id: version
         run: |
-          LINE=$("$ANDROID_HOME"/build-tools/35.0.0/aapt2 dump badging "$RUNNER_TEMP/out/Ourjong.apk" | head -1)
+          LINE=$("$ANDROID_HOME"/build-tools/35.0.0/aapt2 dump badging "$RUNNER_TEMP/out/SlothLynx.apk" | head -1)
           echo "$LINE"
           VERSION=$(echo "$LINE" | sed -n "s/.*versionName='\([0-9A-Za-z._-]*\)'.*/\1/p")
           [ -n "$VERSION" ] || { echo "::error::Couldn't read the version"; exit 1; }
@@ -172,7 +172,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: ourjong-apk
-          path: ${{ runner.temp }}/out/Ourjong.apk
+          path: ${{ runner.temp }}/out/SlothLynx.apk
           if-no-files-found: error
 
   # Only this job can write to the repository, and it runs no build tools: just the pinned
@@ -200,14 +200,14 @@ jobs:
           case "$VERSION" in *[!0-9A-Za-z._-]*|"") echo "::error::Unexpected version '$VERSION'"; exit 1;; esac
           # One release per version, so Obtainium reads the same version as the app's own.
           TAG="ourjong-v$VERSION"
-          ( cd out && sha256sum Ourjong.apk > Ourjong.apk.sha256 && cat Ourjong.apk.sha256 )
+          ( cd out && sha256sum SlothLynx.apk > SlothLynx.apk.sha256 && cat SlothLynx.apk.sha256 )
           printf '%s\n' \
-            "Ourjong $VERSION, build $GITHUB_RUN_NUMBER, from commit ${GITHUB_SHA:0:7}." \
+            "SlothLynx $VERSION, build $GITHUB_RUN_NUMBER, from commit ${GITHUB_SHA:0:7}." \
             "" \
-            "Signed with the release key. SHA-256: $(cut -d' ' -f1 out/Ourjong.apk.sha256)" > notes.md
+            "Signed with the release key. SHA-256: $(cut -d' ' -f1 out/SlothLynx.apk.sha256)" > notes.md
           if gh release view "$TAG" > /dev/null 2>&1; then gh release delete "$TAG" --cleanup-tag --yes; fi
-          gh release create "$TAG" out/Ourjong.apk out/Ourjong.apk.sha256 \
-            --target "$GITHUB_SHA" --title "Ourjong $VERSION" --notes-file notes.md
+          gh release create "$TAG" out/SlothLynx.apk out/SlothLynx.apk.sha256 \
+            --target "$GITHUB_SHA" --title "SlothLynx $VERSION" --notes-file notes.md
           gh release list --limit 100 --json tagName,createdAt \
             --jq '[.[] | select(.tagName | startswith("ourjong-v"))] | sort_by(.createdAt) | reverse | .[5:] | .[].tagName' |
             while read -r OLD; do

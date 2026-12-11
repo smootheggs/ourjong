@@ -27,7 +27,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
-    console.error("Ourjong caught an error:", error, info.componentStack);
+    console.error("SlothLynx caught an error:", error, info.componentStack);
   }
 
   private recover = () => {

@@ -1,4 +1,4 @@
-# Ourjong for Android
+# SlothLynx for Android
 
 A small native shell around the web game in `apps/client`, which it carries inside the APK:
 fully offline, no permissions at all, and the hand in progress survives turning the tablet.

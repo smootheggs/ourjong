@@ -30,7 +30,7 @@ android {
         targetSdk = 35
         versionCode = versionCodeOf(appVersion)
         versionName = appVersion
-        manifestPlaceholders["appLabel"] = "Ourjong"
+        manifestPlaceholders["appLabel"] = "SlothLynx"
     }
 
     // Signed with your private key from the SLOTH_KEYSTORE_* secrets, so only you can publish an
@@ -64,7 +64,7 @@ android {
         }
         debug {
             applicationIdSuffix = ".debug"
-            manifestPlaceholders["appLabel"] = "Ourjong Dev"
+            manifestPlaceholders["appLabel"] = "SlothLynx Dev"
             signingConfig = signingConfigs.getByName("debug")
         }
     }

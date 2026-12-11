@@ -1,8 +1,12 @@
-# Ourjong
+# SlothLynx
 
-A game hall for one tablet or phone, fully offline: mahjong (Hong Kong Old Style and Taiwanese 16-tile),
-Rummy Tiles, and Game Night (helpers for the board games on your table, and party games to pass
-around). No account, no ads, no network.
+A game hall for one tablet or phone, fully offline: mahjong (Hong Kong Old Style, Taiwanese 16-tile
+and Japanese Riichi), chess, go, Rummy Tiles, and Game Night (helpers for the board games on your
+table, and party games to pass around). No account, no ads, no network.
+
+SlothLynx was called Ourjong until 2.1. The package id (`app.ourjong`), the release tags
+(`ourjong-v<version>`), the `@ourjong/*` workspaces and the `ourjong.*` storage keys keep the old
+name on purpose: changing them would break updates through Obtainium and saved settings.
 
 ## The repository
 
@@ -36,4 +40,4 @@ The version lives in `apps/client/package.json`; the About screen, the PWA and t
 Every push to `main` builds the APK on GitHub Actions (`.github/workflows/android.yml`). With
 the `SLOTH_KEYSTORE_B64` and `SLOTH_KEYSTORE_PASSWORD` secrets set, the build is signed with your
 key and published as a release (`ourjong-v<version>`) for Obtainium; without them CI makes the
-debug build (Ourjong Dev) and publishes nothing.
+debug build (SlothLynx Dev) and publishes nothing.

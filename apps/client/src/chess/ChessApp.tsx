@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
 import { agreeDraw, current, fromUci, move as playMove, moveList, newGame, openingName, resign, takeBack, timeOut, toPgn, toFen } from "@ourjong/chess";
 import type { ChessLevel, Game, Move, Side } from "@ourjong/chess";
 import { getSettings } from "../settings";
 import { chime, haptic } from "../feedback";
 import { clack } from "../sfx";
-import { Coin, Glass, GlassButton, GoldButton, Screen, SectionLabel, Segmented, TextButton, Toggle } from "../ui/kit";
-import { CREAM, GOLD_DEEP, GOLD_GRADIENT, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
+import { Coin } from "../ui/kit";
+import { GOLD_GRADIENT, INK, INK_DIM, SANS } from "../ui/theme";
+import { BoardStage } from "../ui/BoardStage";
+import { GameMenu, MenuChoice, MenuToggle } from "../ui/GameMenu";
+import { Panel, PanelButton, PanelLink, PanelLinks, RuleList } from "../ui/Panel";
+import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/TableParts";
 import { ChessBoard, kindOf } from "./ChessBoard";
 import { PieceIcon } from "./Pieces";
 import { askBot } from "./botClient";
 import { CLOCK_CHOICES, formatClock, newClock, press, remaining, resume, stop } from "./clock";
 import type { ChessClock, ClockChoice } from "./clock";
 
-const LEVEL_NAMES: Record<ChessLevel, string> = { 1: "Novice", 2: "Intermediate", 3: "Expert" };
+const LEVEL_NAMES: Record<ChessLevel, string> = {
+  1: "Novice",
+  2: "Intermediate",
+  3: "Expert",
+};
 
 interface ChessSetup {
   readonly opponent: "bot" | "person";
@@ -39,7 +46,13 @@ interface Match {
  * without a clock. The game lives in memory, like the other tables.
  */
 export function ChessApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
-  const [setup, setSetup] = useState<ChessSetup>(() => ({ opponent: "bot", level: getSettings().botLevel as ChessLevel, colour: "w", clock: "none", flip: false }));
+  const [setup, setSetup] = useState<ChessSetup>(() => ({
+    opponent: "bot",
+    level: getSettings().botLevel as ChessLevel,
+    colour: "w",
+    clock: "none",
+    flip: false,
+  }));
   const [match, setMatch] = useState<Match | null>(null);
   const [view, setView] = useState<"setup" | "board">("setup");
   const [thinking, setThinking] = useState(false);
@@ -61,7 +74,13 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   const start = (s: ChessSetup = setup) => {
     const you: Side | null = s.opponent === "person" ? null : s.colour === "random" ? (Math.random() < 0.5 ? "w" : "b") : s.colour;
     const choice = CLOCK_CHOICES.find((c) => c.id === s.clock)!;
-    setMatch({ game: newGame(), you, level: s.level, clock: choice.minutes > 0 ? newClock(choice.minutes, choice.increment) : null, flip: s.flip });
+    setMatch({
+      game: newGame(),
+      you,
+      level: s.level,
+      clock: choice.minutes > 0 ? newClock(choice.minutes, choice.increment) : null,
+      flip: s.flip,
+    });
     setHint(null);
     setNote(null);
     setConfirm(null);
@@ -92,7 +111,12 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
     const token = ++ask.current;
     setThinking(true);
     const started = Date.now();
-    void askBot({ kind: "move", fen: toFen(pos), level: match.level, seed: `${started}-${match.game.moves.length}` }).then((reply) => {
+    void askBot({
+      kind: "move",
+      fen: toFen(pos),
+      level: match.level,
+      seed: `${started}-${match.game.moves.length}`,
+    }).then((reply) => {
       if (token !== ask.current) return; // the game moved on (undo, new game, left)
       const wait = Math.max(0, 450 - (Date.now() - started)); // never instant: people like to see it come
       setTimeout(() => {
@@ -120,7 +144,15 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
     if (!match?.clock || !match.clock.running || match.game.ending) return;
     const side = match.clock.running;
     if (remaining(match.clock, side, now) <= 0) {
-      setMatch((mt) => (mt ? { ...mt, game: timeOut(mt.game, side), clock: mt.clock ? stop(mt.clock, Date.now()) : null } : mt));
+      setMatch((mt) =>
+        mt
+          ? {
+              ...mt,
+              game: timeOut(mt.game, side),
+              clock: mt.clock ? stop(mt.clock, Date.now()) : null,
+            }
+          : mt,
+      );
       chime();
     }
   }, [now, match]);
@@ -157,9 +189,10 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
     if (game.ending || pos.turn !== side) return parts[0]!;
     parts.push(thinking && side === botSide ? "thinking…" : "to move");
     if (isCheck(game)) parts.push("check!");
-    if (hint && side !== botSide) parts.push(hint.reason);
     return parts.join(" · ");
   };
+  // The opening's name rides on Black's bar (or White's, when Black is at the bottom... whichever is on top).
+  const subOf = (side: Side) => (side === top && opening ? `${status(side)} · ${opening}` : status(side));
 
   const undo = () => {
     ask.current++;
@@ -184,7 +217,16 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
     }
     setNote("The bot is thinking about your offer…");
     void askBot({ kind: "draw", fen: toFen(pos), side: botSide! }).then((r) => {
-      if (r.accept) setMatch((mt) => (mt ? { ...mt, game: agreeDraw(mt.game), clock: mt.clock ? stop(mt.clock, Date.now()) : null } : mt));
+      if (r.accept)
+        setMatch((mt) =>
+          mt
+            ? {
+                ...mt,
+                game: agreeDraw(mt.game),
+                clock: mt.clock ? stop(mt.clock, Date.now()) : null,
+              }
+            : mt,
+        );
       else setNote("The bot declines: it likes its position.");
     });
   };
@@ -200,74 +242,210 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
 
   const clockOf = (side: Side) => (match.clock ? remaining(match.clock, side, now) : null);
 
-  return (
-    <Screen felt="table" maxWidth={1240} label="Chess">
-      <style>{CHESS_CSS}</style>
-      <div className="chess-layout">
-        <div className="chess-board-col">
-          <PlayerBar side={top} name={nameOf(top)} sub={top === "b" && opening ? `${status(top)} · ${opening}` : status(top)} clock={clockOf(top)} live={match.clock?.running === top} onCoin={() => setView("setup")} coin />
-          <ChessBoard pos={pos} flipped={bottom === "b"} canMove={yourTurn && !thinking} lastMove={lastMove} hint={hint?.move ?? null} onMove={apply} />
-          <PlayerBar side={bottom} name={nameOf(bottom)} sub={bottom === "w" && opening && top !== "b" ? `${status(bottom)} · ${opening}` : status(bottom)} clock={clockOf(bottom)} live={match.clock?.running === bottom} />
-        </div>
-        <div className="chess-side-col">
-          <Glass style={{ padding: "12px 18px" }} label="Moves">
-            <span style={{ fontSize: 12, letterSpacing: "1.3px", color: INK_DIM, fontWeight: 600 }}>MOVES</span>
-            <p aria-live="polite" style={{ margin: "6px 0 0", fontSize: 15, lineHeight: 1.6, maxHeight: 160, overflowY: "auto", wordSpacing: 2 }}>
-              {game.moves.length === 0 ? <span style={{ color: INK_DIM }}>White to start{opening ? "" : ""}</span> : <MoveText text={moveList(game)} />}
-            </p>
-          </Glass>
-          {note && (
-            <p role="status" style={{ margin: 0, fontSize: 14, color: "#ffe3a1" }}>
-              {note}
-            </p>
-          )}
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-            <Pill onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === "b")}>
-              Undo
-            </Pill>
-            <Pill onClick={offerDraw} disabled={!!game.ending || game.moves.length < 2}>
-              Offer a draw
-            </Pill>
-            <Pill onClick={() => setConfirm("resign")} disabled={!!game.ending}>
-              Resign
-            </Pill>
-            <span style={{ flex: 1 }} />
-            <Pill onClick={showPlan} disabled={!yourTurn || thinking} gold>
-              Coach: show a plan
-            </Pill>
-          </div>
-          <div style={{ display: "flex", gap: 8 }}>
-            <TextButton onClick={() => setView("setup")}>New game</TextButton>
-            <TextButton onClick={onExit}>Game Hall</TextButton>
-          </div>
-        </div>
-      </div>
-
-      {confirm && !game.ending && (
-        <Dialog label={confirm === "resign" ? "Resign?" : "Accept a draw?"} onClose={() => setConfirm(null)}>
-          <p style={{ margin: 0, fontSize: 16 }}>
-            {confirm === "resign" ? `${pass ? (pos.turn === "w" ? "White" : "Black") : "You"} resign${pass ? "s" : ""} this game?` : `${pos.turn === "w" ? "Black" : "White"}, ${pos.turn === "w" ? "White" : "Black"} offers a draw. Accept?`}
-          </p>
-          <div style={{ display: "flex", gap: 8 }}>
-            <GlassButton style={{ flex: 1 }} onClick={() => setConfirm(null)}>
-              {confirm === "resign" ? "Keep playing" : "Decline"}
-            </GlassButton>
-            <GoldButton
-              style={{ flex: 1 }}
-              onClick={() => {
-                const side = pass ? pos.turn : match.you!;
-                setMatch((mt) => (mt ? { ...mt, game: confirm === "resign" ? resign(mt.game, side) : agreeDraw(mt.game), clock: mt.clock ? stop(mt.clock, Date.now()) : null } : mt));
-                setConfirm(null);
+  const seat = (side: Side) => {
+    const clock = clockOf(side);
+    const live = match.clock?.running === side;
+    return (
+      <SeatBar
+        icon={<PieceIcon kind="k" white={side === "w"} />}
+        name={nameOf(side)}
+        sub={subOf(side)}
+        active={!game.ending && pos.turn === side}
+        label={`${nameOf(side)}, ${side === "w" ? "White" : "Black"}`}
+        right={
+          clock !== null ? (
+            <span
+              role="timer"
+              aria-label={`${nameOf(side)}'s clock ${formatClock(clock)}`}
+              style={{
+                minWidth: 88,
+                padding: "8px 12px",
+                borderRadius: 12,
+                textAlign: "center",
+                fontFamily: SANS,
+                fontSize: 22,
+                fontWeight: 700,
+                fontVariantNumeric: "tabular-nums",
+                background: live ? GOLD_GRADIENT : "rgba(0,0,0,0.4)",
+                color: live ? "#2a1a08" : clock < 20_000 ? "#fca5a5" : INK,
               }}
             >
-              {confirm === "resign" ? "Resign" : "Accept the draw"}
-            </GoldButton>
-          </div>
-        </Dialog>
-      )}
+              {formatClock(clock)}
+            </span>
+          ) : undefined
+        }
+      />
+    );
+  };
 
-      {game.ending && <EndCard match={match} nameOf={nameOf} onRematch={() => start({ ...setup, colour: match.you === "w" ? "b" : match.you === "b" ? "w" : setup.colour })} onUndo={undo} onSetup={() => setView("setup")} onHall={onExit} />}
-    </Screen>
+  const corner = <Coin glyph="♞" size={52} onClick={() => setView("setup")} label="Chess menu" />;
+  const message = hint ? (
+    <>
+      <strong style={{ color: "#ffe3a1" }}>Coach.</strong> {hint.reason}.
+    </>
+  ) : (
+    note
+  );
+
+  const confirmCard = confirm && !game.ending && (
+    <ConfirmCard
+      kind={confirm}
+      pass={pass}
+      turn={pos.turn}
+      onCancel={() => setConfirm(null)}
+      onConfirm={() => {
+        const side = pass ? pos.turn : match.you!;
+        const kind = confirm;
+        setMatch((mt) =>
+          mt
+            ? {
+                ...mt,
+                game: kind === "resign" ? resign(mt.game, side) : agreeDraw(mt.game),
+                clock: mt.clock ? stop(mt.clock, Date.now()) : null,
+              }
+            : mt,
+        );
+        setConfirm(null);
+      }}
+    />
+  );
+  const endCard = game.ending && (
+    <EndCard
+      match={match}
+      nameOf={nameOf}
+      onRematch={() =>
+        start({
+          ...setup,
+          colour: match.you === "w" ? "b" : match.you === "b" ? "w" : setup.colour,
+        })
+      }
+      onUndo={undo}
+      onSetup={() => setView("setup")}
+      onHall={onExit}
+    />
+  );
+
+  return (
+    <>
+      <BoardStage
+        label="Chess"
+        options={{
+          reserve: (w) => (w < 560 ? 430 : 360),
+          compactReserve: 300,
+          sideMin: 300,
+          sideMax: 440,
+          gap: 16,
+          minBoard: 220,
+        }}
+      >
+        {(L) => {
+          const board = (
+            <div style={{ width: L.board, height: L.board, flex: "none" }}>
+              <ChessBoard pos={pos} flipped={bottom === "b"} canMove={yourTurn && !thinking} lastMove={lastMove} hint={hint?.move ?? null} onMove={apply} />
+            </div>
+          );
+          const c = L.compact;
+          const movesText = moveList(game);
+          const panel = (
+            <>
+              <InfoCard label="Moves" live compact={c} style={c ? undefined : { flex: "1 1 auto", minHeight: 76 }}>
+                {c && message ? (
+                  <span role="status" style={{ color: hint ? INK : "#ffe3a1" }}>
+                    {message}
+                  </span>
+                ) : game.moves.length === 0 ? (
+                  <span style={{ color: INK_DIM }}>White to start</span>
+                ) : (
+                  <MoveText text={c ? movesText.split(" ").slice(-6).join(" ") : movesText} />
+                )}
+                {!c && message && (
+                  <p role="status" style={{ margin: "8px 0 0", paddingTop: 8, borderTop: "1px solid rgba(244,239,224,0.12)", color: hint ? INK : "#ffe3a1" }}>
+                    {message}
+                  </p>
+                )}
+              </InfoCard>
+              <ButtonRow compact={c}>
+                <TableButton onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === "b")}>
+                  Undo
+                </TableButton>
+                <TableButton onClick={offerDraw} disabled={!!game.ending || game.moves.length < 2} label={c ? "Offer a draw" : undefined}>
+                  {c ? "Draw" : "Offer a draw"}
+                </TableButton>
+                <TableButton onClick={() => setConfirm("resign")} disabled={!!game.ending}>
+                  Resign
+                </TableButton>
+                <TableButton onClick={showPlan} disabled={!yourTurn || thinking} gold>
+                  Coach
+                </TableButton>
+              </ButtonRow>
+              <TableLinks
+                links={[
+                  { label: "New game", onClick: () => setView("setup") },
+                  { label: "Game Hall", onClick: onExit },
+                ]}
+              />
+            </>
+          );
+          const topRow = (
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                gap: 12,
+                flex: "none",
+              }}
+            >
+              {corner}
+              <div style={{ flex: 1, minWidth: 0 }}>{seat(top)}</div>
+            </div>
+          );
+          return L.mode === "portrait" ? (
+            <div
+              style={{
+                width: L.board,
+                maxHeight: "100%",
+                display: "flex",
+                flexDirection: "column",
+                gap: 12,
+                minHeight: 0,
+              }}
+            >
+              {topRow}
+              {board}
+              <div style={{ flex: "none" }}>{seat(bottom)}</div>
+              {panel}
+            </div>
+          ) : (
+            <div
+              style={{
+                display: "flex",
+                gap: 16,
+                height: L.board,
+                maxWidth: "100%",
+              }}
+            >
+              {board}
+              <div
+                style={{
+                  width: L.panel,
+                  display: "flex",
+                  flexDirection: "column",
+                  gap: 12,
+                  minHeight: 0,
+                  overflowY: "auto",
+                }}
+              >
+                {topRow}
+                {panel}
+                <div style={{ marginTop: "auto", flex: "none" }}>{seat(bottom)}</div>
+              </div>
+            </div>
+          );
+        }}
+      </BoardStage>
+      {confirmCard}
+      {endCard}
+    </>
   );
 }
 
@@ -275,43 +453,58 @@ function isCheck(game: Game): boolean {
   return /[+#]$/.test(game.moves[game.moves.length - 1]?.san ?? "");
 }
 
-/** The move list, the latest move in gold. */
+/** The move list: numbers dimmed, the latest move in gold. */
 function MoveText({ text }: { text: string }) {
   const parts = text.split(" ");
   return (
-    <>
+    <span>
       {parts.map((p, i) => (
         <span key={i} style={i === parts.length - 1 ? { color: "#ffd978", fontWeight: 700 } : /^\d+\./.test(p) ? { color: INK_DIM } : undefined}>
-          {p}{" "}
+          {p}
+          {i < parts.length - 1 ? " " : ""}
         </span>
       ))}
-    </>
+    </span>
   );
 }
 
-function PlayerBar({ side, name, sub, clock, live, coin, onCoin }: { side: Side; name: string; sub: string; clock: number | null; live: boolean; coin?: boolean; onCoin?: () => void }) {
+function ConfirmCard({ kind, pass, turn, onCancel, onConfirm }: { kind: "resign" | "draw"; pass: boolean; turn: Side; onCancel: () => void; onConfirm: () => void }) {
+  const mover = turn === "w" ? "White" : "Black";
+  const other = turn === "w" ? "Black" : "White";
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-      {coin && <Coin glyph="♞" size={52} onClick={onCoin} label="Chess menu" />}
-      <div style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 12, padding: "8px 10px 8px 12px", borderRadius: 18, background: "linear-gradient(180deg, rgba(20,40,34,0.82), rgba(8,20,16,0.82))", border: "1px solid rgba(255,255,255,0.10)" }}>
-        <span style={{ width: 38, height: 38, borderRadius: "50%", background: "rgba(0,0,0,0.3)", display: "flex", alignItems: "center", justifyContent: "center", padding: 5, boxSizing: "border-box", flex: "none" }}>
-          <PieceIcon kind="k" white={side === "w"} />
-        </span>
-        <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
-          <span style={{ fontSize: 16, fontWeight: 600 }}>{name}</span>
-          <span style={{ fontSize: 13, color: INK_DIM, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{sub}</span>
-        </span>
-        {clock !== null && (
-          <span role="timer" aria-label={`${name}'s clock ${formatClock(clock)}`} style={{ minWidth: 92, padding: "8px 14px", borderRadius: 12, textAlign: "center", fontFamily: SANS, fontSize: 22, fontWeight: 700, fontVariantNumeric: "tabular-nums", background: live ? GOLD_GRADIENT : "rgba(0,0,0,0.4)", color: live ? "#2a1a08" : clock < 20_000 ? "#fca5a5" : INK }}>
-            {formatClock(clock)}
-          </span>
-        )}
-      </div>
-    </div>
+    <Panel
+      label={kind === "resign" ? "Resign?" : "Accept a draw?"}
+      glyph="♞"
+      title={kind === "resign" ? "Resign this game?" : `${other}, accept a draw?`}
+      subtitle={kind === "resign" ? (pass ? `${mover} resigns, and ${other} wins.` : "The bot wins, and you can start again.") : `${mover} offers a draw.`}
+      onDismiss={onCancel}
+      actions={
+        <>
+          <PanelButton variant="pass" onClick={onCancel}>
+            {kind === "resign" ? "Keep playing" : "Decline"}
+          </PanelButton>
+          <PanelButton onClick={onConfirm}>{kind === "resign" ? "Resign" : "Accept the draw"}</PanelButton>
+        </>
+      }
+    />
   );
 }
 
-function EndCard({ match, nameOf, onRematch, onUndo, onSetup, onHall }: { match: Match; nameOf: (s: Side) => string; onRematch: () => void; onUndo: () => void; onSetup: () => void; onHall: () => void }) {
+function EndCard({
+  match,
+  nameOf,
+  onRematch,
+  onUndo,
+  onSetup,
+  onHall,
+}: {
+  match: Match;
+  nameOf: (s: Side) => string;
+  onRematch: () => void;
+  onUndo: () => void;
+  onSetup: () => void;
+  onHall: () => void;
+}) {
   const end = match.game.ending!;
   const [copied, setCopied] = useState(false);
   const winner: Side | null = end.result === "1-0" ? "w" : end.result === "0-1" ? "b" : null;
@@ -328,132 +521,152 @@ function EndCard({ match, nameOf, onRematch, onUndo, onSetup, onHall }: { match:
     "time vs. insufficient material": "a flag fell, but the other side couldn't mate",
   };
   return (
-    <Dialog label="Game over">
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <Coin glyph="♞" size={52} />
-        <div>
-          <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 28, color: CREAM }}>{title}</h2>
-          <p style={{ margin: "2px 0 0", fontSize: 14, color: INK_DIM }}>
-            {end.result} · {how[end.reason]} · {Math.ceil(match.game.moves.length / 2)} moves
-          </p>
-        </div>
-      </div>
-      <GoldButton onClick={onRematch}>{match.you ? "Rematch, colours swapped" : "Play again"}</GoldButton>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-        <TextButton
-          onClick={() => {
-            const pgn = toPgn(match.game, { white: nameOf("w"), black: nameOf("b") });
-            void navigator.clipboard?.writeText(pgn).then(() => setCopied(true), () => setCopied(false));
-          }}
-        >
-          {copied ? "PGN copied" : "Copy PGN"}
-        </TextButton>
-        {match.you !== null && (end.reason === "checkmate" || end.reason === "stalemate" || end.reason === "repetition") && <TextButton onClick={onUndo}>Take back and play on</TextButton>}
-        <TextButton onClick={onSetup}>New game</TextButton>
-        <TextButton onClick={onHall}>Game Hall</TextButton>
-      </div>
-    </Dialog>
-  );
-}
-
-function Dialog({ label, children, onClose }: { label: string; children: ReactNode; onClose?: () => void }) {
-  return (
-    <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => onClose && e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(4,14,10,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18, fontFamily: SANS, color: INK }}>
-      <Glass style={{ width: "min(460px, 100%)", padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>{children}</Glass>
-    </div>
-  );
-}
-
-function Pill({ children, onClick, disabled, gold }: { children: ReactNode; onClick: () => void; disabled?: boolean; gold?: boolean }) {
-  const style: CSSProperties = {
-    height: 46,
-    padding: "0 18px",
-    borderRadius: 999,
-    border: `1px solid ${gold ? GOLD_DEEP : "rgba(255,255,255,0.16)"}`,
-    background: gold ? "rgba(242,177,52,0.14)" : "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02))",
-    color: gold ? "#ffe3a1" : INK,
-    fontFamily: SANS,
-    fontSize: 15,
-    fontWeight: 500,
-    cursor: disabled ? "default" : "pointer",
-    opacity: disabled ? 0.45 : 1,
-    whiteSpace: "nowrap",
-  };
-  return (
-    <button type="button" className="ojk-btn" onClick={onClick} disabled={disabled} style={style}>
-      {children}
-    </button>
-  );
-}
-
-/* ---------- Setup ---------- */
-
-function ChessSetupScreen({ setup, onSetup, onStart, onHall, onResume }: { setup: ChessSetup; onSetup: (s: ChessSetup) => void; onStart: () => void; onHall: () => void; onResume: (() => void) | null }) {
-  const set = (patch: Partial<ChessSetup>) => onSetup({ ...setup, ...patch });
-  return (
-    <Screen label="Chess" maxWidth={560}>
-      <header style={{ display: "flex", alignItems: "center", minHeight: 56 }}>
-        <TextButton onClick={onHall} label="Back to the Game Hall" style={{ color: INK, fontWeight: 600 }}>
-          ‹ Game Hall
-        </TextButton>
-      </header>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center" }}>
-        <Coin glyph="♞" size={84} />
-        <h1 style={{ margin: "12px 0 0", fontFamily: SERIF, fontSize: "clamp(32px, 7vw, 44px)", fontWeight: 700, color: CREAM }}>Chess</h1>
-        <p style={{ margin: 0, fontSize: 15, color: INK_DIM }}>Every rule, a clock if you want one, and a coach for when you're stuck.</p>
-      </div>
-
-      <SectionLabel>Opponent</SectionLabel>
-      <Segmented<ChessSetup["opponent"]>
-        label="Opponent"
-        value={setup.opponent}
-        onChange={(opponent) => set({ opponent })}
-        choices={[
-          { value: "bot", label: "A bot" },
-          { value: "person", label: "Pass & Play" },
-        ]}
-      />
-      {setup.opponent === "bot" ? (
+    <Panel
+      label="Game over"
+      glyph="♞"
+      title={title}
+      subtitle={`${end.result} · ${how[end.reason]} · ${Math.ceil(match.game.moves.length / 2)} moves`}
+      actions={
         <>
-          <SectionLabel>Bot strength</SectionLabel>
-          <Segmented<ChessLevel> label="Bot strength" value={setup.level} onChange={(level) => set({ level })} choices={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVEL_NAMES[l] }))} />
-          <SectionLabel>You play</SectionLabel>
-          <Segmented<ChessSetup["colour"]>
-            label="You play"
-            value={setup.colour}
-            onChange={(colour) => set({ colour })}
-            choices={[
-              { value: "w", label: "White" },
-              { value: "b", label: "Black" },
-              { value: "random", label: "Either" },
+          <PanelButton
+            variant="pass"
+            onClick={() => {
+              const pgn = toPgn(match.game, {
+                white: nameOf("w"),
+                black: nameOf("b"),
+              });
+              void navigator.clipboard?.writeText(pgn).then(
+                () => setCopied(true),
+                () => setCopied(false),
+              );
+            }}
+          >
+            {copied ? "PGN copied" : "Copy PGN"}
+          </PanelButton>
+          <PanelButton onClick={onRematch}>{match.you ? "Rematch" : "Play again"}</PanelButton>
+        </>
+      }
+    >
+      <PanelLinks>
+        {match.you !== null && (end.reason === "checkmate" || end.reason === "stalemate" || end.reason === "repetition") && <PanelLink onClick={onUndo}>Take back and play on</PanelLink>}
+        <PanelLink onClick={onSetup}>New game</PanelLink>
+        <PanelLink onClick={onHall}>Game Hall</PanelLink>
+      </PanelLinks>
+    </Panel>
+  );
+}
+
+const CLOCK_TAGLINES: Record<ClockChoice, string> = {
+  none: "Every rule, no clock",
+  "5+0": "Blitz · five minutes each",
+  "10+5": "Rapid · ten minutes, five seconds a move",
+  "15+10": "Rapid · fifteen minutes, ten seconds a move",
+};
+
+const LEVEL_HINTS: Record<ChessLevel, string> = {
+  1: "Plays fast and misses tactics: good for learning",
+  2: "Looks a few moves ahead and takes what you leave",
+  3: "Thinks deepest and punishes mistakes",
+};
+
+function ChessSetupScreen({
+  setup,
+  onSetup,
+  onStart,
+  onHall,
+  onResume,
+}: {
+  setup: ChessSetup;
+  onSetup: (s: ChessSetup) => void;
+  onStart: () => void;
+  onHall: () => void;
+  onResume: (() => void) | null;
+}) {
+  const set = (patch: Partial<ChessSetup>) => onSetup({ ...setup, ...patch });
+  const [rules, setRules] = useState(false);
+  return (
+    <>
+      <GameMenu
+        label="Chess"
+        glyph="♞"
+        title="Chess"
+        tagline={CLOCK_TAGLINES[setup.clock]}
+        primary={
+          <MenuChoice<ClockChoice>
+            label="Clock"
+            showLabel={false}
+            value={setup.clock}
+            onChange={(clock) => set({ clock })}
+            options={CLOCK_CHOICES.map((c) => ({
+              value: c.id,
+              label: c.label,
+            }))}
+          />
+        }
+        startLabel="Start Game"
+        onStart={onStart}
+        onResume={onResume}
+        onHall={onHall}
+        links={[{ label: "How it plays", onClick: () => setRules(true) }]}
+      >
+        <MenuChoice<ChessSetup["opponent"]>
+          label="Opponent"
+          showLabel={false}
+          value={setup.opponent}
+          onChange={(opponent) => set({ opponent })}
+          options={[
+            { value: "bot", label: "Local Play", hint: "You against the bot" },
+            {
+              value: "person",
+              label: "Pass & Play",
+              hint: "Two people, one board",
+            },
+          ]}
+        />
+        {setup.opponent === "bot" ? (
+          <>
+            <MenuChoice<ChessLevel>
+              label="AI difficulty"
+              value={setup.level}
+              onChange={(level) => set({ level })}
+              options={([1, 2, 3] as const).map((l) => ({
+                value: l,
+                label: LEVEL_NAMES[l],
+                hint: LEVEL_HINTS[l],
+              }))}
+              showHint
+            />
+            <MenuChoice<ChessSetup["colour"]>
+              label="You play"
+              value={setup.colour}
+              onChange={(colour) => set({ colour })}
+              options={[
+                { value: "w", label: "White" },
+                { value: "b", label: "Black" },
+                { value: "random", label: "Either" },
+              ]}
+            />
+          </>
+        ) : (
+          <div style={{ marginTop: 10 }}>
+            <MenuToggle label="Turn the board for each player" checked={setup.flip} onChange={(flip) => set({ flip })} />
+          </div>
+        )}
+      </GameMenu>
+      {rules && (
+        <Panel label="How chess plays" glyph="♞" title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
+          <RuleList
+            items={[
+              "Tap a piece to see where it can go (dots), then tap a square, or drag it there.",
+              "Every rule is in: castling, en passant, promotion, check, mate and stalemate, the fifty-move rule and threefold repetition.",
+              "With a clock, yours runs while you think; the increment is added after each move.",
+              "Undo takes back your move and the bot's answer. The coach shows the bot's best move and why.",
             ]}
           />
-        </>
-      ) : (
-        <Glass as="div" style={{ padding: "4px 16px", marginTop: 10 }}>
-          <Toggle label="Turn the board for each player" hint="For playing across the table; off when you sit side by side" checked={setup.flip} onChange={(flip) => set({ flip })} />
-        </Glass>
+        </Panel>
       )}
-      <SectionLabel>Clock</SectionLabel>
-      <Segmented<ClockChoice> label="Clock" value={setup.clock} onChange={(clock) => set({ clock })} choices={CLOCK_CHOICES.map((c) => ({ value: c.id, label: c.label }))} />
-
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 24 }}>
-        <GoldButton onClick={onStart}>Start</GoldButton>
-        {onResume && <GlassButton onClick={onResume}>Back to the game in progress</GlassButton>}
-      </div>
-    </Screen>
+    </>
   );
 }
-
-const CHESS_CSS = `
-.chess-layout { display: flex; flex-direction: column; gap: 14px; max-width: 760px; margin: 0 auto; }
-.chess-board-col { display: flex; flex-direction: column; gap: 12px; container-type: inline-size; }
-.chess-side-col { display: flex; flex-direction: column; gap: 12px; }
-@media (min-aspect-ratio: 5/4) {
-  .chess-layout { flex-direction: row; max-width: none; align-items: flex-start; }
-  .chess-board-col { width: min(calc(100dvh - 210px), 62vw); flex: none; }
-  .chess-side-col { flex: 1; min-width: 260px; padding-top: 64px; }
-}
-`;
 
 export { kindOf };

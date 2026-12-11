@@ -83,7 +83,7 @@ export function toSgf(g: GoGame, names: { black?: string; white?: string } = {})
     return p === PASS ? `;${tag}[]` : `;${tag}[${letter(p % g.size)}${letter(Math.floor(p / g.size))}]`;
   });
   const result = g.ending ? `RE[${resultText(g.ending)}]` : "";
-  return `(;GM[1]FF[4]CA[UTF-8]AP[Ourjong]SZ[${g.size}]KM[${g.komi}]RU[Chinese]PB[${names.black ?? "Black"}]PW[${names.white ?? "White"}]${result}${nodes.join("")})`;
+  return `(;GM[1]FF[4]CA[UTF-8]AP[SlothLynx]SZ[${g.size}]KM[${g.komi}]RU[Chinese]PB[${names.black ?? "Black"}]PW[${names.white ?? "White"}]${result}${nodes.join("")})`;
 }
 
 /** "D4", "pass": the last few moves as words, for the move list. */

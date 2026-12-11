@@ -63,6 +63,8 @@ import { useSession } from "../session";
 import { DiceRoll } from "./Dice";
 import type { DiceAction, DiceFlowState } from "../diceFlow";
 import { TileView } from "./TileView";
+import { OVERLAY_CSS } from "../ui/overlay";
+import { Panel } from "../ui/Panel";
 
 export interface GameTableProps {
   /** The game to draw. Local play: the real state. Online: the server's sanitized view. */
@@ -1124,77 +1126,30 @@ function ResultCard({
   className?: string;
   children?: ReactNode;
 }) {
-  const scrim = useRef<HTMLDivElement | null>(null);
-  const fit = useRef<HTMLDivElement | null>(null);
-  const panel = useRef<HTMLDivElement | null>(null);
-  useFitToScreen(scrim, fit, panel);
   return (
-    <div ref={scrim} className="ourjong-scrim" role="dialog" aria-modal="true" aria-label={label}>
-      <div ref={fit} className="ourjong-fit">
-      <div ref={panel} className={`ourjong-panel ourjong-glass${className ? ` ${className}` : ""}`}>
-        <div className="ourjong-panel-head">
-          {glyph && (
-            <div className="ourjong-panel-glyph" aria-hidden="true">
-              {glyph}
-            </div>
-          )}
-          <h2 className="ourjong-panel-title">{title}</h2>
-          {subtitle && <p className="ourjong-panel-sub">{subtitle}</p>}
-        </div>
-        {children}
-        <div className="ourjong-panel-foot">
-          {note && <p className="ourjong-panel-note">{note}</p>}
-          <div className="ourjong-panel-actions">
-            {secondaryLabel && onSecondary && (
-              <ActionButton variant="pass" onClick={onSecondary}>
-                {secondaryLabel}
-              </ActionButton>
-            )}
-            <ActionButton variant="next" onClick={onAction}>
-              {actionLabel}
+    <Panel
+      label={label}
+      glyph={glyph}
+      title={title}
+      subtitle={subtitle}
+      note={note}
+      className={className}
+      actions={
+        <>
+          {secondaryLabel && onSecondary && (
+            <ActionButton variant="pass" onClick={onSecondary}>
+              {secondaryLabel}
             </ActionButton>
-          </div>
-        </div>
-      </div>
-      </div>
-    </div>
+          )}
+          <ActionButton variant="next" onClick={onAction}>
+            {actionLabel}
+          </ActionButton>
+        </>
+      }
+    >
+      {children}
+    </Panel>
   );
-}
-
-/**
- * No pop-up ever scrolls. The card wraps and shrinks first (see the CSS); if its content is still
- * taller or wider than the screen allows (a long winning hand on a short phone), this shrinks the
- * whole card just enough to fit. It measures the card's own layout size, which a scale does not
- * change, so there is no feedback loop.
- */
-function useFitToScreen(
-  scrim: { current: HTMLElement | null },
-  fit: { current: HTMLElement | null },
-  panel: { current: HTMLElement | null },
-) {
-  useLayoutEffect(() => {
-    const outer = scrim.current;
-    const wrap = fit.current;
-    const card = panel.current;
-    if (!outer || !wrap || !card) return undefined;
-    const apply = () => {
-      const style = getComputedStyle(outer);
-      const availH = outer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom);
-      const availW = outer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
-      const byHeight = card.offsetHeight > 0 ? availH / card.offsetHeight : 1;
-      const byWidth = Math.min(
-        card.scrollWidth > card.clientWidth + 1 ? card.clientWidth / card.scrollWidth : 1,
-        card.offsetWidth > 0 ? availW / card.offsetWidth : 1,
-      );
-      const k = Math.max(0.5, Math.min(1, byHeight, byWidth));
-      wrap.style.setProperty("--oj-fit", k.toFixed(3));
-    };
-    apply();
-    const watch = new ResizeObserver(apply);
-    watch.observe(outer);
-    watch.observe(card);
-    return () => watch.disconnect();
-  }, [scrim, fit, panel]);
 }
 
 /** A risk reading, 0-100, as a small bar and a number. Green is safe, amber is careful, red is dangerous. */
@@ -3078,6 +3033,7 @@ export function GameTable({
 // rules mirror Tailwind utilities (transition-all duration-200 ease-in-out, hover:-translate-y-2,
 // hover:drop-shadow-xl, tracking-widest, ring-4) so they can be swapped for classes later.
 const TABLE_CSS = `
+${OVERLAY_CSS}
 /* ---- Layout: the table is a full-screen canvas. .ourjong-table fills whatever is left under
    the nav and is a size container, so everything sizes itself in container units (cqw / cqh)
    with no hard-coded reserves.
@@ -3112,65 +3068,6 @@ const TABLE_CSS = `
   height: auto !important;
   min-height: calc(var(--tm, var(--t)) * 1.06);
 }
-/* ---------- One overlay language: notices, the roll pill and the result cards ----------
-   Dark glass, one blur, one hairline, two radii (panel, and the smaller one that matches the
-   action buttons), one padding unit. Everything that floats over the table uses these. */
-.ourjong-glass {
-  --oj-radius: 20px;
-  --oj-radius-sm: max(14px, calc(var(--t, 44px) * 0.42));
-  --oj-pad: 20px;
-  --oj-gap: 12px;
-  --oj-glass: rgba(10, 28, 22, 0.78);
-  --oj-line: rgba(255, 255, 255, 0.14);
-  --oj-ink: #f4efe0;
-  --oj-ink-dim: rgba(244, 239, 224, 0.68);
-  --oj-gold: #ffd978;
-  -webkit-backdrop-filter: blur(14px) saturate(1.1);
-  backdrop-filter: blur(14px) saturate(1.1);
-  background: var(--oj-glass);
-  border: 1px solid var(--oj-line);
-  color: var(--oj-ink);
-  box-shadow: 0 14px 36px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.08);
-}
-.ourjong-scrim {
-  position: fixed; inset: 0; z-index: 10;
-  display: flex; align-items: center; justify-content: center;
-  padding: max(16px, var(--safe-top)) max(16px, var(--safe-right)) max(16px, var(--safe-bottom)) max(16px, var(--safe-left));
-  box-sizing: border-box;
-  overflow: hidden; overflow: clip; /* a pop-up never scrolls, in either direction (clip cannot even scroll by script) */
-  container: ojscrim / inline-size; /* the card sizes its contents to the screen (cqi, @container) */
-  background: rgba(3, 10, 8, 0.55);
-  -webkit-backdrop-filter: blur(4px); backdrop-filter: blur(4px);
-  animation: ourjong-scrim-in 220ms ease-out both;
-}
-/* Shrinks the whole card, only when wrapping was not enough (see useFitToScreen). */
-.ourjong-fit {
-  --oj-fit: 1;
-  display: flex; justify-content: center; align-items: center;
-  width: 100%; min-width: 0; max-width: 100%;
-  transform: scale(var(--oj-fit)); transform-origin: center;
-}
-.ourjong-panel {
-  width: 100%; max-width: min(420px, 100%); min-width: 0; box-sizing: border-box;
-  display: flex; flex-direction: column; align-items: center; text-align: center;
-  gap: var(--oj-gap);
-  padding: var(--oj-pad);
-  border-radius: var(--oj-radius);
-  overflow: hidden; overflow-wrap: anywhere;
-  animation: ourjong-panel-in 260ms cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
-}
-/* Nothing inside may be wider than the card; long things wrap instead of pushing it out. */
-.ourjong-panel > *, .ourjong-panel-head, .ourjong-panel-foot { min-width: 0; max-width: 100%; }
-.ourjong-score-hand > div { flex-wrap: wrap; justify-content: center; max-width: 100%; }
-/* The head of a card: glyph, title and subtitle share one centred stack with fixed rhythm. */
-.ourjong-panel-head { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 100%; }
-.ourjong-panel-glyph { font-family: "Noto Serif TC","Noto Serif CJK TC","PingFang TC","Hiragino Mincho ProN",serif; font-size: 2.6rem; font-weight: 900; line-height: 1; letter-spacing: 0; padding-left: 0; color: var(--oj-gold); margin-bottom: 4px; text-shadow: 0 2px 10px rgba(255,200,80,0.25); }
-.ourjong-panel-title { margin: 0; font-size: 1.3rem; font-weight: 800; line-height: 1.2; letter-spacing: 0.01em; text-wrap: balance; }
-.ourjong-panel-sub { margin: 0; font-size: 0.95rem; line-height: 1.4; color: var(--oj-ink-dim); text-wrap: balance; }
-.ourjong-panel-note { margin: 0; font-size: 0.85rem; line-height: 1.4; font-weight: 600; letter-spacing: 0.02em; color: var(--oj-ink-dim); text-wrap: balance; }
-.ourjong-panel-rule { width: 100%; height: 1px; border: 0; margin: 0; background: var(--oj-line); }
-.ourjong-panel-actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; width: 100%; min-width: 0; }
-.ourjong-panel-actions > * { min-width: 0; max-width: 100%; }
 /* The Coach warning: one sentence, then your tile beside the Coach's. */
 .ourjong-coach-compare { --tile-width: clamp(34px, 9vw, 46px); display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 10px; width: 100%; }
 .ourjong-coach-side { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; }
@@ -3201,20 +3098,7 @@ const TABLE_CSS = `
 .ourjong-risk-track { width: 100%; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.12); overflow: hidden; }
 .ourjong-risk-fill { height: 100%; border-radius: inherit; background: var(--risk); }
 .ourjong-risk-num { font-size: 0.9rem; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--risk); }
-.ourjong-panel-foot { display: flex; flex-direction: column; align-items: center; gap: 10px; width: 100%; padding-top: 4px; }
-@keyframes ourjong-scrim-in { from { opacity: 0; } to { opacity: 1; } }
-@keyframes ourjong-panel-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .ourjong-scrim, .ourjong-panel { animation: none; } }
-/* Narrow screens: tighter card, smaller type, buttons stacked full width instead of side by side. */
-@container ojscrim (max-width: 400px) {
-  .ourjong-glass { --oj-pad: 14px; --oj-gap: 10px; }
-  .ourjong-panel-title { font-size: 1.15rem; }
-  .ourjong-panel-sub { font-size: 0.88rem; }
-  .ourjong-panel-actions > * { flex: 1 1 100%; }
-}
 @media (max-height: 520px) {
-  .ourjong-glass { --oj-pad: 14px; --oj-gap: 8px; }
-  .ourjong-panel-glyph { font-size: 2rem; }
   /* The Coach card has the most to say: on a short screen it drops the glyph and shrinks its tiles. */
   .ourjong-panel-coach { max-width: min(520px, 100%); }
   .ourjong-panel-coach .ourjong-panel-glyph { display: none; }
@@ -3309,56 +3193,6 @@ const TABLE_CSS = `
   .ourjong-hand { flex-wrap: nowrap !important; }
 }
 
-/* Action buttons: glossy, tactile pills (Mahjong Soul style). */
-.ourjong-btn {
-  position: relative;
-  /* Strict centring: the label is a flex item of a flex box, so it sits dead centre both ways. */
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
-  box-sizing: border-box;
-  /* The one shape every action button shares. Variants below change colour and nothing else. */
-  --btn-h: max(44px, calc(var(--t, 44px) * 1.1));
-  --btn-radius: max(14px, calc(var(--t, 44px) * 0.42));
-  height: var(--btn-h);
-  min-height: var(--btn-h);
-  min-width: max(80px, calc(var(--t, 44px) * 2.4));
-  margin: 0;
-  padding: 0 calc(var(--t, 44px) * 0.7);
-  border: 1.5px solid rgba(255,255,255,0.6);
-  border-radius: var(--btn-radius);
-  font-family: "Inter", "SF Pro Display", "Segoe UI", "Helvetica Neue", Arial, system-ui, sans-serif;
-  font-size: max(0.92rem, calc(var(--t, 44px) * 0.36));
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.06em;
-  font-variant-numeric: tabular-nums;
-  -webkit-font-smoothing: antialiased;
-  white-space: nowrap;
-  color: #fff;
-  text-shadow: 0 1px 2px rgba(0,0,0,0.5);
-  cursor: pointer;
-  touch-action: manipulation;
-  -webkit-tap-highlight-color: transparent;
-  overflow: hidden;
-  animation: ourjong-btn-in 220ms cubic-bezier(0.2, 0.9, 0.3, 1.2) both;
-  transition: transform 120ms ease, filter 120ms ease, box-shadow 120ms ease;
-}
-/* Glossy top highlight. */
-.ourjong-btn::before {
-  content: "";
-  position: absolute;
-  inset: 0 0 50% 0;
-  border-radius: inherit;
-  background: linear-gradient(180deg, rgba(255,255,255,0.38), rgba(255,255,255,0));
-  pointer-events: none;
-}
-@media (hover: hover) {
-  .ourjong-btn:hover { transform: translateY(-2px); filter: brightness(1.08) saturate(1.05); }
-}
-.ourjong-btn:active { transform: translateY(3px) scale(0.97); filter: brightness(0.94); transition-duration: 60ms; }
-.ourjong-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
 
 .ourjong-btn-win {
   background: linear-gradient(180deg, #ffe680 0%, #ffb02e 45%, #f0561a 100%);
@@ -3380,23 +3214,6 @@ const TABLE_CSS = `
   background: linear-gradient(180deg, #8ff0f0 0%, #17b3c4 50%, #0b6b9a 100%);
   box-shadow: 0 5px 0 #084a6c, 0 0 18px 3px rgba(34,211,238,0.55), 0 10px 18px rgba(0,0,0,0.4);
 }
-.ourjong-btn-pass {
-  background: linear-gradient(180deg, rgba(90,98,112,0.78), rgba(28,32,42,0.85));
-  border-color: rgba(255,255,255,0.3);
-  color: #e5e7eb;
-  -webkit-backdrop-filter: blur(6px);
-  backdrop-filter: blur(6px);
-  box-shadow: 0 4px 0 rgba(0,0,0,0.5), 0 0 12px 1px rgba(148,163,184,0.25), 0 10px 18px rgba(0,0,0,0.35);
-}
-/* Next Hand / New Match: the same shape as every other action button, in the table's gold. */
-.ourjong-btn-next {
-  background: linear-gradient(180deg, #ffe08a 0%, #f2b134 55%, #d98a12 100%);
-  border-color: #fff3c4;
-  color: #3a2600;
-  text-shadow: 0 1px 0 rgba(255,255,255,0.45);
-  box-shadow: 0 4px 0 #8a5a0b, 0 10px 18px rgba(0,0,0,0.4);
-}
-.ourjong-btn:active { box-shadow: 0 1px 0 rgba(0,0,0,0.5), 0 0 10px rgba(255,255,255,0.25); }
 /* Coach on a button: an outline, which follows the button's own rounded corners (a box-shadow
    ring would also work, but would replace the button's raised look). */
 .ourjong-btn-coach {
@@ -3409,10 +3226,6 @@ const TABLE_CSS = `
   50%      { outline-color: #93c5fd; outline-offset: 5px; }
 }
 
-@keyframes ourjong-btn-in {
-  from { opacity: 0; transform: translateX(24px) scale(0.85); }
-  to   { opacity: 1; transform: none; }
-}
 @keyframes ourjong-btn-glow {
   0%, 100% { filter: brightness(1); }
   50%      { filter: brightness(1.18); }

@@ -42,7 +42,7 @@ test("Pass & Play: a capture, then two passes count the board", async ({ page })
   const count = page.getByRole("region", { name: "Counting" });
   await expect(count).toContainText("Counting · 終局");
   await expect(count).toContainText(/(Black|White) by \d/);
-  await count.getByRole("button", { name: "Agree to the count" }).click();
+  await page.getByRole("button", { name: "Agree to the count" }).click();
   await expect(page.getByRole("dialog", { name: "Game over" })).toContainText(/[BW]\+\d/);
 });
 

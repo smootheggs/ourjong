@@ -33,7 +33,9 @@ export function HallScreen({
         className="ojk-rise"
         style={{
           position: "relative",
-          maxWidth: 760,
+          // A little wider on big tablets, and the cards sit in the middle of a tall screen
+          // (the two flexible spacers) rather than leaving its lower half bare.
+          maxWidth: "clamp(760px, 74vmin, 880px)",
           margin: "0 auto",
           minHeight: "100%",
           boxSizing: "border-box",
@@ -44,9 +46,11 @@ export function HallScreen({
           gap: 18,
         }}
       >
+        <div aria-hidden="true" style={{ flex: "1 1 0", maxHeight: "8vh" }} />
         <header style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
-          <Coin glyph="麻" size={96} />
-          <h1 style={{ margin: "10px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 54px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>Ourjong</h1>
+          {/* The app's mascot, the same art as the launcher icon: a sloth riding a lynx. */}
+          <img src={`${import.meta.env.BASE_URL}sloth-lynx.svg`} alt="" width={64} height={56} draggable={false} style={{ width: "clamp(132px, 26vmin, 200px)", height: "auto", display: "block", filter: "drop-shadow(0 10px 18px rgba(0,0,0,0.35))", userSelect: "none" }} />
+          <h1 style={{ margin: "4px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 54px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
           <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Mahjong, chess, go and rummy tiles · offline, on your tablet</p>
         </header>
 
@@ -105,7 +109,7 @@ export function HallScreen({
         <nav aria-label="More" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10 }}>
           <TextButton onClick={onSettings}>Settings</TextButton>
         </nav>
-        <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "rgba(244,239,224,0.55)" }}>Ourjong {__APP_VERSION__}</p>
+        <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "rgba(244,239,224,0.55)" }}>SlothLynx {__APP_VERSION__}</p>
       </div>
     </main>
   );

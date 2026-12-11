@@ -775,7 +775,7 @@ function MainMenu({
         <div className="oj-menu-coin" style={styles.menuCoin} aria-hidden="true">
           麻
         </div>
-        <h1 style={styles.menuTitle}>Ourjong</h1>
+        <h1 style={styles.menuTitle}>Mahjong</h1>
         <p style={styles.menuTagline}>{ruleChoice.tagline}</p>
 
         <div style={styles.menuRules} role="radiogroup" aria-label="Rules">

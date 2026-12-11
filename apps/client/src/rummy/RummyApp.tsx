@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import type { ReactNode } from "react";
 import { botTurn, commitTurn, drawTile, moveTiles, newGame, nextRound, rackPenalty, startDraft } from "@ourjong/rummy";
 import type { Destination, Draft, RummyState } from "@ourjong/rummy";
 import { getSettings } from "../settings";
 import { haptic, chime } from "../feedback";
 import { clack } from "../sfx";
 import type { FloatingEmoji } from "../ui/QuickChat";
-import { Glass, GlassButton, GoldButton, TextButton } from "../ui/kit";
-import { CREAM, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
+import { Panel, PanelButton, PanelLink, PanelLinks } from "../ui/Panel";
+import { OVERLAY_CSS } from "../ui/overlay";
+import { INK, INK_DIM, SANS } from "../ui/theme";
 import { RummySetupScreen } from "./RummySetupScreen";
 import { RummyTable } from "./RummyTable";
 import type { LastMove, RackSort } from "./RummyTable";
@@ -199,18 +199,15 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
     setSorts((s) => ({ ...s, [me]: by }));
   };
 
+  const closeMenu = () => {
+    setMenu(false);
+    setConfirmEnd(false);
+  };
+
   if (!active) return null;
 
   if (view === "setup" || !game) {
-    return (
-      <RummySetupScreen
-        setup={setup}
-        onSetup={setSetup}
-        onDeal={deal}
-        onHall={onExit}
-        onResume={game && !game.end ? () => setView("table") : null}
-      />
-    );
+    return <RummySetupScreen setup={setup} onSetup={setSetup} onDeal={deal} onHall={onExit} onResume={game && !game.end ? () => setView("table") : null} />;
   }
 
   // Pass & Play: a person's turn, but their rack isn't up yet.
@@ -247,47 +244,100 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
       {game.end && <RoundEnd game={game} onNext={nextRoundNow} onSetup={() => setView("setup")} onHall={onExit} />}
 
       {menu && (
-        <Sheet label="Rummy menu" onClose={() => { setMenu(false); setConfirmEnd(false); }}>
-          <GlassButton onClick={() => { setMenu(false); onExit(); }}>Back to the Game Hall</GlassButton>
-          <GlassButton onClick={() => { setMenu(false); setView("setup"); }}>Setup and how it plays</GlassButton>
-          <GlassButton
-            onClick={() => {
-              if (!confirmEnd) return setConfirmEnd(true);
-              setMenu(false);
-              setConfirmEnd(false);
-              setGame(null);
-              setDraft(null);
-              setView("setup");
-            }}
-            style={confirmEnd ? { borderColor: "#f87171", color: "#fecaca" } : undefined}
-          >
-            {confirmEnd ? "Tap again to end the game" : "End this game"}
-          </GlassButton>
-          <TextButton onClick={() => { setMenu(false); setConfirmEnd(false); }}>Keep playing</TextButton>
-        </Sheet>
+        <Panel
+          label="Rummy menu"
+          mark={<RummyCoin size={44} />}
+          title="Rummy Tiles"
+          subtitle={`Round ${game.round} · ${game.pool.length} tiles in the pool`}
+          onDismiss={closeMenu}
+          actions={<PanelButton onClick={closeMenu}>Keep playing</PanelButton>}
+        >
+          <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <PanelButton
+              variant="pass"
+              onClick={() => {
+                setMenu(false);
+                onExit();
+              }}
+            >
+              Back to the Game Hall
+            </PanelButton>
+            <PanelButton
+              variant="pass"
+              onClick={() => {
+                setMenu(false);
+                setView("setup");
+              }}
+            >
+              Setup and how it plays
+            </PanelButton>
+            <PanelButton
+              variant="pass"
+              onClick={() => {
+                if (!confirmEnd) return setConfirmEnd(true);
+                setMenu(false);
+                setConfirmEnd(false);
+                setGame(null);
+                setDraft(null);
+                setView("setup");
+              }}
+            >
+              <span style={confirmEnd ? { color: "#fecaca" } : undefined}>{confirmEnd ? "Tap again to end the game" : "End this game"}</span>
+            </PanelButton>
+          </div>
+        </Panel>
       )}
     </>
   );
 }
 
-/** Pass & Play's privacy screen: the rack stays hidden until its owner taps. */
+/** Pass & Play's privacy screen, in the menu's look: the rack stays hidden until its owner taps. */
 function HandOver({ name, lastMove, onShow, onMenu }: { name: string; lastMove: string | null; onShow: () => void; onMenu: () => void }) {
   return (
     <main
       role="dialog"
       aria-modal="true"
       aria-label={`Pass the tablet to ${name}`}
-      style={{ position: "fixed", inset: 0, background: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%), #12382d", color: INK, fontFamily: SANS, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 18, padding: 24, textAlign: "center" }}
+      style={{
+        position: "fixed",
+        inset: 0,
+        boxSizing: "border-box",
+        background: "radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%), #12382d",
+        color: INK,
+        fontFamily: SANS,
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        gap: "clamp(12px, 2.4vmin, 22px)",
+        padding: "max(24px, var(--safe-top)) max(24px, var(--safe-right)) max(24px, var(--safe-bottom)) max(24px, var(--safe-left))",
+        textAlign: "center",
+      }}
     >
+      <style>{OVERLAY_CSS}</style>
       <div style={{ position: "absolute", top: "max(14px, var(--safe-top))", left: "max(16px, var(--safe-left))" }}>
         <RummyCoin onClick={onMenu} label="Rummy menu" size={48} />
       </div>
-      <p style={{ margin: 0, fontSize: 14, letterSpacing: "1.3px", textTransform: "uppercase", color: INK_DIM }}>Pass the tablet to</p>
-      <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: "clamp(36px, 8vw, 56px)", color: CREAM }}>{name}</h1>
+      <p style={{ margin: 0, fontSize: "0.8rem", fontWeight: 700, letterSpacing: "0.16em", textTransform: "uppercase", color: "rgba(244,239,224,0.66)" }}>Pass the tablet to</p>
+      <h1
+        style={{
+          margin: 0,
+          maxWidth: "100%",
+          overflowWrap: "anywhere",
+          fontSize: "clamp(2rem, 8.5vmin, 4.2rem)",
+          fontWeight: 800,
+          letterSpacing: "0.08em",
+          lineHeight: 1.1,
+          color: "#f7f1de",
+          textShadow: "0 4px 24px rgba(0,0,0,0.45)",
+        }}
+      >
+        {name}
+      </h1>
       {lastMove && <p style={{ margin: 0, fontSize: 15, color: INK_DIM }}>{lastMove}</p>}
-      <GoldButton onClick={onShow} style={{ minWidth: 260 }}>
+      <button type="button" className="ourjong-btn ourjong-btn-next" onClick={onShow} style={{ minWidth: "min(300px, 100%)", marginTop: 8 }}>
         I'm {name}: show my tiles
-      </GoldButton>
+      </button>
     </main>
   );
 }
@@ -299,56 +349,37 @@ function RoundEnd({ game, onNext, onSetup, onHall }: { game: RummyState; onNext:
   const order = game.seats.map((s, i) => ({ s, i })).sort((a, b) => game.scores[b.i]! - game.scores[a.i]!);
   const signed = (n: number) => (n > 0 ? `+${n}` : n < 0 ? `−${-n}` : "0");
   return (
-    <div role="dialog" aria-modal="true" aria-label="Round over" style={{ fontFamily: SANS, color: INK, position: "fixed", inset: 0, zIndex: 40, background: "rgba(4,14,10,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
-      <Glass style={{ width: "min(520px, 100%)", padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-          <RummyCoin size={52} />
-          <div>
-            <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 26, color: CREAM }}>{end.reason === "out" ? `${winner.name} went out!` : `${winner.name} wins the round`}</h2>
-            <p style={{ margin: "2px 0 0", fontSize: 14, color: INK_DIM }}>
-              {end.reason === "out" ? `Round ${game.round}: an empty rack.` : `Round ${game.round}: the pool ran dry and nobody could play, so the lowest rack wins.`}
-            </p>
-          </div>
-        </div>
-        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15 }}>
-          <thead>
-            <tr style={{ color: INK_DIM, fontSize: 12, textTransform: "uppercase", letterSpacing: "1px" }}>
-              <th style={{ textAlign: "left", padding: "4px 0", fontWeight: 600 }}>Player</th>
-              <th style={{ textAlign: "right", fontWeight: 600 }}>Left</th>
-              <th style={{ textAlign: "right", fontWeight: 600 }}>Round</th>
-              <th style={{ textAlign: "right", fontWeight: 600 }}>Total</th>
+    <Panel
+      label="Round over"
+      mark={<RummyCoin size={52} />}
+      title={end.reason === "out" ? `${winner.name} went out!` : `${winner.name} wins the round`}
+      subtitle={end.reason === "out" ? `Round ${game.round}: an empty rack.` : `Round ${game.round}: the pool ran dry and nobody could play, so the lowest rack wins.`}
+      actions={<PanelButton onClick={onNext}>Next round</PanelButton>}
+    >
+      <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 15, fontVariantNumeric: "tabular-nums" }}>
+        <thead>
+          <tr style={{ color: INK_DIM, fontSize: 11, textTransform: "uppercase", letterSpacing: "0.12em" }}>
+            <th style={{ textAlign: "left", padding: "4px 0", fontWeight: 700 }}>Player</th>
+            <th style={{ textAlign: "right", fontWeight: 700 }}>Left</th>
+            <th style={{ textAlign: "right", fontWeight: 700 }}>Round</th>
+            <th style={{ textAlign: "right", fontWeight: 700 }}>Total</th>
+          </tr>
+        </thead>
+        <tbody>
+          {order.map(({ s, i }) => (
+            <tr key={i} style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
+              <td style={{ padding: "8px 0", textAlign: "left", fontWeight: i === end.winner ? 700 : 500 }}>{s.name}</td>
+              <td style={{ textAlign: "right", color: INK_DIM }}>{rackPenalty(s.rack)}</td>
+              <td style={{ textAlign: "right", color: game.roundScores![i]! > 0 ? "#bbf7d0" : game.roundScores![i]! < 0 ? "#fecaca" : INK }}>{signed(game.roundScores![i]!)}</td>
+              <td style={{ textAlign: "right", fontWeight: 700 }}>{signed(game.scores[i]!)}</td>
             </tr>
-          </thead>
-          <tbody>
-            {order.map(({ s, i }) => (
-              <tr key={i} style={{ borderTop: "1px solid rgba(255,255,255,0.08)" }}>
-                <td style={{ padding: "8px 0", fontWeight: i === end.winner ? 700 : 500 }}>{s.name}</td>
-                <td style={{ textAlign: "right", color: INK_DIM }}>{rackPenalty(s.rack)}</td>
-                <td style={{ textAlign: "right", color: game.roundScores![i]! > 0 ? "#bbf7d0" : game.roundScores![i]! < 0 ? "#fecaca" : INK }}>{signed(game.roundScores![i]!)}</td>
-                <td style={{ textAlign: "right", fontWeight: 700 }}>{signed(game.scores[i]!)}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <GoldButton onClick={onNext}>Next round</GoldButton>
-        <div style={{ display: "flex", justifyContent: "center", gap: 10 }}>
-          <TextButton onClick={onSetup}>New game</TextButton>
-          <TextButton onClick={onHall}>Game Hall</TextButton>
-        </div>
-      </Glass>
-    </div>
-  );
-}
-
-function Sheet({ label, onClose, children }: { label: string; onClose: () => void; children: ReactNode }) {
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onClose]);
-  return (
-    <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => e.target === e.currentTarget && onClose()} style={{ fontFamily: SANS, color: INK, position: "fixed", inset: 0, zIndex: 50, background: "rgba(4,14,10,0.5)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18 }}>
-      <Glass style={{ width: "min(380px, 100%)", padding: 18, display: "flex", flexDirection: "column", gap: 10 }}>{children}</Glass>
-    </div>
+          ))}
+        </tbody>
+      </table>
+      <PanelLinks>
+        <PanelLink onClick={onSetup}>New game</PanelLink>
+        <PanelLink onClick={onHall}>Game Hall</PanelLink>
+      </PanelLinks>
+    </Panel>
   );
 }

@@ -12,7 +12,7 @@ export function PacksScreen({ packIds, onPackIds, onBack }: { packIds: readonly 
   return (
     <>
       <ScreenHeader glyph="夜" title="Word packs" onBack={onBack} backLabel="Back to Game Night" />
-      <Title sub={`For Imposter and Who Am I?. Written for Ourjong, all offline. ${languages.length === 1 ? `In ${LANGUAGE_NAMES[languages[0]!] ?? languages[0]} for now.` : ""}`}>Word packs</Title>
+      <Title sub={`For Imposter and Who Am I?. Written for SlothLynx, all offline. ${languages.length === 1 ? `In ${LANGUAGE_NAMES[languages[0]!] ?? languages[0]} for now.` : ""}`}>Word packs</Title>
       <Glass as="div" style={{ padding: "0 14px", marginTop: 12 }}>
         <ul aria-label="Packs" style={{ listStyle: "none", margin: 0, padding: 0 }}>
           {WORD_PACKS.map((pack, i) => (

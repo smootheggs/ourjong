@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import type { CSSProperties, ReactNode } from "react";
 import {
   BLACK,
   DEFAULT_KOMI,
@@ -23,8 +22,12 @@ import type { BoardSize, GoGame, GoLevel, Stone } from "@ourjong/go";
 import { getSettings } from "../settings";
 import { chime, haptic } from "../feedback";
 import { clack } from "../sfx";
-import { Coin, Glass, GlassButton, GoldButton, Screen, SectionLabel, Segmented, TextButton } from "../ui/kit";
-import { CREAM, GOLD_DEEP, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
+import { Coin } from "../ui/kit";
+import { CREAM, INK, INK_DIM, SERIF } from "../ui/theme";
+import { BoardStage } from "../ui/BoardStage";
+import { GameMenu, MenuChoice } from "../ui/GameMenu";
+import { Panel, PanelButton, PanelLink, PanelLinks, RuleList } from "../ui/Panel";
+import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/TableParts";
 import { GoBoard, StoneIcon } from "./GoBoard";
 import { askBot } from "./botClient";
 import { toWire } from "./wire";
@@ -196,142 +199,191 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
     return pass ? `${stoneName(pos.turn)} to play` : pos.turn === match.you ? "Your move" : "Bot to play";
   })();
 
-  return (
-    <Screen felt="table" maxWidth={1240} label="Go">
-      <style>{GO_CSS}</style>
-      <div className="go-layout">
-        <div className="go-board-col">
-          <GoBoard pos={pos} canPlay={yourTurn || counting} lastMove={lastMove} hint={hint?.point ?? null} owner={score?.owner ?? null} dead={counting ? dead : undefined} onPoint={onPoint} />
-        </div>
-        <div className="go-side-col">
-          {counting && score ? (
-            <Glass style={{ padding: 20, display: "flex", flexDirection: "column", gap: 12 }} label="Counting">
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <Coin glyph="碁" size={46} />
-                <div>
-                  <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 24, color: CREAM }}>Counting · 終局</h2>
-                  <p style={{ margin: 0, fontSize: 13, color: INK_DIM }}>
-                    {game.size}×{game.size} · area scoring · komi {game.komi}
-                  </p>
-                </div>
-              </div>
-              <CountRow colour={BLACK} name={pass ? "Black" : `${nameOf(BLACK)} · Black${match.you !== BLACK ? ` · ${LEVEL_NAMES[match.level]}` : ""}`} detail={`${score.blackStones} stones + ${score.blackTerritory} points`} total={score.black} lead={score.winner === BLACK} />
-              <CountRow colour={WHITE} name={pass ? "White" : `${nameOf(WHITE)} · White${match.you !== WHITE ? ` · ${LEVEL_NAMES[match.level]}` : ""}`} detail={`${score.whiteStones} stones + ${score.whiteTerritory} points + ${game.komi} komi`} total={score.white} lead={score.winner === WHITE} />
-              <div>
-                <p style={{ margin: 0, fontSize: 22, fontWeight: 700, color: "#ffe3a1" }}>{score.winner === null ? "A tie (jigo)" : `${stoneName(score.winner)} by ${score.margin}`}</p>
-                <p style={{ margin: "4px 0 0", fontSize: 14, color: INK_DIM, lineHeight: 1.45 }}>
-                  Stones marked × are dead: the count takes them off. Tap any group to mark it dead or alive before you agree.
-                </p>
-              </div>
-              <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
-                <GlassButton style={{ flex: 1 }} onClick={() => setMatch((mt) => (mt ? { ...mt, game: resumePlay(mt.game) } : mt))}>
-                  Resume play
-                </GlassButton>
-                <GoldButton style={{ flex: 1.4 }} onClick={() => setMatch((mt) => (mt ? { ...mt, game: agreeCount(mt.game, dead) } : mt))}>
-                  Agree to the count
-                </GoldButton>
-              </div>
-            </Glass>
+  const bottom: Stone = pass ? BLACK : match.you!;
+  const top: Stone = bottom === BLACK ? WHITE : BLACK;
+  const seat = (c: Stone) => {
+    const who = nameOf(c);
+    const name = who === stoneName(c) ? who : `${who} · ${stoneName(c)}`;
+    const toMove = !game.ending && !counting && pos.turn === c;
+    const sub = [match.you !== null && match.you !== c ? LEVEL_NAMES[match.level] : null, `${pos.captures[c]} captured`, toMove ? (thinking ? "thinking…" : "to play") : null]
+      .filter(Boolean)
+      .join(" · ");
+    return <SeatBar icon={<StoneIcon colour={c} />} name={name} sub={sub} active={toMove} />;
+  };
+  const message = hint ? (
+    <>
+      <strong style={{ color: "#ffe3a1" }}>Coach.</strong> {hint.reason}.
+    </>
+  ) : (
+    note
+  );
+  const facts = `${game.size}×${game.size} · komi ${game.komi} · move ${game.moves.length + 1}`;
+  const links = (
+    <TableLinks
+      links={[
+        { label: "New game", onClick: () => setView("setup") },
+        { label: "Game Hall", onClick: onExit },
+      ]}
+    />
+  );
+
+  const playPanel = (c: boolean) => (
+    <>
+      <InfoCard label="Game" showLabel={false} live compact={c} style={c ? undefined : { flex: "1 1 auto", minHeight: 76 }}>
+        {c ? (
+          message ? (
+            <span role="status" style={{ color: hint ? INK : "#ffe3a1" }}>
+              {message}
+            </span>
           ) : (
-            <>
-              <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
-                <Coin glyph="碁" size={50} onClick={() => setView("setup")} label="Go menu" />
-                <div>
-                  <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 24, color: CREAM }}>{status}</h2>
-                  <p style={{ margin: 0, fontSize: 13, color: INK_DIM }}>
-                    {game.size}×{game.size} · komi {game.komi} · move {game.moves.length + 1}
-                  </p>
-                </div>
+            <h2 style={{ display: "inline", margin: 0, fontSize: 15, fontWeight: 700, color: CREAM }}>
+              {status} <span style={{ fontWeight: 400, color: INK_DIM }}>· {facts}</span>
+            </h2>
+          )
+        ) : (
+          <>
+            <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 22, fontWeight: 700, color: CREAM }}>{status}</h2>
+            <p style={{ margin: "2px 0 0", fontSize: 13, color: INK_DIM }}>{facts}</p>
+            {message && (
+              <p role="status" style={{ margin: "8px 0 0", paddingTop: 8, borderTop: "1px solid rgba(244,239,224,0.12)", color: hint ? INK : "#ffe3a1" }}>
+                {message}
+              </p>
+            )}
+          </>
+        )}
+      </InfoCard>
+      <ButtonRow compact={c}>
+        <TableButton onClick={() => apply(PASS, "you")} disabled={!yourTurn}>
+          Pass
+        </TableButton>
+        <TableButton onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === WHITE)}>
+          Undo
+        </TableButton>
+        <TableButton onClick={() => setConfirmResign(true)} disabled={!!game.ending}>
+          Resign
+        </TableButton>
+        <TableButton onClick={showPlan} disabled={!yourTurn} gold>
+          Coach
+        </TableButton>
+      </ButtonRow>
+      {links}
+    </>
+  );
+
+  const countPanel = score && (
+    <>
+      <InfoCard label="Counting" showLabel={false} style={{ flex: "1 1 auto", minHeight: 0 }}>
+        <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 22, fontWeight: 700, color: CREAM }}>Counting · 終局</h2>
+        <p style={{ margin: "2px 0 10px", fontSize: 13, color: INK_DIM }}>
+          {game.size}×{game.size} · area scoring · komi {game.komi}
+        </p>
+        <CountRow
+          colour={BLACK}
+          name={pass ? "Black" : `${nameOf(BLACK)} · Black${match.you !== BLACK ? ` · ${LEVEL_NAMES[match.level]}` : ""}`}
+          detail={`${score.blackStones} stones + ${score.blackTerritory} points`}
+          total={score.black}
+          lead={score.winner === BLACK}
+        />
+        <CountRow
+          colour={WHITE}
+          name={pass ? "White" : `${nameOf(WHITE)} · White${match.you !== WHITE ? ` · ${LEVEL_NAMES[match.level]}` : ""}`}
+          detail={`${score.whiteStones} stones + ${score.whiteTerritory} points + ${game.komi} komi`}
+          total={score.white}
+          lead={score.winner === WHITE}
+        />
+        <p style={{ margin: "10px 0 0", fontSize: 20, fontWeight: 700, color: "#ffe3a1" }}>{score.winner === null ? "A tie (jigo)" : `${stoneName(score.winner)} by ${score.margin}`}</p>
+        <p style={{ margin: "4px 0 0", fontSize: 14, color: INK_DIM, lineHeight: 1.45 }}>
+          Stones marked × are dead: the count takes them off. Tap any group to mark it dead or alive before you agree.
+        </p>
+      </InfoCard>
+      <ButtonRow>
+        <TableButton onClick={() => setMatch((mt) => (mt ? { ...mt, game: resumePlay(mt.game) } : mt))}>Resume play</TableButton>
+        <TableButton onClick={() => setMatch((mt) => (mt ? { ...mt, game: agreeCount(mt.game, dead) } : mt))} gold>
+          Agree to the count
+        </TableButton>
+      </ButtonRow>
+    </>
+  );
+
+  return (
+    <>
+      <BoardStage label="Go" options={{ reserve: (w) => (w < 560 ? 430 : 360), compactReserve: 300, sideMin: 300, sideMax: 440, gap: 16, minBoard: 220 }}>
+        {(L) => {
+          const board = (
+            <div style={{ width: L.board, height: L.board, flex: "none" }}>
+              <GoBoard pos={pos} canPlay={yourTurn || counting} lastMove={lastMove} hint={hint?.point ?? null} owner={score?.owner ?? null} dead={counting ? dead : undefined} onPoint={onPoint} />
+            </div>
+          );
+          const topRow = (
+            <div style={{ display: "flex", alignItems: "center", gap: 12, flex: "none" }}>
+              <Coin glyph="碁" size={52} onClick={() => setView("setup")} label="Go menu" />
+              <div style={{ flex: 1, minWidth: 0 }}>{seat(top)}</div>
+            </div>
+          );
+          const panel = counting && countPanel ? countPanel : playPanel(L.compact);
+          return L.mode === "portrait" ? (
+            <div style={{ width: L.board, maxHeight: "100%", display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
+              {topRow}
+              {board}
+              {!counting && <div style={{ flex: "none" }}>{seat(bottom)}</div>}
+              {panel}
+            </div>
+          ) : (
+            <div style={{ display: "flex", gap: 16, height: L.board, maxWidth: "100%" }}>
+              {board}
+              <div style={{ width: L.panel, display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
+                {topRow}
+                {panel}
+                {!counting && <div style={{ marginTop: "auto", flex: "none" }}>{seat(bottom)}</div>}
               </div>
-              <PlayerRow colour={BLACK} name={nameOf(BLACK)} sub={match.you !== null && match.you !== BLACK ? LEVEL_NAMES[match.level] : null} captures={pos.captures[BLACK]} toMove={!game.ending && pos.turn === BLACK} />
-              <PlayerRow colour={WHITE} name={nameOf(WHITE)} sub={match.you !== null && match.you !== WHITE ? LEVEL_NAMES[match.level] : null} captures={pos.captures[WHITE]} toMove={!game.ending && pos.turn === WHITE} />
-              {(hint || note) && (
-                <Glass style={{ padding: "12px 16px", display: "flex", gap: 10, alignItems: "flex-start" }}>
-                  <span aria-hidden="true" style={{ width: 26, height: 26, flex: "none", borderRadius: "50%", background: "rgba(242,177,52,0.16)", color: GOLD_DEEP, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 14 }}>
-                    ✦
-                  </span>
-                  <p role="status" style={{ margin: 0, fontSize: 14, lineHeight: 1.45 }}>
-                    {hint ? (
-                      <>
-                        <strong style={{ color: "#ffe3a1" }}>Coach.</strong> {hint.reason}.
-                      </>
-                    ) : (
-                      note
-                    )}
-                  </p>
-                </Glass>
-              )}
-              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-                <Pill onClick={() => apply(PASS, "you")} disabled={!yourTurn}>
-                  Pass
-                </Pill>
-                <Pill onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === WHITE)}>
-                  Undo
-                </Pill>
-                <Pill onClick={() => setConfirmResign(true)} disabled={!!game.ending}>
-                  Resign
-                </Pill>
-                <span style={{ flex: 1 }} />
-                <Pill onClick={showPlan} disabled={!yourTurn} gold>
-                  Coach: show a move
-                </Pill>
-              </div>
-              <div style={{ display: "flex", gap: 8 }}>
-                <TextButton onClick={() => setView("setup")}>New game</TextButton>
-                <TextButton onClick={onExit}>Game Hall</TextButton>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
+            </div>
+          );
+        }}
+      </BoardStage>
 
       {confirmResign && !game.ending && (
-        <Dialog label="Resign?" onClose={() => setConfirmResign(false)}>
-          <p style={{ margin: 0, fontSize: 16 }}>{pass ? `${stoneName(pos.turn)} resigns this game?` : "Resign this game?"}</p>
-          <div style={{ display: "flex", gap: 8 }}>
-            <GlassButton style={{ flex: 1 }} onClick={() => setConfirmResign(false)}>
-              Keep playing
-            </GlassButton>
-            <GoldButton
-              style={{ flex: 1 }}
-              onClick={() => {
-                setMatch((mt) => (mt ? { ...mt, game: resign(mt.game, pass ? currentPosition(mt.game).turn : mt.you!) } : mt));
-                setConfirmResign(false);
-              }}
-            >
-              Resign
-            </GoldButton>
-          </div>
-        </Dialog>
+        <Panel
+          label="Resign?"
+          glyph="碁"
+          title="Resign this game?"
+          subtitle={pass ? `${stoneName(pos.turn)} resigns, and ${stoneName(pos.turn === BLACK ? WHITE : BLACK)} wins.` : "The bot wins, and you can start again."}
+          onDismiss={() => setConfirmResign(false)}
+          actions={
+            <>
+              <PanelButton variant="pass" onClick={() => setConfirmResign(false)}>
+                Keep playing
+              </PanelButton>
+              <PanelButton
+                onClick={() => {
+                  setMatch((mt) => (mt ? { ...mt, game: resign(mt.game, pass ? currentPosition(mt.game).turn : mt.you!) } : mt));
+                  setConfirmResign(false);
+                }}
+              >
+                Resign
+              </PanelButton>
+            </>
+          }
+        />
       )}
 
-      {game.ending && <EndCard match={match} nameOf={nameOf} onRematch={() => start({ ...setup, colour: match.you === BLACK ? "w" : match.you === WHITE ? "b" : setup.colour })} onSetup={() => setView("setup")} onHall={onExit} />}
-    </Screen>
-  );
-}
-
-function PlayerRow({ colour, name, sub, captures, toMove }: { colour: Stone; name: string; sub: string | null; captures: number; toMove: boolean }) {
-  return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "10px 14px", borderRadius: 18, background: "linear-gradient(180deg, rgba(20,40,34,0.82), rgba(8,20,16,0.82))", border: `1px solid ${toMove ? "rgba(242,177,52,0.6)" : "rgba(255,255,255,0.1)"}` }}>
-      <StoneIcon colour={colour} />
-      <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
-        <span style={{ fontSize: 16, fontWeight: 600 }}>
-          {name === stoneName(colour) ? name : `${name} · ${stoneName(colour)}`}
-          {sub ? ` · ${sub}` : ""}
-        </span>
-        <span style={{ fontSize: 13, color: INK_DIM }}>
-          {captures} captured{toMove ? " · to play" : ""}
-        </span>
-      </span>
-    </div>
+      {game.ending && (
+        <EndCard
+          match={match}
+          nameOf={nameOf}
+          onRematch={() => start({ ...setup, colour: match.you === BLACK ? "w" : match.you === WHITE ? "b" : setup.colour })}
+          onSetup={() => setView("setup")}
+          onHall={onExit}
+        />
+      )}
+    </>
   );
 }
 
 function CountRow({ colour, name, detail, total, lead }: { colour: Stone; name: string; detail: string; total: number; lead: boolean }) {
   return (
-    <div style={{ display: "flex", alignItems: "center", gap: 12, paddingBottom: 10, borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
+    <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,0.08)" }}>
       <StoneIcon colour={colour} />
-      <span style={{ flex: 1, display: "flex", flexDirection: "column" }}>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
         <span style={{ fontSize: 16, fontWeight: 600 }}>{name}</span>
         <span style={{ fontSize: 13, color: INK_DIM }}>{detail}</span>
       </span>
@@ -346,132 +398,124 @@ function EndCard({ match, nameOf, onRematch, onSetup, onHall }: { match: Match; 
   const title = end.winner === null ? "A tie (jigo)" : match.you === null ? `${stoneName(end.winner)} wins` : end.winner === match.you ? "You win!" : "The bot wins";
   const how = end.reason !== "count" ? (end.reason === "resignation" ? "by resignation" : "on time") : end.winner === null ? "on the count" : `by ${end.score.margin} on the count`;
   return (
-    <Dialog label="Game over">
-      <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-        <Coin glyph="碁" size={52} />
-        <div>
-          <h2 style={{ margin: 0, fontFamily: SERIF, fontSize: 28, color: CREAM }}>{title}</h2>
-          <p style={{ margin: "2px 0 0", fontSize: 14, color: INK_DIM }}>
-            {resultText(end)} · {how} · {match.game.moves.length} moves
-          </p>
-        </div>
-      </div>
-      <GoldButton onClick={onRematch}>{match.you ? "Rematch, colours swapped" : "Play again"}</GoldButton>
-      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", justifyContent: "center" }}>
-        <TextButton
-          onClick={() => {
-            const sgf = toSgf(match.game, { black: nameOf(BLACK), white: nameOf(WHITE) });
-            void navigator.clipboard?.writeText(sgf).then(() => setCopied(true), () => setCopied(false));
-          }}
-        >
-          {copied ? "SGF copied" : "Copy SGF"}
-        </TextButton>
-        <TextButton onClick={onSetup}>New game</TextButton>
-        <TextButton onClick={onHall}>Game Hall</TextButton>
-      </div>
-    </Dialog>
+    <Panel
+      label="Game over"
+      glyph="碁"
+      title={title}
+      subtitle={`${resultText(end)} · ${how} · ${match.game.moves.length} moves`}
+      actions={
+        <>
+          <PanelButton
+            variant="pass"
+            onClick={() => {
+              const sgf = toSgf(match.game, { black: nameOf(BLACK), white: nameOf(WHITE) });
+              void navigator.clipboard?.writeText(sgf).then(
+                () => setCopied(true),
+                () => setCopied(false),
+              );
+            }}
+          >
+            {copied ? "SGF copied" : "Copy SGF"}
+          </PanelButton>
+          <PanelButton onClick={onRematch}>{match.you ? "Rematch" : "Play again"}</PanelButton>
+        </>
+      }
+    >
+      <PanelLinks>
+        <PanelLink onClick={onSetup}>New game</PanelLink>
+        <PanelLink onClick={onHall}>Game Hall</PanelLink>
+      </PanelLinks>
+    </Panel>
   );
 }
 
-function Dialog({ label, children, onClose }: { label: string; children: ReactNode; onClose?: () => void }) {
-  return (
-    <div role="dialog" aria-modal="true" aria-label={label} onClick={(e) => onClose && e.target === e.currentTarget && onClose()} style={{ position: "fixed", inset: 0, zIndex: 40, background: "rgba(4,14,10,0.55)", display: "flex", alignItems: "center", justifyContent: "center", padding: 18, fontFamily: SANS, color: INK }}>
-      <Glass style={{ width: "min(460px, 100%)", padding: 22, display: "flex", flexDirection: "column", gap: 14 }}>{children}</Glass>
-    </div>
-  );
-}
+const SIZE_TAGLINES: Record<BoardSize, string> = {
+  9: "9×9 · a quick game",
+  13: "13×13 · the middle board",
+  19: "19×19 · the full board",
+};
 
-function Pill({ children, onClick, disabled, gold }: { children: ReactNode; onClick: () => void; disabled?: boolean; gold?: boolean }) {
-  const style: CSSProperties = {
-    height: 46,
-    padding: "0 18px",
-    borderRadius: 999,
-    border: `1px solid ${gold ? GOLD_DEEP : "rgba(255,255,255,0.16)"}`,
-    background: gold ? "rgba(242,177,52,0.14)" : "linear-gradient(180deg, rgba(255,255,255,0.08), rgba(255,255,255,0.02))",
-    color: gold ? "#ffe3a1" : INK,
-    fontFamily: SANS,
-    fontSize: 15,
-    fontWeight: 500,
-    cursor: disabled ? "default" : "pointer",
-    opacity: disabled ? 0.45 : 1,
-    whiteSpace: "nowrap",
-  };
-  return (
-    <button type="button" className="ojk-btn" onClick={onClick} disabled={disabled} style={style}>
-      {children}
-    </button>
-  );
-}
+const LEVEL_HINTS: Record<GoLevel, string> = {
+  1: "Plays quickly and leaves groups weak: good for learning",
+  2: "Reads the fights and counts the board",
+  3: "Thinks longest: strongest on 9×9",
+};
 
 function GoSetupScreen({ setup, onSetup, onStart, onHall, onResume }: { setup: GoSetup; onSetup: (s: GoSetup) => void; onStart: () => void; onHall: () => void; onResume: (() => void) | null }) {
   const set = (patch: Partial<GoSetup>) => onSetup({ ...setup, ...patch });
+  const [rules, setRules] = useState(false);
   return (
-    <Screen label="Go" maxWidth={560}>
-      <header style={{ display: "flex", alignItems: "center", minHeight: 56 }}>
-        <TextButton onClick={onHall} label="Back to the Game Hall" style={{ color: INK, fontWeight: 600 }}>
-          ‹ Game Hall
-        </TextButton>
-      </header>
-      <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center" }}>
-        <Coin glyph="碁" size={84} />
-        <h1 style={{ margin: "12px 0 0", fontFamily: SERIF, fontSize: "clamp(32px, 7vw, 44px)", fontWeight: 700, color: CREAM }}>Go</h1>
-        <p style={{ margin: 0, fontSize: 15, color: INK_DIM }}>Surround more of the board than your opponent. Area scoring, komi {DEFAULT_KOMI}.</p>
-      </div>
-
-      <SectionLabel>Board</SectionLabel>
-      <Segmented<BoardSize>
-        label="Board"
-        value={setup.size}
-        onChange={(size) => set({ size })}
-        choices={[
-          { value: 9, label: "9×9", hint: "A quick game, where the bot is strongest" },
-          { value: 13, label: "13×13", hint: "Medium" },
-          { value: 19, label: "19×19", hint: "The full board" },
-        ]}
-      />
-      <SectionLabel>Opponent</SectionLabel>
-      <Segmented<GoSetup["opponent"]>
-        label="Opponent"
-        value={setup.opponent}
-        onChange={(opponent) => set({ opponent })}
-        choices={[
-          { value: "bot", label: "A bot" },
-          { value: "person", label: "Pass & Play" },
-        ]}
-      />
-      {setup.opponent === "bot" && (
-        <>
-          <SectionLabel>Bot strength</SectionLabel>
-          <Segmented<GoLevel> label="Bot strength" value={setup.level} onChange={(level) => set({ level })} choices={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVEL_NAMES[l] }))} />
-          <SectionLabel>You play</SectionLabel>
-          <Segmented<GoSetup["colour"]>
-            label="You play"
-            value={setup.colour}
-            onChange={(colour) => set({ colour })}
-            choices={[
-              { value: "b", label: "Black", hint: "Black plays first" },
-              { value: "w", label: "White", hint: "White gets the komi" },
-              { value: "random", label: "Either" },
+    <>
+      <GameMenu
+        label="Go"
+        glyph="碁"
+        title="Go"
+        tagline={`${SIZE_TAGLINES[setup.size]} · komi ${DEFAULT_KOMI}`}
+        primary={
+          <MenuChoice<BoardSize>
+            label="Board"
+            showLabel={false}
+            value={setup.size}
+            onChange={(size) => set({ size })}
+            options={[
+              { value: 9, label: "9×9" },
+              { value: 13, label: "13×13" },
+              { value: 19, label: "19×19" },
             ]}
           />
-        </>
+        }
+        startLabel="Start Game"
+        onStart={onStart}
+        onResume={onResume}
+        onHall={onHall}
+        links={[{ label: "How it plays", onClick: () => setRules(true) }]}
+      >
+        <MenuChoice<GoSetup["opponent"]>
+          label="Opponent"
+          showLabel={false}
+          value={setup.opponent}
+          onChange={(opponent) => set({ opponent })}
+          options={[
+            { value: "bot", label: "Local Play", hint: "You against the bot" },
+            { value: "person", label: "Pass & Play", hint: "Two people, one board" },
+          ]}
+        />
+        {setup.opponent === "bot" && (
+          <>
+            <MenuChoice<GoLevel>
+              label="AI difficulty"
+              value={setup.level}
+              onChange={(level) => set({ level })}
+              options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVEL_NAMES[l], hint: LEVEL_HINTS[l] }))}
+              showHint
+            />
+            <MenuChoice<GoSetup["colour"]>
+              label="You play"
+              value={setup.colour}
+              onChange={(colour) => set({ colour })}
+              showHint
+              options={[
+                { value: "b", label: "Black", hint: "Black plays first" },
+                { value: "w", label: "White", hint: "White gets the komi" },
+                { value: "random", label: "Either" },
+              ]}
+            />
+          </>
+        )}
+      </GameMenu>
+      {rules && (
+        <Panel label="How Go plays" glyph="碁" title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
+          <RuleList
+            items={[
+              "Take turns placing a stone on an empty point; Black goes first.",
+              "A group with no empty point beside it is captured and taken off.",
+              "Ko: you can't retake a single stone straight back. Play elsewhere first.",
+              "Two passes in a row end the game. Mark the dead stones, then count: your stones plus the points you surround. White adds the komi.",
+              "Undo takes back your move and the bot's answer. The coach shows a good move and why.",
+            ]}
+          />
+        </Panel>
       )}
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 24 }}>
-        <GoldButton onClick={onStart}>Start</GoldButton>
-        {onResume && <GlassButton onClick={onResume}>Back to the game in progress</GlassButton>}
-      </div>
-    </Screen>
+    </>
   );
 }
-
-const GO_CSS = `
-.go-layout { display: flex; flex-direction: column; gap: 16px; max-width: 760px; margin: 0 auto; }
-.go-board-col { width: 100%; }
-.go-side-col { display: flex; flex-direction: column; gap: 12px; }
-@media (min-aspect-ratio: 5/4) {
-  .go-layout { flex-direction: row; max-width: none; align-items: flex-start; }
-  .go-board-col { width: min(calc(100dvh - 72px), 60vw); flex: none; }
-  .go-side-col { flex: 1; min-width: 300px; }
-}
-`;
-

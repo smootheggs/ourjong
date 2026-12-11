@@ -29,15 +29,16 @@ export default defineConfig({
       includeAssets: [
         "favicon.ico",
         "apple-touch-icon-180x180.png",
+        "sloth-lynx.svg",
         "sounds/*.mp3",
         "sounds/*.wav",
       ],
 
       manifest: {
         id: "/",
-        name: "Ourjong",
-        short_name: "Ourjong",
-        description: "Mahjong, Rummy Tiles and Game Night. Play offline, alone or passing one device around.",
+        name: "SlothLynx",
+        short_name: "SlothLynx",
+        description: "Mahjong, chess, go, Rummy Tiles and Game Night. Play offline, alone or passing one device around.",
         lang: "en",
         start_url: "/",
         scope: "/",

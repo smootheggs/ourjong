@@ -125,8 +125,8 @@ export function toPgn(game: Game, tags: { white?: string; black?: string; date?:
   const date = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, "0")}.${String(d.getDate()).padStart(2, "0")}`;
   const result = game.ending?.result ?? "*";
   const header = [
-    `[Event "Ourjong"]`,
-    `[Site "Ourjong"]`,
+    `[Event "SlothLynx"]`,
+    `[Site "SlothLynx"]`,
     `[Date "${date}"]`,
     `[White "${(tags.white ?? "White").replace(/"/g, "'")}"]`,
     `[Black "${(tags.black ?? "Black").replace(/"/g, "'")}"]`,

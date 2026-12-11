@@ -39,8 +39,8 @@ test("e4 by tapping, the bot replies, and undo takes both back", async ({ page }
 test("the coach lights a move with a reason", async ({ page }) => {
   await openChess(page);
   await page.getByRole("button", { name: "Start" }).click();
-  await page.getByRole("button", { name: "Coach: show a plan" }).click();
-  await expect(page.getByText(/White · to move · \S/)).toBeVisible({ timeout: 10_000 });
+  await page.getByRole("button", { name: "Coach" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /^Coach\. \S/ })).toBeVisible({ timeout: 10_000 });
 });
 
 test("Pass & Play with a clock, then a resignation", async ({ page }) => {

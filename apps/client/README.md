@@ -1,4 +1,4 @@
-# Ourjong client
+# SlothLynx client
 
 The game: React 19 + Vite, plain inline styles, no UI framework.
 
