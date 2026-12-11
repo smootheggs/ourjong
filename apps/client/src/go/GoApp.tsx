@@ -332,7 +332,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
               {panel}
             </div>
           ) : (
-            <div style={{ display: "flex", gap: 16, height: L.board, maxWidth: "100%" }}>
+            <div style={{ display: "flex", gap: 16, height: L.board, maxWidth: "100%", flexDirection: L.boardRight ? "row-reverse" : "row" }}>
               {board}
               <div style={{ width: L.panel, display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
                 {topRow}

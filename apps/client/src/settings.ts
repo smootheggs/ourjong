@@ -40,6 +40,8 @@ export interface Settings {
   readonly goBoard: GoBoardId;
   /** Letters and numbers around the Go board. */
   readonly goCoords: boolean;
+  /** In landscape, which side of the screen the board sits on (so either hand can play). */
+  readonly boardSide: "left" | "right";
   /** The xiangqi board's wood (the Go board's woods), its edge numbers, and how moves are written. */
   readonly xiangqiBoard: GoBoardId;
   readonly xiangqiCoords: boolean;
@@ -64,6 +66,7 @@ export const DEFAULT_SETTINGS: Settings = {
   chessDots: true,
   goBoard: "kaya",
   goCoords: false,
+  boardSide: "left",
   xiangqiBoard: "kaya",
   xiangqiCoords: true,
   xiangqiNotation: "wxf",
@@ -128,6 +131,7 @@ export function parseSettings(raw: unknown): Settings {
     chessDots: bool("chessDots"),
     goBoard: isGoBoard(o.goBoard) ? o.goBoard : DEFAULT_SETTINGS.goBoard,
     goCoords: bool("goCoords"),
+    boardSide: o.boardSide === "right" ? "right" : "left",
     xiangqiBoard: isGoBoard(o.xiangqiBoard) ? o.xiangqiBoard : DEFAULT_SETTINGS.xiangqiBoard,
     xiangqiCoords: bool("xiangqiCoords"),
     xiangqiNotation: o.xiangqiNotation === "chinese" ? "chinese" : "wxf",

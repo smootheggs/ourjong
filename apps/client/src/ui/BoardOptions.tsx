@@ -63,6 +63,7 @@ export function BoardOptions({ game, onClose }: { game: "chess" | "go" | "xiangq
             <MenuToggle label="Dots where a piece can go" checked={s.chessDots} onChange={(chessDots) => updateSettings({ chessDots })} />
           </>
         )}
+        <MenuToggle label="Board on the right when sideways" checked={s.boardSide === "right"} onChange={(right) => updateSettings({ boardSide: right ? "right" : "left" })} />
       </div>
     </Panel>
   );

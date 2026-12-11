@@ -425,6 +425,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
                 gap: 16,
                 height: L.board,
                 maxWidth: "100%",
+                flexDirection: L.boardRight ? "row-reverse" : "row",
               }}
             >
               {board}

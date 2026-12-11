@@ -87,7 +87,7 @@ export interface DuelAppProps<G, P, M> {
   readonly seatIcon: (side: DuelSide) => ReactNode;
   readonly howItPlays: readonly string[];
   /** The board's width over its height, roughly (it fits itself inside the box it gets). */
-  readonly aspect: number;
+  readonly aspect: number | { readonly portrait: number; readonly landscape: number };
   /** The board options card, if the game has one. */
   readonly BoardOptions?: (props: { onClose: () => void }) => ReactNode;
 }
@@ -418,7 +418,7 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
               {panel}
             </div>
           ) : (
-            <div style={{ display: "flex", gap: 16, height: L.boardHeight, maxWidth: "100%" }}>
+            <div style={{ display: "flex", gap: 16, height: L.boardHeight, maxWidth: "100%", flexDirection: L.boardRight ? "row-reverse" : "row" }}>
               {board}
               <div style={{ width: L.panel, display: "flex", flexDirection: "column", gap: 12, minHeight: 0, overflowY: "auto" }}>
                 {topRow}

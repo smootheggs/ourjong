@@ -16,6 +16,8 @@ import type { BoardProps } from "../ui/duel/DuelApp";
 const CW = 10;
 const CH = 11;
 const HAND_H = 13;
+/** A hand standing beside the board (sideways screens), as the piece stands (komadai) do. */
+const HAND_W = 12.5;
 const GAP = 3;
 const RED = "#c0182a";
 const INK = "#1d1a16";
@@ -75,10 +77,18 @@ export function ShogiBoard({ pos, flipped, canMove, lastMove, hint, onMove, widt
   const checkSq = inCheck(pos) ? kingSquare(pos.board, pos.turn) : -1;
 
   const pad = shogiCoords ? 5 : 1.5;
-  const boardTop = HAND_H + GAP + pad;
-  const W = 9 * CW + 2 * pad;
-  const H = 2 * HAND_H + 2 * GAP + 9 * CH + 2 * pad;
-  const cellX = (sq: number) => pad + (flipped ? 8 - colOf(sq) : colOf(sq)) * CW;
+  // On a wide box the hands stand beside the board (gote's at the top left, sente's at the bottom
+  // right, as at a real board); on a tall one, above and below it.
+  const wide = boxW > boxH;
+  const woodW = 9 * CW + 2 * pad;
+  const woodH = 9 * CH + 2 * pad;
+  const woodX = wide ? HAND_W + GAP : 0;
+  const woodY = wide ? 0 : HAND_H + GAP;
+  const boardLeft = woodX + pad;
+  const boardTop = woodY + pad;
+  const W = wide ? woodW + 2 * (HAND_W + GAP) : woodW;
+  const H = wide ? woodH : woodH + 2 * (HAND_H + GAP);
+  const cellX = (sq: number) => boardLeft + (flipped ? 8 - colOf(sq) : colOf(sq)) * CW;
   const cellY = (sq: number) => boardTop + (flipped ? 8 - rowOf(sq) : rowOf(sq)) * CH;
   const mine = (sq: number) => {
     const p = pos.board[sq]!;
@@ -108,22 +118,36 @@ export function ShogiBoard({ pos, flipped, canMove, lastMove, hint, onMove, widt
     setDropping((d) => (d === t ? null : t));
   };
 
-  // Hands: gote's above the board unless the board is turned.
-  const hand = (side: "b" | "w", y: number) => {
+  // Hands: gote's above (or beside, at the top) unless the board is turned. `end` stacks the
+  // pieces from the far end, so the hand nearer the player fills from its own corner.
+  const hand = (side: "b" | "w", x0: number, y0: number, w: number, h: number, end: boolean) => {
     const counts = pos.hands[side];
     const kinds = HAND_ORDER.filter((t) => counts[t]! > 0);
     const yours = canMove && pos.turn === side;
+    const along = h > w; // a hand standing upright
+    const slot = (i: number) => {
+      const k = end ? kinds.length - 1 - i : i;
+      return along ? { cx: x0 + w / 2, cy: end ? y0 + h - 6.5 - k * 12.6 : y0 + 6.5 + k * 12.6 } : { cx: x0 + 6 + i * 12.6, cy: y0 + h / 2 };
+    };
     return (
       <g>
-        <rect x={pad} y={y} width={9 * CW} height={HAND_H} rx={2} style={{ fill: "rgba(var(--th-lo-rgb, 0,0,0), 0.22)", stroke: "rgba(var(--th-hi-rgb, 255,255,255), 0.14)" }} strokeWidth={0.25} />
+        <rect x={x0} y={y0} width={w} height={h} rx={2} style={{ fill: "rgba(var(--th-lo-rgb, 0,0,0), 0.22)", stroke: "rgba(var(--th-hi-rgb, 255,255,255), 0.14)" }} strokeWidth={0.25} />
         {kinds.length === 0 && (
-          <text x={pad + 4.5 * CW} y={y + HAND_H / 2 + 1.3} textAnchor="middle" fontSize={3.4} fontFamily="system-ui, sans-serif" style={{ fill: "rgba(var(--th-ink-rgb, 244,239,224), 0.5)" }}>
+          <text
+            x={x0 + w / 2}
+            y={y0 + h / 2 + 1.3}
+            textAnchor="middle"
+            fontSize={3.4}
+            fontFamily="system-ui, sans-serif"
+            transform={along ? `rotate(-90 ${x0 + w / 2} ${y0 + h / 2})` : undefined}
+            style={{ fill: "rgba(var(--th-ink-rgb, 244,239,224), 0.5)" }}
+          >
             {side === "b" ? "Sente" : "Gote"}'s hand
           </text>
         )}
         {kinds.map((t, i) => {
-          const x = pad + 6 + i * 12.6;
-          const cy = y + HAND_H / 2;
+          const { cx: x, cy } = slot(i);
+          const y = cy - HAND_H / 2;
           const on = dropping === t && pos.turn === side;
           return (
             <g key={t}>
@@ -173,25 +197,25 @@ export function ShogiBoard({ pos, flipped, canMove, lastMove, hint, onMove, widt
   return (
     <div style={{ width, height, position: "relative", flex: "none" }}>
       <svg viewBox={`0 0 ${W} ${H}`} width={width} height={height} role="group" aria-label="Shogi board" style={{ display: "block", touchAction: "manipulation", userSelect: "none" }}>
-        {hand(top, 0)}
-        <rect x={0} y={HAND_H + GAP} width={W} height={9 * CH + 2 * pad} rx={2.5} style={{ fill: "#d8b06a" }} />
-        <foreignObject x={0} y={HAND_H + GAP} width={W} height={9 * CH + 2 * pad}>
+        {wide ? hand(top, 0, 0, HAND_W, H, false) : hand(top, boardLeft, 0, 9 * CW, HAND_H, false)}
+        <rect x={woodX} y={woodY} width={woodW} height={woodH} rx={2.5} style={{ fill: "#d8b06a" }} />
+        <foreignObject x={woodX} y={woodY} width={woodW} height={woodH}>
           <div style={{ width: "100%", height: "100%", borderRadius: 3, background: look.surface }} />
         </foreignObject>
         {Array.from({ length: 10 }, (_, i) => (
           <g key={i} stroke={look.line} strokeWidth={i === 0 || i === 9 ? 0.55 : 0.28}>
-            <line x1={pad} y1={boardTop + i * CH} x2={pad + 9 * CW} y2={boardTop + i * CH} />
-            <line x1={pad + i * CW} y1={boardTop} x2={pad + i * CW} y2={boardTop + 9 * CH} />
+            <line x1={boardLeft} y1={boardTop + i * CH} x2={boardLeft + 9 * CW} y2={boardTop + i * CH} />
+            <line x1={boardLeft + i * CW} y1={boardTop} x2={boardLeft + i * CW} y2={boardTop + 9 * CH} />
           </g>
         ))}
-        {[3, 6].map((i) => [3, 6].map((j) => <circle key={`${i}${j}`} cx={pad + i * CW} cy={boardTop + j * CH} r={0.7} style={{ fill: look.line }} />))}
+        {[3, 6].map((i) => [3, 6].map((j) => <circle key={`${i}${j}`} cx={boardLeft + i * CW} cy={boardTop + j * CH} r={0.7} style={{ fill: look.line }} />))}
         {shogiCoords &&
           Array.from({ length: 9 }, (_, i) => (
             <g key={i} fontSize={3.1} textAnchor="middle" style={{ fill: look.line, opacity: 0.85 }}>
-              <text x={pad + i * CW + CW / 2} y={boardTop - 1.2} fontFamily="system-ui, sans-serif">
+              <text x={boardLeft + i * CW + CW / 2} y={boardTop - 1.2} fontFamily="system-ui, sans-serif">
                 {fileLabel(i)}
               </text>
-              <text x={W - pad / 2} y={boardTop + i * CH + CH / 2 + 1.1} fontFamily={CJK}>
+              <text x={woodX + woodW - pad / 2} y={boardTop + i * CH + CH / 2 + 1.1} fontFamily={CJK}>
                 {rankLabel(i)}
               </text>
             </g>
@@ -232,7 +256,7 @@ export function ShogiBoard({ pos, flipped, canMove, lastMove, hint, onMove, widt
             </g>
           );
         })}
-        {hand(bottom, H - HAND_H)}
+        {wide ? hand(bottom, W - HAND_W, 0, HAND_W, H, true) : hand(bottom, boardLeft, H - HAND_H, 9 * CW, HAND_H, true)}
       </svg>
       {ask && (
         <div

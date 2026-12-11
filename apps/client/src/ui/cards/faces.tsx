@@ -1,6 +1,6 @@
 import type { Card, JokerCard, Rank, Suit, SuitCard } from "@ourjong/cards";
 import { isJoker, rankIndex } from "@ourjong/cards";
-import { INK_BLACK, INK_RED, SuitMark, suitInk } from "./suits";
+import { INK_BLACK, INK_RED, SPADE_OUTLINE, SuitMark, suitInk } from "./suits";
 
 /**
  * Card faces in the traditional style of a casino deck: serif corner indices in both corners, the
@@ -137,28 +137,36 @@ function PipFace({ card }: { card: SuitCard }) {
   );
 }
 
-/** The ace of spades carries the deck's ornament; the other aces are one large, plain pip. */
+/**
+ * Every ace is one large pip; the ace of spades' is larger, with a fine line traced inside its
+ * edge and a curl of filigree in the middle, as the ace of spades traditionally is.
+ */
 function AceFace({ suit }: { suit: Suit }) {
   if (suit !== "spades") return <SuitMark suit={suit} x={MID_X} y={MID_Y} size={78} />;
-  const leaves = [0, 90, 180, 270];
+  const size = 132;
+  const inset = 0.84;
   return (
     <g>
-      <circle cx={MID_X} cy={MID_Y} r={86} fill="none" stroke={INK_BLACK} strokeWidth={1.4} />
-      <circle cx={MID_X} cy={MID_Y} r={80} fill="none" stroke={INK_BLACK} strokeWidth={0.8} strokeDasharray="2 5" strokeLinecap="round" />
-      {leaves.map((angle) => (
-        <g key={angle} transform={`rotate(${angle} ${MID_X} ${MID_Y})`}>
-          <path d={`M${MID_X} ${MID_Y - 86} q -12 -10 -4 -22 q 4 10 4 22 q 0 -12 4 -22 q 8 12 -4 22 z`} style={{ fill: INK_BLACK }} />
-          <circle cx={MID_X} cy={MID_Y - 112} r={3} style={{ fill: INK_RED }} />
+      <SuitMark suit="spades" x={MID_X} y={MID_Y} size={size} />
+      {/* The same spade, smaller, as a fine paper-coloured line just inside the edge. */}
+      <g transform={`translate(${MID_X} ${MID_Y - 3}) scale(${inset}) translate(${-MID_X} ${-MID_Y})`}>
+        <g transform={`translate(${MID_X - size / 2} ${MID_Y - size / 2}) scale(${size / 100})`} style={{ fill: "none", stroke: PAPER, strokeWidth: 1.6 }}>
+          <path d={SPADE_OUTLINE} />
         </g>
-      ))}
-      {[45, 135, 225, 315].map((angle) => (
-        <g key={angle} transform={`rotate(${angle} ${MID_X} ${MID_Y})`}>
-          <path d={`M${MID_X - 9} ${MID_Y - 92} q 9 -8 18 0 q -9 4 -18 0 z`} style={{ fill: INK_BLACK }} />
-        </g>
-      ))}
-      <SuitMark suit="spades" x={MID_X} y={MID_Y + 2} size={104} />
-      <path d={`M${MID_X - 22} ${MID_Y - 6} q 22 -26 44 0`} fill="none" stroke={PAPER} strokeWidth={2} strokeLinecap="round" />
-      <circle cx={MID_X} cy={MID_Y + 4} r={4} style={{ fill: PAPER }} />
+      </g>
+      {/* Filigree: a scroll either side of a centre leaf. */}
+      <g fill="none" stroke={PAPER} strokeWidth={2} strokeLinecap="round">
+        <path
+          d={`M${MID_X} ${MID_Y - 30} C ${MID_X - 9} ${MID_Y - 14} ${MID_X - 9} ${MID_Y + 2} ${MID_X} ${MID_Y + 14} C ${MID_X + 9} ${MID_Y + 2} ${MID_X + 9} ${MID_Y - 14} ${MID_X} ${MID_Y - 30} Z`}
+        />
+        <path
+          d={`M${MID_X - 6} ${MID_Y + 6} C ${MID_X - 22} ${MID_Y + 2} ${MID_X - 34} ${MID_Y - 8} ${MID_X - 28} ${MID_Y - 20} C ${MID_X - 24} ${MID_Y - 27} ${MID_X - 15} ${MID_Y - 22} ${MID_X - 18} ${MID_Y - 15}`}
+        />
+        <path
+          d={`M${MID_X + 6} ${MID_Y + 6} C ${MID_X + 22} ${MID_Y + 2} ${MID_X + 34} ${MID_Y - 8} ${MID_X + 28} ${MID_Y - 20} C ${MID_X + 24} ${MID_Y - 27} ${MID_X + 15} ${MID_Y - 22} ${MID_X + 18} ${MID_Y - 15}`}
+        />
+      </g>
+      <circle cx={MID_X} cy={MID_Y + 24} r={3} style={{ fill: PAPER }} />
     </g>
   );
 }

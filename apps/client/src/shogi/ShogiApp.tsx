@@ -54,7 +54,7 @@ export function ShogiApp({ active, onExit, onResumable }: { active: boolean; onE
       first="b"
       askBot={askBot}
       Board={ShogiBoard}
-      aspect={0.71}
+      aspect={{ portrait: 0.71, landscape: 1.2 }}
       seatIcon={(side) => <ShogiSeatIcon gote={side === "w"} />}
       BoardOptions={({ onClose }) => <BoardOptions game="shogi" onClose={onClose} />}
       howItPlays={[

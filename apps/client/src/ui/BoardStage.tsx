@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { boardLayout } from "./boardLayout";
 import type { BoardLayout, BoardLayoutOptions } from "./boardLayout";
 import { OVERLAY_CSS } from "./overlay";
+import { useSettings } from "../settings";
 
 /**
  * The screen a board game is played on: fixed to the viewport, inside the safe areas, on the
@@ -38,7 +39,9 @@ export function BoardStage({
     return () => watch.disconnect();
   }, []);
 
-  const layout = size ? boardLayout(size.w, size.h, { ...options, reserve: typeof options.reserve === "function" ? options.reserve(size.w) : options.reserve }) : null;
+  const { boardSide } = useSettings();
+  const measured = size ? boardLayout(size.w, size.h, { ...options, reserve: typeof options.reserve === "function" ? options.reserve(size.w) : options.reserve }) : null;
+  const layout = measured && measured.mode === "landscape" ? { ...measured, boardRight: boardSide === "right" } : measured;
 
   return (
     <main

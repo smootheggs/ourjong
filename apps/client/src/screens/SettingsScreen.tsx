@@ -69,6 +69,13 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
         <Toggle label="Haptics" hint="A tiny buzz on dice and tiles, where the device allows it" checked={settings.haptics} onChange={(haptics) => updateSettings({ haptics })} />
         <div style={{ height: 1, background: "rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }} />
         <Toggle label="Coach on for new games" checked={settings.coachDefault} onChange={(coachDefault) => updateSettings({ coachDefault })} />
+        <div style={{ height: 1, background: "rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }} />
+        <Toggle
+          label="Board on the right"
+          hint="On a screen held sideways, for playing with the right hand"
+          checked={settings.boardSide === "right"}
+          onChange={(right) => updateSettings({ boardSide: right ? "right" : "left" })}
+        />
       </Glass>
 
       <SectionLabel>Bots</SectionLabel>
