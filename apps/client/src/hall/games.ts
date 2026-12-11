@@ -2,7 +2,7 @@
  * The tables in the Game Hall, in the order the menu shows them. A game that hasn't shipped yet
  * is listed with when it arrives, so the hall reads like the roadmap.
  */
-export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi";
+export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon";
 
 export interface HallGame {
   readonly id: AreaId;
@@ -72,6 +72,15 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "将棋",
     blurb: "Japanese chess: captured pieces change sides and drop back in. Three bot strengths, a coach and Pass & Play.",
     chips: ["Drops", "Bots", "Pass & Play"],
+    available: true,
+  },
+  {
+    id: "backgammon",
+    glyph: "⚄",
+    name: "Backgammon",
+    native: "Matches & cube",
+    blurb: "The race round the board: hits, the bar, bearing off, and the doubling cube in matches to 3, 5 or 7.",
+    chips: ["Cube", "Bots", "Pass & Play"],
     available: true,
   },
 ];

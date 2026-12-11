@@ -1,4 +1,5 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
+import type { ComponentType } from "react";
 import { MahjongApp } from "./MahjongApp";
 import { NightApp } from "./night/NightApp";
 import { RummyApp } from "./rummy/RummyApp";
@@ -6,13 +7,28 @@ import { ChessApp } from "./chess/ChessApp";
 import { GoApp } from "./go/GoApp";
 import { XiangqiApp } from "./xiangqi/XiangqiApp";
 import { ShogiApp } from "./shogi/ShogiApp";
+import { BackgammonApp } from "./backgammon/BackgammonApp";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HallScreen } from "./screens/HallScreen";
 import { SettingsScreen } from "./screens/SettingsScreen";
 import { KitStyles } from "./ui/kit";
+import { HALL_GAMES } from "./hall/games";
 import type { AreaId } from "./hall/games";
 import { lanInvite } from "./network/lanHost";
 import { CardsPreview } from "./ui/cards/CardsPreview";
+
+/** A table that keeps its own game and says when there is one to come back to. */
+type TableProps = { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void };
+
+/** Every table but mahjong (which has its own resume and a Wi-Fi invite). */
+const TABLES: readonly { id: Exclude<AreaId, "mahjong">; App: ComponentType<TableProps>; detail: string }[] = [
+  { id: "rummy", App: RummyApp, detail: "A round in progress" },
+  { id: "chess", App: ChessApp, detail: "A game in progress" },
+  { id: "go", App: GoApp, detail: "A game in progress" },
+  { id: "xiangqi", App: XiangqiApp, detail: "A game in progress" },
+  { id: "shogi", App: ShogiApp, detail: "A game in progress" },
+  { id: "backgammon", App: BackgammonApp, detail: "A match in progress" },
+];
 
 /** `?preview=cards` opens the deck sheet instead of the hall (for checking the cards by eye). */
 const PREVIEW = typeof location === "undefined" ? null : new URLSearchParams(location.search).get("preview");
@@ -32,12 +48,13 @@ function Hall() {
   // A guest who scanned a host's code goes straight to that mahjong table.
   const [area, setArea] = useState<Area>(() => (lanInvite() ? "mahjong" : "hall"));
   const [mahjongInProgress, setMahjongInProgress] = useState(false);
-  const [rummyInProgress, setRummyInProgress] = useState(false);
-  const [chessInProgress, setChessInProgress] = useState(false);
-  const [goInProgress, setGoInProgress] = useState(false);
-  const [xiangqiInProgress, setXiangqiInProgress] = useState(false);
-  const [shogiInProgress, setShogiInProgress] = useState(false);
   const [resumeRequest, setResumeRequest] = useState(0);
+  const [inProgress, setInProgress] = useState<Partial<Record<AreaId, boolean>>>({});
+  // One stable "resumable" callback per table, so a table's effects don't re-run on every render.
+  const reporters = useMemo(
+    () => Object.fromEntries(TABLES.map((t) => [t.id, (on: boolean) => setInProgress((m) => (m[t.id] === on ? m : { ...m, [t.id]: on }))])) as Record<string, (on: boolean) => void>,
+    [],
+  );
   const toHall = useCallback(() => setArea("hall"), []);
 
   return (
@@ -47,21 +64,11 @@ function Hall() {
       <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
         <NightApp active={area === "night"} onExit={toHall} />
       </ErrorBoundary>
-      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
-        <RummyApp active={area === "rummy"} onExit={toHall} onResumable={setRummyInProgress} />
-      </ErrorBoundary>
-      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
-        <ChessApp active={area === "chess"} onExit={toHall} onResumable={setChessInProgress} />
-      </ErrorBoundary>
-      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
-        <GoApp active={area === "go"} onExit={toHall} onResumable={setGoInProgress} />
-      </ErrorBoundary>
-      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
-        <XiangqiApp active={area === "xiangqi"} onExit={toHall} onResumable={setXiangqiInProgress} />
-      </ErrorBoundary>
-      <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
-        <ShogiApp active={area === "shogi"} onExit={toHall} onResumable={setShogiInProgress} />
-      </ErrorBoundary>
+      {TABLES.map(({ id, App: Table }) => (
+        <ErrorBoundary key={id} onRecover={toHall} recoverLabel="Back to the Game Hall">
+          <Table active={area === id} onExit={toHall} onResumable={reporters[id]} />
+        </ErrorBoundary>
+      ))}
       {(area === "hall" || area === "settings") && (
         <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
           {area === "hall" && (
@@ -83,11 +90,7 @@ function Hall() {
                       },
                     ]
                   : []),
-                ...(rummyInProgress ? [{ id: "rummy" as const, title: "Rummy Tiles", detail: "A round in progress", onResume: () => setArea("rummy") }] : []),
-                ...(chessInProgress ? [{ id: "chess" as const, title: "Chess", detail: "A game in progress", onResume: () => setArea("chess") }] : []),
-                ...(goInProgress ? [{ id: "go" as const, title: "Go", detail: "A game in progress", onResume: () => setArea("go") }] : []),
-                ...(xiangqiInProgress ? [{ id: "xiangqi" as const, title: "Xiangqi", detail: "A game in progress", onResume: () => setArea("xiangqi") }] : []),
-                ...(shogiInProgress ? [{ id: "shogi" as const, title: "Shogi", detail: "A game in progress", onResume: () => setArea("shogi") }] : []),
+                ...TABLES.filter((t) => inProgress[t.id]).map((t) => ({ id: t.id, title: HALL_GAMES.find((g) => g.id === t.id)!.name, detail: t.detail, onResume: () => setArea(t.id) })),
               ]}
             />
           )}
