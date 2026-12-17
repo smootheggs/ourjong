@@ -42,6 +42,19 @@ class Listeners {
 export { decodeFrame, encodeFrame } from "@ourjong/rooms";
 export type { Frame } from "@ourjong/rooms";
 
+/** What webSocketLink needs of a socket: a browser WebSocket, or the app's (see appSocket.ts). */
+export interface SocketLike {
+  readonly readyState: number;
+  onopen: (() => void) | null;
+  onmessage: ((event: { data: unknown }) => void) | null;
+  onclose: (() => void) | null;
+  onerror: (() => void) | null;
+  send(text: string): void;
+  close(): void;
+}
+/** WebSocket.OPEN. */
+const OPEN = 1;
+
 /**
  * A room host over a plain WebSocket: the online server's /room, or a tablet hosting on the local
  * network. Reconnects on its own (1 s, 2 s, 4 s… up to 8 s) and
@@ -49,9 +62,9 @@ export type { Frame } from "@ourjong/rooms";
  * Wi-Fi. Messages sent while the link is down are dropped: the game resends what matters (the
  * join with its token on every reconnect).
  */
-export function webSocketLink(url: string): RoomLink {
+export function webSocketLink(url: string, openSocket: (url: string) => SocketLike = (u) => new WebSocket(u) as unknown as SocketLike): RoomLink {
   const listeners = new Listeners();
-  let socket: WebSocket | null = null;
+  let socket: SocketLike | null = null;
   let closed = false;
   let attempt = 0;
   let retry: ReturnType<typeof setTimeout> | null = null;
@@ -60,9 +73,9 @@ export function webSocketLink(url: string): RoomLink {
 
   const connect = () => {
     if (closed) return;
-    let ws: WebSocket;
+    let ws: SocketLike;
     try {
-      ws = new WebSocket(url);
+      ws = openSocket(url);
     } catch {
       listeners.fire("connect_error");
       schedule();
@@ -74,7 +87,7 @@ export function webSocketLink(url: string): RoomLink {
       everConnected = true;
       listeners.fire("connect");
       ping = setInterval(() => {
-        if (ws.readyState === WebSocket.OPEN) ws.send(encodeFrame("ping"));
+        if (ws.readyState === OPEN) ws.send(encodeFrame("ping"));
       }, 15_000);
     };
     ws.onmessage = (event) => {
@@ -105,11 +118,11 @@ export function webSocketLink(url: string): RoomLink {
 
   return {
     get connected() {
-      return socket?.readyState === WebSocket.OPEN;
+      return socket?.readyState === OPEN;
     },
     on: (event, listener) => listeners.on(event, listener),
     emit: (event, data) => {
-      if (socket?.readyState === WebSocket.OPEN) socket.send(encodeFrame(event, data));
+      if (socket?.readyState === OPEN) socket.send(encodeFrame(event, data));
     },
     close: () => {
       closed = true;

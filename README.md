@@ -31,7 +31,7 @@ name on purpose: changing them would break updates through Obtainium and saved s
 | `packages/rooms` | Mahjong rooms for play over a network: seats, bots in empty seats, the rules the host picks, the authoritative game, what each player may see, the message protocol and the plain-WebSocket wire (one JSON frame per event). Runs in Cloudflare, in Node and in a browser (a tablet hosting on the Wi-Fi). |
 | `apps/worker` | SlothLynx on Cloudflare: one Worker serves the website and runs every online table in a Durable Object, at `/room`. Free plan. |
 | `apps/server` | The same online game server for Node (WebSockets at `/room`), for hosting it yourself. |
-| `android` | A small WebView shell that carries the built game in its APK. Its one permission, INTERNET, is for Play Together: the online room socket and the Wi-Fi table's small server (`LanServer.kt`). |
+| `android` | A small WebView shell that carries the built game in its APK. Its one permission, INTERNET, is for Play Together: the online room socket, the Wi-Fi table's small server (`LanServer.kt`) and joining another tablet's table (`LanClient.kt`). |
 | `e2e` | Browser smoke tests: the built game driven in Chromium at tablet and phone sizes. |
 
 ## Working on it
@@ -66,9 +66,11 @@ the same wire (plain WebSockets at `/room`), so phones, tablets and browsers mix
   (HK, TW, Riichi) and the turn clock. Settings → Game server can point a device at another
   server, such as `apps/server` on your own machine (`npm ci && PORT=3001 npm start -w
   @ourjong/server`, or the `Dockerfile.server` image, behind HTTPS).
-- **On this Wi-Fi**: a tablet with the app hosts and the others scan its QR code with their phone
-  camera; the game is served to them from the tablet (`LanServer.kt`, port 8765), so they need no
-  app, and nothing goes over the internet. The browser side is tested end to end with
+- **On this Wi-Fi**: a tablet with the app hosts (`LanServer.kt`, port 8765) and nothing goes over
+  the internet. Phones without the app scan its QR code with the camera and play in the browser,
+  served by the tablet. Devices with the app find the table under "Tables nearby" (the host
+  announces it with DNS-SD, `_slothlynx._tcp`) or type the address shown under the code, and join
+  from the app (`LanClient.kt`, through the `SlothLynxLink` bridge, private addresses only). The browser side is tested end to end with
   `e2e/tools/lan-relay.mjs` standing in for the app.
 
 ## Releases

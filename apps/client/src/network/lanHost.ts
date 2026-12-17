@@ -13,7 +13,7 @@ import type { LoopbackHost } from "./links";
  *
  * The bridge (`window.SlothLynxLan`, from the app):
  *   start(): '{"ok":true,"addresses":["192.168.1.20"],"port":8765}' or '{"ok":false,"error":"…"}'
- *   stop(); send(id, text); close(id)
+ *   stop(); send(id, text); close(id); announce(code, name) (so other SlothLynx apps find it)
  * and it calls `window.__slothLynxLan.event(kind, id, text)` with kind "open", "message" or "close".
  */
 
@@ -22,6 +22,8 @@ interface LanBridge {
   stop(): void;
   send(id: number, text: string): void;
   close(id: number): void;
+  /** From 2.10: let other SlothLynx apps on the Wi-Fi find the table. */
+  announce?(code: string, name: string): void;
 }
 
 export interface LanAddress {
@@ -115,6 +117,16 @@ class LanHost implements LoopbackHost {
     };
     this.current = { origin: `http://${address}:${port}`, address, port };
     return this.current;
+  }
+
+  /** Tells other SlothLynx apps on the Wi-Fi about the table, once it has a code. */
+  announce(code: string, name: string): void {
+    if (!this.current) return;
+    try {
+      lanBridge()?.announce?.(code, name);
+    } catch {
+      /* they can still scan the code */
+    }
   }
 
   /** Closes the table: every guest is disconnected and the app stops its server. */

@@ -4,6 +4,8 @@ import { TURN_TIME_OPTIONS_MS } from "../network/useMultiplayer";
 import type { Multiplayer, NetTarget, RoomSummary } from "../network/useMultiplayer";
 import { canHostOnLan, lanHost } from "../network/lanHost";
 import type { LanAddress } from "../network/lanHost";
+import { appCanJoin, parseTableAddress } from "../network/appSocket";
+import { useNearbyTables } from "../network/nearby";
 import { MenuChoice } from "../ui/GameMenu";
 import { Glass, GlassButton, GoldButton, Screen, ScreenHeader, SectionLabel, TextButton, Title } from "../ui/kit";
 import { QrCode } from "../ui/QrCode";
@@ -15,6 +17,8 @@ import { COMPACT_QUERY, useMedia } from "../ui/useMedia";
  *
  * - On this Wi-Fi: this tablet hosts (the SlothLynx app serves the game on the local network)
  *   and everyone else scans its code with their phone camera: no app, no account, no internet.
+ *   Devices with the app find the table under "Tables nearby" (or type its address) and join
+ *   from the app itself.
  * - Online: through a game server (set up once in Settings), with a four-letter room code.
  *
  * Then the waiting room: who has sat down, the host's choices (rules, turn clock) and Start,
@@ -78,6 +82,10 @@ export function Lobby({ net, target, onTarget, invite, serverUrl, onBack, onSett
   // A tablet on its side: the waiting room in two columns, so it fits without scrolling.
   const wide = useMedia("(min-width: 900px) and (orientation: landscape)");
   const canHost = canHostOnLan();
+  const canJoinHere = appCanJoin();
+  const [addressText, setAddressText] = useState("");
+  const [addressError, setAddressError] = useState<string | null>(null);
+  const [byAddress, setByAddress] = useState(false);
 
   // A join asked for before the link was up goes out once it is.
   const pendingJoin = useRef<string | null>(null);
@@ -115,6 +123,24 @@ export function Lobby({ net, target, onTarget, invite, serverUrl, onBack, onSett
     pendingJoin.current = invite.code;
   };
 
+  /** Joins a table another tablet hosts on this Wi-Fi, from inside the app. */
+  const joinTable = (url: string, tableCode: string) => {
+    rememberName(name.trim());
+    if (target?.kind !== "lan-guest" || target.url !== url) onTarget({ kind: "lan-guest", url });
+    pendingJoin.current = tableCode;
+  };
+
+  const joinByAddress = (event: FormEvent) => {
+    event.preventDefault();
+    const parsed = parseTableAddress(addressText);
+    if (!parsed) {
+      setAddressError("Type what's under the host's code, like 192.168.1.20:8765/?table=ABCD.");
+      return;
+    }
+    setAddressError(null);
+    joinTable(parsed.url, parsed.code);
+  };
+
   const joinOnline = (event: FormEvent) => {
     event.preventDefault();
     if (!/^[A-Z]{4}$/.test(code) || !serverUrl) return;
@@ -148,6 +174,16 @@ export function Lobby({ net, target, onTarget, invite, serverUrl, onBack, onSett
   };
 
   const inRoom = net.roomCode !== null && net.room !== null;
+  // In the app: look for tables other tablets host, while choosing where to sit.
+  const nearby = useNearbyTables(canJoinHere && !inRoom && !invite && target?.kind !== "lan-host");
+
+  // Hosting: once the table has its code, other SlothLynx apps on the Wi-Fi can find it.
+  const hostCode = target?.kind === "lan-host" ? net.roomCode : null;
+  useEffect(() => {
+    if (hostCode) lanHost.announce(hostCode, name.trim());
+    // The name is read once, when the table opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [hostCode]);
   const status =
     target === null
       ? null
@@ -200,7 +236,9 @@ export function Lobby({ net, target, onTarget, invite, serverUrl, onBack, onSett
               <Glass style={card}>
                 {canHost ? (
                   <>
-                    <p style={note}>This tablet hosts. Everyone else scans its code with their phone camera: no app or account needed, and nothing goes over the internet.</p>
+                    <p style={note}>
+                      This tablet hosts. Others scan its code with their phone camera (no app or account needed) or find it under Tables nearby in their SlothLynx app. Nothing goes over the internet.
+                    </p>
                     <GoldButton onClick={host} disabled={target?.kind === "lan-host"} style={{ width: "100%" }}>
                       {target?.kind === "lan-host" ? "Opening the table…" : "Host a table"}
                     </GoldButton>
@@ -212,6 +250,62 @@ export function Lobby({ net, target, onTarget, invite, serverUrl, onBack, onSett
                   <p role="alert" style={errorText}>
                     {hostError}
                   </p>
+                )}
+                {canJoinHere && (
+                  <div role="region" aria-label="Tables nearby" style={{ display: "flex", flexDirection: "column", gap: 8, borderTop: `1px solid ${LINE}`, paddingTop: 12 }}>
+                    <span style={{ fontSize: 13, fontWeight: 700, letterSpacing: "0.12em", textTransform: "uppercase", color: INK_DIM }}>Tables nearby</span>
+                    {nearby && nearby.length > 0 ? (
+                      nearby.map((table) => (
+                        <div key={`${table.address}:${table.port}:${table.code}`} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+                            <span style={{ fontSize: 15, fontWeight: 700, letterSpacing: "0.12em", color: GOLD_SOFT }}>{table.code}</span>
+                            <span style={{ fontSize: 13, color: INK_DIM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                              {table.host ? `${table.host}'s table` : "A table"} · {table.address}
+                            </span>
+                          </span>
+                          <GoldButton
+                            onClick={() => joinTable(`ws://${table.address}:${table.port}/room`, table.code)}
+                            disabled={net.joining}
+                            label={`Join table ${table.code}${table.host ? ` hosted by ${table.host}` : ""}`}
+                            style={{ flex: "none", minWidth: 96 }}
+                          >
+                            Join
+                          </GoldButton>
+                        </div>
+                      ))
+                    ) : (
+                      <p style={note}>Looking for tables on this Wi-Fi… A tablet that hosts shows up here.</p>
+                    )}
+                    {byAddress ? (
+                      <form onSubmit={joinByAddress} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                        <input
+                          aria-label="Table address"
+                          value={addressText}
+                          onChange={(e) => {
+                            setAddressText(e.target.value.slice(0, 80));
+                            setAddressError(null);
+                          }}
+                          placeholder="192.168.1.20:8765/?table=ABCD"
+                          inputMode="url"
+                          autoComplete="off"
+                          spellCheck={false}
+                          style={{ ...input, fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 15 }}
+                        />
+                        <GlassButton type="submit" disabled={net.joining} style={{ borderRadius: 999 }}>
+                          Join by address
+                        </GlassButton>
+                        {addressError && (
+                          <p role="alert" style={errorText}>
+                            {addressError}
+                          </p>
+                        )}
+                      </form>
+                    ) : (
+                      <TextButton onClick={() => setByAddress(true)} style={{ alignSelf: "flex-start" }}>
+                        Not listed? Type its address
+                      </TextButton>
+                    )}
+                  </div>
                 )}
               </Glass>
 

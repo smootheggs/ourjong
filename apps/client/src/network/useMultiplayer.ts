@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loopbackLink, webSocketLink } from "./links";
 import { roomSocketUrl } from "./server";
+import { appCanJoin, appSocket } from "./appSocket";
 import type { RoomLink } from "./links";
 import { lanHost } from "./lanHost";
 import type { DrawAction, GameAction, GameState, KongAction, Meld, Player, SeatIndex, Tile, Wall } from "@ourjong/engine";
@@ -29,7 +30,8 @@ const sessionKeyOf = (target: NetTarget) => `${SESSION_KEY}.${target.kind}`;
 
 function linkTo(target: NetTarget): RoomLink {
   if (target.kind === "online") return webSocketLink(roomSocketUrl(target.url));
-  if (target.kind === "lan-guest") return webSocketLink(target.url);
+  // Inside the app the page can't open ws:// itself (its pages are https): the app carries it.
+  if (target.kind === "lan-guest") return appCanJoin() ? webSocketLink(target.url, appSocket) : webSocketLink(target.url);
   return loopbackLink(lanHost);
 }
 

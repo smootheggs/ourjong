@@ -4,6 +4,8 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.nsd.NsdManager
+import android.net.nsd.NsdServiceInfo
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
@@ -30,7 +32,9 @@ import androidx.webkit.WebViewAssetLoader
  * this WebView answers; any other page or file request gets an empty answer, and links that would
  * leave the game are ignored. The one use of the INTERNET permission is Play Together: the room
  * socket to the online server (wss://…/room, which the page opens itself), and the small server a
- * tablet runs while it hosts a table on the Wi-Fi (LanServer, through the SlothLynxLan bridge).
+ * tablet runs while it hosts a table on the Wi-Fi (LanServer, through the SlothLynxLan bridge),
+ * announced on the Wi-Fi so other SlothLynx apps find it, and joined from them (LanClient,
+ * through the SlothLynxLink bridge).
  */
 class MainActivity : ComponentActivity() {
 
@@ -81,6 +85,8 @@ class MainActivity : ComponentActivity() {
             addJavascriptInterface(this@MainActivity.RoomBridge(), "SlothLynxRoom")
             // Hosting a table on the Wi-Fi (see LanBridge and apps/client/src/network/lanHost.ts).
             addJavascriptInterface(this@MainActivity.LanBridge(), "SlothLynxLan")
+            // Joining another tablet's table from this app (see LinkBridge).
+            addJavascriptInterface(this@MainActivity.LinkBridge(), "SlothLynxLink")
         }
         // Full screen, edge to edge: the system bars hide (a swipe from the edge shows them for a
         // moment) and the page's own felt runs right up to the screen's edges, camera cut-out
@@ -200,9 +206,24 @@ class MainActivity : ComponentActivity() {
 
         @JavascriptInterface
         fun stop() = synchronized(this@MainActivity) {
+            unannounce()
             lan?.stop()
             lan = null
         }
+
+        /** Lets other SlothLynx apps on the Wi-Fi find this table (code ABCD, hosted by `name`). */
+        @JavascriptInterface
+        fun announce(code: String, name: String) = synchronized(this@MainActivity) {
+            val port = lan?.port ?: 0
+            if (port > 0 && Regex("[A-Z]{4}").matches(code)) announceTable(code, name.take(20), port)
+        }
+
+        /** Starts listing the tables other SlothLynx apps host on this Wi-Fi (see __slothLynxFind). */
+        @JavascriptInterface
+        fun discover() = startDiscovery()
+
+        @JavascriptInterface
+        fun stopDiscovery() = endDiscovery()
 
         @JavascriptInterface
         fun send(id: Int, text: String) {
@@ -216,10 +237,136 @@ class MainActivity : ComponentActivity() {
     }
 
     /** A guest's event, handed to the page. */
-    private fun toPage(kind: String, id: Int, text: String?) {
-        val script = "window.__slothLynxLan&&window.__slothLynxLan.event(${JSONObject.quote(kind)},$id,${if (text == null) "null" else JSONObject.quote(text)})"
+    private fun toPage(kind: String, id: Int, text: String?) = pageEvent("__slothLynxLan", kind, id, text)
+
+    /** Calls window.<target>.event(kind, id, text) in the page, in order, on the UI thread. */
+    private fun pageEvent(target: String, kind: String, id: Int, text: String?) {
+        val script = "window.$target&&window.$target.event(${JSONObject.quote(kind)},$id,${if (text == null) "null" else JSONObject.quote(text)})"
         runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(script, null) }
     }
+
+    /* ---------- Joining another tablet's table, from this app ---------- */
+
+    /** Sockets to other tablets' tables (this page can't open ws:// itself: its pages are https). */
+    private val links by lazy { LanClient { kind, id, text -> pageEvent("__slothLynxLink", kind, id, text) } }
+
+    /**
+     * Called from the page (links.ts, appSocket) on a background thread. Only private-network
+     * addresses are accepted (LanClient.validHost); events come back as
+     * window.__slothLynxLink.event(kind, id, text).
+     */
+    inner class LinkBridge {
+        @JavascriptInterface
+        fun open(host: String, port: Int): Int = links.open(host, port)
+
+        @JavascriptInterface
+        fun send(id: Int, text: String) = links.send(id, text)
+
+        @JavascriptInterface
+        fun close(id: Int) = links.close(id)
+    }
+
+    /* ---------- Finding tables on the Wi-Fi (DNS-SD, no permission beyond INTERNET) ---------- */
+
+    private val nsd by lazy { getSystemService(Context.NSD_SERVICE) as NsdManager }
+    private val nsdLock = Any()
+    private var registration: NsdManager.RegistrationListener? = null
+    private var discovery: NsdManager.DiscoveryListener? = null
+    /** Tables found so far, by service name. */
+    private val tables = LinkedHashMap<String, JSONObject>()
+    private val toResolve = ArrayDeque<NsdServiceInfo>()
+    private var resolving = false
+
+    private fun announceTable(code: String, name: String, port: Int) {
+        unannounce()
+        val info = NsdServiceInfo().apply {
+            serviceName = "SlothLynx $code"
+            serviceType = SERVICE_TYPE
+            setPort(port)
+            setAttribute("code", code)
+            setAttribute("host", name)
+        }
+        val listener = object : NsdManager.RegistrationListener {
+            override fun onServiceRegistered(info: NsdServiceInfo) {}
+            override fun onRegistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
+            override fun onServiceUnregistered(info: NsdServiceInfo) {}
+            override fun onUnregistrationFailed(info: NsdServiceInfo, errorCode: Int) {}
+        }
+        runCatching {
+            nsd.registerService(info, NsdManager.PROTOCOL_DNS_SD, listener)
+            registration = listener
+        }
+    }
+
+    private fun unannounce() {
+        registration?.let { runCatching { nsd.unregisterService(it) } }
+        registration = null
+    }
+
+    private fun startDiscovery() = synchronized(nsdLock) {
+        if (discovery != null) {
+            pushTables()
+            return@synchronized
+        }
+        val listener = object : NsdManager.DiscoveryListener {
+            override fun onDiscoveryStarted(serviceType: String) {}
+            override fun onDiscoveryStopped(serviceType: String) {}
+            override fun onStartDiscoveryFailed(serviceType: String, errorCode: Int) {
+                synchronized(nsdLock) { discovery = null }
+            }
+            override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
+            override fun onServiceFound(info: NsdServiceInfo) {
+                synchronized(nsdLock) {
+                    toResolve.addLast(info)
+                    resolveNext()
+                }
+            }
+            override fun onServiceLost(info: NsdServiceInfo) {
+                synchronized(nsdLock) {
+                    if (tables.remove(info.serviceName) != null) pushTables()
+                }
+            }
+        }
+        discovery = listener
+        runCatching { nsd.discoverServices(SERVICE_TYPE, NsdManager.PROTOCOL_DNS_SD, listener) }.onFailure { discovery = null }
+    }
+
+    private fun endDiscovery() = synchronized(nsdLock) {
+        discovery?.let { runCatching { nsd.stopServiceDiscovery(it) } }
+        discovery = null
+        toResolve.clear()
+        tables.clear()
+    }
+
+    /** NsdManager resolves one service at a time, so found services wait their turn. */
+    private fun resolveNext() {
+        if (resolving || discovery == null) return
+        val next = toResolve.removeFirstOrNull() ?: return
+        resolving = true
+        @Suppress("DEPRECATION")
+        runCatching {
+            nsd.resolveService(next, object : NsdManager.ResolveListener {
+                override fun onResolveFailed(info: NsdServiceInfo, errorCode: Int) = resolved(null)
+                override fun onServiceResolved(info: NsdServiceInfo) = resolved(info)
+            })
+        }.onFailure { resolved(null) }
+    }
+
+    private fun resolved(info: NsdServiceInfo?) = synchronized(nsdLock) {
+        resolving = false
+        @Suppress("DEPRECATION")
+        val address = info?.host?.hostAddress
+        val code = info?.attributes?.get("code")?.let { String(it, Charsets.UTF_8) }
+        if (info != null && address != null && LanClient.validHost(address) && code != null && Regex("[A-Z]{4}").matches(code)) {
+            val host = info.attributes["host"]?.let { String(it, Charsets.UTF_8).take(20) } ?: ""
+            tables[info.serviceName] = JSONObject().put("code", code).put("host", host).put("address", address).put("port", info.port)
+            pushTables()
+        }
+        resolveNext()
+    }
+
+    /** Hands the page the tables found: window.__slothLynxFind.event("tables", 0, json). */
+    private fun pushTables() = pageEvent("__slothLynxFind", "tables", 0, JSONArray(tables.values.toList()).toString())
 
     /** The game's files for guests' browsers, as GameFiles serves them to this WebView. */
     private fun guestFile(path: String): Pair<ByteArray, String>? {
@@ -265,6 +412,9 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        endDiscovery()
+        unannounce()
+        links.closeAll()
         lan?.stop()
         lan = null
         web.destroy()
@@ -274,6 +424,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val HOST = WebViewAssetLoader.DEFAULT_DOMAIN
         const val PREFS = "slothlynx"
+        /** How SlothLynx tables announce themselves on the Wi-Fi. */
+        const val SERVICE_TYPE = "_slothlynx._tcp"
         const val KEY_ROOM = "room"
         /** The ground behind the page for each theme, so there's no flash of another colour. */
         fun roomColour(theme: String): Int = when (theme) {
