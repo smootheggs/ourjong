@@ -36,14 +36,7 @@ export function RummyTile({
   style?: CSSProperties;
 }) {
   const ink = tile.kind === "joker" ? TILE_INK.red : TILE_INK[tile.colour];
-  const ring =
-    mark === "selected"
-      ? `0 0 0 3px ${GOLD_DEEP}, `
-      : mark === "new"
-        ? `0 0 0 2px ${GOLD_DEEP}, `
-        : mark === "last"
-          ? "0 0 0 2px rgba(126,200,242,0.9), "
-          : "";
+  const ring = mark === "selected" ? `0 0 0 3px ${GOLD_DEEP}, ` : mark === "new" ? `0 0 0 2px ${GOLD_DEEP}, ` : mark === "last" ? "0 0 0 2px rgba(126,200,242,0.9), " : "";
   const label = `${tileName(tile)}${mark === "selected" ? ", selected" : mark === "new" ? ", played this turn" : ""}`;
   const body: CSSProperties = {
     width: "var(--rt, 40px)",
@@ -95,16 +88,7 @@ export function RummyTile({
     );
   if (onClick || onPointerDown) {
     return (
-      <button
-        type="button"
-        className="rt-tile"
-        data-tile={tile.id}
-        aria-label={label}
-        aria-pressed={mark === "selected"}
-        onPointerDown={onPointerDown}
-        onClick={onClick}
-        style={body}
-      >
+      <button type="button" className="rt-tile" data-tile={tile.id} aria-label={label} aria-pressed={mark === "selected"} onPointerDown={onPointerDown} onClick={onClick} style={body}>
         {face}
       </button>
     );

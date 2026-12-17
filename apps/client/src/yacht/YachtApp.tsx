@@ -199,23 +199,37 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
       <style>{"@keyframes oj-die-roll { 0% { transform: rotate(-30deg) scale(.7); opacity: .4 } 100% { transform: none; opacity: 1 } }"}</style>
       <CardStage label="Yacht">
         {(L) => {
-          const dieSize = Math.floor(Math.min(L.width / 6.5, L.height * (L.mode === "landscape" ? 0.16 : 0.1), 96));
-          const sheet = (
-            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: L.compact ? 13 : 15 }} aria-label="Score sheet">
+          const dieSize = Math.floor(Math.min(L.width / 6.5, L.height * (L.mode === "landscape" ? (L.height < 560 ? 0.13 : 0.16) : 0.1), L.height >= 700 && L.width >= 700 ? 116 : 96));
+          // A short screen splits the sheet in two, upper boxes beside lower ones.
+          const short = L.height < 560;
+          // A big tablet: a bigger sheet and dice, so the table isn't mostly felt.
+          const big = L.height >= 700 && L.width >= 700;
+          const sheetTable = (cats: readonly (typeof y.CATEGORIES)[number][], withTotal: boolean, label: string) => (
+            <table style={{ borderCollapse: "collapse", width: "100%", fontSize: short || L.compact ? 13 : big ? 17 : 15 }} aria-label={label}>
               <thead>
                 <tr>
                   <th style={{ textAlign: "left", padding: "2px 6px" }} />
                   {g.players.map((p, i) => (
-                    <th key={i} style={{ padding: "2px 6px", color: i === g.turn && !g.over ? "var(--th-gold, #ffd978)" : "inherit" }}>
+                    <th
+                      key={i}
+                      style={{
+                        padding: "2px 4px",
+                        color: i === g.turn && !g.over ? "var(--th-gold, #ffd978)" : "inherit",
+                        whiteSpace: "nowrap",
+                        overflow: "hidden",
+                        textOverflow: "ellipsis",
+                        maxWidth: 64,
+                      }}
+                    >
                       {p.name}
                     </th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {y.CATEGORIES.map((c) => (
+                {cats.map((c) => (
                   <tr key={c.id} style={{ borderTop: "1px solid rgba(var(--th-hi-rgb,255,255,255),0.08)" }}>
-                    <td style={{ padding: "3px 6px", whiteSpace: "nowrap" }}>{c.label}</td>
+                    <td style={{ padding: short ? "1px 6px" : big ? "6px 8px" : "3px 6px", whiteSpace: "nowrap" }}>{c.label}</td>
                     {g.players.map((p, i) => {
                       const done = p.card[c.id];
                       const can = i === g.turn && yourTurn && g.rolls > 0 && done === undefined;
@@ -228,8 +242,8 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
                               onClick={() => scoreIn(c.id)}
                               aria-label={`Score ${y.score(g.dice, c.id)} in ${c.label}`}
                               style={{
-                                minWidth: 44,
-                                minHeight: 30,
+                                minWidth: short ? 36 : 44,
+                                minHeight: short ? 24 : 30,
                                 borderRadius: 8,
                                 border: "1px solid rgba(242,177,52,0.6)",
                                 background: "rgba(242,177,52,0.15)",
@@ -248,16 +262,26 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
                     })}
                   </tr>
                 ))}
-                <tr style={{ borderTop: "2px solid rgba(var(--th-hi-rgb,255,255,255),0.2)", fontWeight: 800 }}>
-                  <td style={{ padding: "4px 6px" }}>Total</td>
-                  {totals.map((t, i) => (
-                    <td key={i} style={{ textAlign: "center" }}>
-                      {t}
-                    </td>
-                  ))}
-                </tr>
+                {withTotal && (
+                  <tr style={{ borderTop: "2px solid rgba(var(--th-hi-rgb,255,255,255),0.2)", fontWeight: 800 }}>
+                    <td style={{ padding: "4px 6px" }}>Total</td>
+                    {totals.map((t, i) => (
+                      <td key={i} style={{ textAlign: "center" }}>
+                        {t}
+                      </td>
+                    ))}
+                  </tr>
+                )}
               </tbody>
             </table>
+          );
+          const sheet = short ? (
+            <div role="group" aria-label="Score sheet" style={{ display: "flex", gap: 12, width: "100%", alignItems: "flex-start" }}>
+              <div style={{ flex: 1, minWidth: 0 }}>{sheetTable(y.CATEGORIES.slice(0, 6), false, "Score sheet: upper boxes")}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>{sheetTable(y.CATEGORIES.slice(6), true, "Score sheet: lower boxes")}</div>
+            </div>
+          ) : (
+            sheetTable(y.CATEGORIES, true, "Score sheet")
           );
           const dice = (
             <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, width: "100%" }}>
@@ -291,10 +315,10 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
             </div>
           );
           const middle =
-            L.mode === "landscape" ? (
+            L.mode === "landscape" && L.height >= 560 ? (
               <div style={{ display: "flex", gap: 20, alignItems: "center", width: "100%" }}>
                 <div style={{ flex: 1 }}>{dice}</div>
-                <div style={{ flex: 1, maxWidth: 420 }}>{sheet}</div>
+                <div style={{ flex: 1, maxWidth: L.height >= 700 ? 520 : 420 }}>{sheet}</div>
               </div>
             ) : (
               <div style={{ display: "flex", flexDirection: "column", gap: 12, width: "100%" }}>

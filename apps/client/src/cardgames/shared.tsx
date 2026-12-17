@@ -51,7 +51,7 @@ export function ChoiceButton({
       disabled={disabled}
       onClick={onClick}
       style={{
-        height: 40,
+        height: "var(--oj-choice-h, 40px)",
         minWidth: 0,
         borderRadius: 10,
         border: `1px solid ${pressed ? "rgba(242,177,52,0.9)" : "rgba(var(--th-hi-rgb, 255,255,255), 0.2)"}`,

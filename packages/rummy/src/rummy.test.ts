@@ -148,7 +148,12 @@ describe("a turn", () => {
   it("moves several tiles at once, into one new set", () => {
     const mine = [n("blue", 10), n("blue", 11), n("blue", 12), n("red", 1)];
     const state = rigged([mine, [n("red", 2)]]);
-    const draft = moveTiles(state, startDraft(state), mine.slice(0, 3).map((t) => t.id), { kind: "new" });
+    const draft = moveTiles(
+      state,
+      startDraft(state),
+      mine.slice(0, 3).map((t) => t.id),
+      { kind: "new" },
+    );
     expect(draft.table).toHaveLength(1);
     expect(values(draft.table[0]!.tiles)).toEqual([10, 11, 12]);
     expect(checkTurn(state, draft)).toMatchObject({ ok: true, meldPoints: 33 });

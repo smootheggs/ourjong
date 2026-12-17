@@ -88,17 +88,26 @@ function Hall() {
     [],
   );
   const toHall = useCallback(() => setArea("hall"), []);
+  // Ending a game from the hall starts its table afresh: a new key mounts a new table, with no game.
+  const [epochs, setEpochs] = useState<Partial<Record<AreaId, number>>>({});
+  const endGame = useCallback((id: AreaId) => {
+    setEpochs((e) => ({ ...e, [id]: (e[id] ?? 0) + 1 }));
+    if (id === "mahjong") {
+      setMahjongInProgress(false);
+      setResumeRequest(0);
+    } else setInProgress((m) => ({ ...m, [id]: false }));
+  }, []);
 
   return (
     <>
       <KitStyles />
-      <MahjongApp active={area === "mahjong"} onExit={toHall} onResumable={setMahjongInProgress} resumeRequest={resumeRequest} />
+      <MahjongApp key={`mahjong-${epochs.mahjong ?? 0}`} active={area === "mahjong"} onExit={toHall} onResumable={setMahjongInProgress} resumeRequest={resumeRequest} />
       <ErrorBoundary onRecover={toHall} recoverLabel="Back to the Game Hall">
         <NightApp active={area === "night"} onExit={toHall} />
       </ErrorBoundary>
       {TABLES.map(({ id, App: Table }) => (
         <ErrorBoundary key={id} onRecover={toHall} recoverLabel="Back to the Game Hall">
-          <Table active={area === id} onExit={toHall} onResumable={reporters[id]} />
+          <Table key={epochs[id] ?? 0} active={area === id} onExit={toHall} onResumable={reporters[id]} />
         </ErrorBoundary>
       ))}
       {(area === "hall" || area === "settings") && (
@@ -119,10 +128,17 @@ function Hall() {
                           setResumeRequest((n) => n + 1);
                           setArea("mahjong");
                         },
+                        onEnd: () => endGame("mahjong"),
                       },
                     ]
                   : []),
-                ...TABLES.filter((t) => inProgress[t.id]).map((t) => ({ id: t.id, title: HALL_GAMES.find((g) => g.id === t.id)!.name, detail: t.detail, onResume: () => setArea(t.id) })),
+                ...TABLES.filter((t) => inProgress[t.id]).map((t) => ({
+                  id: t.id,
+                  title: HALL_GAMES.find((g) => g.id === t.id)!.name,
+                  detail: t.detail,
+                  onResume: () => setArea(t.id),
+                  onEnd: () => endGame(t.id),
+                })),
               ]}
             />
           )}

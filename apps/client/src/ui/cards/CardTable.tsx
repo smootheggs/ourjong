@@ -53,7 +53,8 @@ export function CardStage({ label, children }: { label: string; children: (layou
     const landscape = size.w > size.h * 1.15 && size.w >= 640;
     const width = landscape ? size.w - PANEL - 16 : size.w;
     const height = size.h;
-    const compact = !landscape && size.h < 760;
+    // A short screen squeezes the panel: an upright phone, or a phone on its side.
+    const compact = landscape ? size.h < 480 : size.h < 760;
     const handCard = (n: number) => {
       // Leave each card at least its corner index showing (a third of a card, or more sideways).
       const byWidth = width / (1 + Math.max(0, n - 1) * (landscape ? 0.42 : 0.3));
@@ -68,7 +69,9 @@ export function CardStage({ label, children }: { label: string; children: (layou
       ref={ref}
       aria-label={label}
       data-layout={layout?.mode}
+      data-compact={layout?.compact ? "" : undefined}
       style={{
+        ["--oj-choice-h" as string]: layout?.compact ? "32px" : "40px",
         position: "fixed",
         inset: 0,
         boxSizing: "border-box",
@@ -80,7 +83,8 @@ export function CardStage({ label, children }: { label: string; children: (layou
       }}
     >
       <style>{`${OVERLAY_CSS}
-@media (max-width: 599px) { .oj-oppcards { display: none !important; } }`}</style>
+@media (max-width: 599px) { .oj-oppcards { display: none !important; } }
+main[data-compact][data-layout="landscape"] .oj-seatbar { min-height: 44px !important; padding-top: 3px !important; padding-bottom: 3px !important; }`}</style>
       <CardStyles />
       {layout && children(layout)}
     </main>

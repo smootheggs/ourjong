@@ -38,7 +38,8 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </span>
         </div>
         <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM }}>
-          Plays with no connection. Play Together uses your Wi-Fi (or a game server you set up), so the app may use the network; it asks for nothing else. Updates arrive through Obtainium from the project's GitHub releases.
+          Plays with no connection. Play Together uses your Wi-Fi (or a game server you set up), so the app may use the network; it asks for nothing else. Updates arrive through Obtainium from the
+          project's GitHub releases.
         </span>
       </Glass>
     </>
@@ -275,7 +276,17 @@ function ServerField({ value }: { value: string }) {
           onBlur={save}
           onKeyDown={(e) => e.key === "Enter" && (e.currentTarget as HTMLInputElement).blur()}
           aria-invalid={bad}
-          style={{ height: 44, padding: "0 14px", borderRadius: 12, border: `1px solid ${bad ? "var(--th-danger, #fecaca)" : LINE}`, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.25)", color: INK, font: "inherit", fontSize: 15, outline: "none" }}
+          style={{
+            height: 44,
+            padding: "0 14px",
+            borderRadius: 12,
+            border: `1px solid ${bad ? "var(--th-danger, #fecaca)" : LINE}`,
+            background: "rgba(var(--th-lo-rgb, 0,0,0), 0.25)",
+            color: INK,
+            font: "inherit",
+            fontSize: 15,
+            outline: "none",
+          }}
         />
       </label>
       <span role={bad ? "alert" : undefined} style={{ fontSize: 13, lineHeight: 1.4, color: bad ? "var(--th-danger, #fecaca)" : INK_DIM }}>

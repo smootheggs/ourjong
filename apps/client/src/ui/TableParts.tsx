@@ -15,6 +15,7 @@ export function SeatBar({ icon, name, sub, right, active = false, label }: { ico
     <section
       aria-label={label ?? name}
       aria-current={active ? "true" : undefined}
+      className="oj-seatbar"
       style={{
         display: "flex",
         alignItems: "center",

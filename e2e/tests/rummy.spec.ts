@@ -127,3 +127,30 @@ test("the hall offers to resume a round", async ({ page }) => {
   await page.getByRole("button", { name: "Resume Rummy Tiles" }).click();
   await expect(page.getByRole("region", { name: "Your rack" })).toBeVisible();
 });
+
+test("Tidy: tells you when there's nothing to tidy, and brings loose tiles together", async ({ page }) => {
+  await dealAgainstOneBot(page);
+  // Nothing on the table yet: the button waits for a set that isn't complete.
+  await expect(page.getByRole("button", { name: /^Tidy the table/ })).toBeDisabled();
+  await rackTiles(page).first().click();
+  await page.getByRole("button", { name: "Make a new set" }).click();
+  await rackTiles(page).first().click();
+  await page.getByRole("button", { name: "Make a new set" }).click();
+  await expect(tableTiles(page)).toHaveCount(2);
+  await page.getByRole("button", { name: /^Tidy the table/ }).click();
+  // Two tiles can't make a set: it says so and leaves them where they are.
+  await expect(page.getByRole("status").filter({ hasText: /can't make sets yet|Tidied/ })).toBeVisible();
+  await expect(tableTiles(page)).toHaveCount(2);
+});
+
+test("a phone on its side: the buttons stand down the right, the table keeps its height", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 370 });
+  await dealAgainstOneBot(page);
+  const table = (await page.getByRole("region", { name: "The table" }).boundingBox())!;
+  const done = (await page.getByRole("button", { name: /^Done/ }).boundingBox())!;
+  expect(done.x).toBeGreaterThan(table.x + table.width);
+  expect(table.height).toBeGreaterThan(150);
+  // The rack is one row that scrolls sideways.
+  const rack = (await page.getByRole("region", { name: "Your rack" }).boundingBox())!;
+  expect(rack.height).toBeLessThan(110);
+});

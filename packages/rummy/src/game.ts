@@ -37,9 +37,7 @@ export interface TableSet {
   readonly tiles: readonly Tile[];
 }
 
-export type RoundEnd =
-  | { readonly reason: "out"; readonly winner: number }
-  | { readonly reason: "blocked"; readonly winner: number };
+export type RoundEnd = { readonly reason: "out"; readonly winner: number } | { readonly reason: "blocked"; readonly winner: number };
 
 export interface RummyState {
   readonly seed: string;
@@ -104,10 +102,7 @@ export interface Draft {
   readonly nextSetId: number;
 }
 
-export type Destination =
-  | { readonly kind: "set"; readonly setId: string }
-  | { readonly kind: "new" }
-  | { readonly kind: "rack" };
+export type Destination = { readonly kind: "set"; readonly setId: string } | { readonly kind: "new" } | { readonly kind: "rack" };
 
 /** A fresh draft of the current turn: the table and rack as they stand. */
 export function startDraft(state: RummyState): Draft {
@@ -122,8 +117,7 @@ export function locate(draft: Draft, tileId: number): { readonly in: "rack" } | 
 }
 
 /** True when the tile was in the player's rack at the start of the turn (only those may go back). */
-export const isOwnTile = (state: RummyState, tileId: number): boolean =>
-  state.seats[state.turn]!.rack.some((t) => t.id === tileId);
+export const isOwnTile = (state: RummyState, tileId: number): boolean => state.seats[state.turn]!.rack.some((t) => t.id === tileId);
 
 /**
  * Moves one tile in the draft. Tiles from the table may move between sets but never into a rack.

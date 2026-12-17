@@ -24,19 +24,30 @@ test("mexican train: play the coach's tile on a train, and the bots follow", asy
   await expect(page.getByLabel("Engine 12-12")).toBeVisible();
   const hand = page.getByRole("group", { name: "Your tiles" }).getByRole("button");
   await expect(hand).toHaveCount(15);
-  await myTurn(page);
-  await page.getByRole("button", { name: "Coach" }).click();
-  const target = page.getByRole("button", { name: /Play here$/ });
-  if (await target.count()) {
-    await target.first().click();
-    await expect(hand).toHaveCount(14);
-  } else {
-    await page.getByRole("button", { name: "Draw" }).click();
-    await expect(hand).toHaveCount(16);
+  // Play what the coach suggests; with nothing to play, draw (and pass if the draw doesn't fit).
+  for (let i = 0; i < 3; i++) {
+    await myTurn(page);
+    await page.getByRole("button", { name: "Coach" }).click();
+    const target = page.getByRole("button", { name: /Play here$/ });
+    if (await target.count()) {
+      const before = await hand.count();
+      await target.first().click();
+      await expect(hand).toHaveCount(before - 1);
+      if (!(await page.getByText(/must cover/).count())) break;
+      continue;
+    }
+    const drawOrPass = page.getByRole("button", { name: /^(Draw|Pass)$/ });
+    await drawOrPass.click();
+    // Nothing fits even now: pass (the button turns into Pass once you've drawn).
+    await page.waitForTimeout(200);
+    const pass = page.getByRole("button", { name: "Pass", exact: true });
+    if ((await pass.count()) && (await pass.isEnabled())) {
+      await pass.click();
+      break;
+    }
   }
-  // The bot takes its turn and it comes back to you.
-  await myTurn(page);
-  await expect(page.getByText(/Ada (played|drew|passed)/)).toBeVisible();
+  // The bot takes its turn.
+  await expect(page.getByText(/Ada (played|drew|passed)/)).toBeVisible({ timeout: 20_000 });
 });
 
 test("all fives: lead a tile, then the menu keeps the game to resume", async ({ page }) => {

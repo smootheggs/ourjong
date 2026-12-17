@@ -17,7 +17,7 @@ export interface BoardLayout {
   readonly boardHeight: number;
   /** The side panel's width (landscape), or the column's width (portrait: the board's, or wider for a tall board). */
   readonly panel: number;
-  /** Portrait on a short screen: the panel is squeezed to one line of moves and one row of buttons. */
+  /** A short screen (portrait, or a phone on its side): the panel is squeezed to one line of moves and one row of buttons. */
   readonly compact: boolean;
   /** Landscape with the board on the right (the player's choice in Settings); portrait ignores it. */
   readonly boardRight?: boolean;
@@ -72,6 +72,7 @@ export function boardLayout(width: number, height: number, o: BoardLayoutOptions
     board: landscapeBoard,
     boardHeight: Math.min(Math.floor(h), tall(landscapeBoard, al)),
     panel: Math.floor(Math.min(o.sideMax, w - landscapeBoard - o.gap)),
-    compact: false,
+    // A phone on its side: the panel beside the board is short, so it squeezes the same way.
+    compact: h < 480,
   };
 }

@@ -8,11 +8,7 @@ describe("Rummy Tiles setup", () => {
   it("names people and numbers bots", () => {
     let setup = withPlayerCount(defaultSetup(2), 3);
     setup = withSeat(setup, 0, { name: "  Ava  " });
-    expect(seatConfigs(setup)).toEqual([
-      { name: "Ava" },
-      { name: "Bot 1 · Intermediate", bot: 2 },
-      { name: "Bot 2 · Intermediate", bot: 2 },
-    ]);
+    expect(seatConfigs(setup)).toEqual([{ name: "Ava" }, { name: "Bot 1 · Intermediate", bot: 2 }, { name: "Bot 2 · Intermediate", bot: 2 }]);
   });
 
   it("keeps the first seat a person and tells same-named people apart", () => {

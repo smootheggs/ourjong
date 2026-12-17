@@ -8,7 +8,7 @@ import type { FloatingEmoji } from "../ui/QuickChat";
 import { RummyCoin, RummyTile } from "./RummyTile";
 import type { TileMark } from "./RummyTile";
 import { arrangeRack, clock } from "./model";
-import { RACK_CONTROLS, rummySizes } from "./sizing";
+import { RACK_CONTROLS, SIDE_CONTROLS, fitRack, fitTable, rummySizes } from "./sizing";
 import { OVERLAY_CSS } from "../ui/overlay";
 
 /** What the last player did, for the line under the table and the blue rings. */
@@ -47,6 +47,8 @@ export function RummyTable({
   onMove,
   onSort,
   onUndo,
+  onTidy,
+  notice = null,
   onDraw,
   onDone,
   onMenu,
@@ -73,6 +75,10 @@ export function RummyTable({
   onMove: (tileIds: readonly number[], to: Destination) => void;
   onSort: (by: "runs" | "groups") => void;
   onUndo: () => void;
+  /** Bring loose tiles together into sets (see tidyTable). */
+  onTidy: () => void;
+  /** A short message for the status line (what Tidy did), shown for a moment. */
+  notice?: string | null;
   onDraw: () => void;
   onDone: () => void;
   onMenu: () => void;
@@ -87,6 +93,7 @@ export function RummyTable({
   const lastPlayed = new Set(lastMove?.played ?? []);
   // The last move's blue rings and words stay until you start changing the table.
   const untouched = !myTurn || draft === null || draft.table === game.table;
+  const canTidy = myTurn && (check?.problems.size ?? 0) > 0;
 
   // Tile sizes follow the space on screen (see sizing.ts), measured rather than guessed from vw/vh.
   const rootRef = useRef<HTMLElement | null>(null);
@@ -106,6 +113,31 @@ export function RummyTable({
     return () => watch.disconnect();
   }, []);
   const sizes = rummySizes(space.w, space.h);
+  const layout = sizes.layout;
+
+  // The table's tiles fill the table: big while it's empty, smaller as sets pile up.
+  const tableRef = useRef<HTMLElement | null>(null);
+  const [tableBox, setTableBox] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = tableRef.current;
+    if (!el) return undefined;
+    const measure = () => setTableBox((old) => (old && Math.abs(old.w - el.clientWidth) < 1 && Math.abs(old.h - el.clientHeight) < 1 ? old : { w: el.clientWidth, h: el.clientHeight }));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, [layout]);
+  const tableTile = tableBox
+    ? fitTable(
+        table.map((st) => st.tiles.length),
+        tableBox.w,
+        tableBox.h,
+        sizes.tableMin,
+        sizes.tableMax,
+        myTurn,
+        check?.problems.size ?? 0,
+      )
+    : sizes.tableMin;
 
   const [selected, setSelected] = useState<readonly number[]>([]);
   useEffect(() => {
@@ -220,6 +252,17 @@ export function RummyTable({
 
   const plan = sortBy ? planRack(rackTiles, sortBy) : null;
   const plainRack = plan ? [] : arrangeRack(rackTiles, rackOrder);
+  // Upright and on a tablet's side, the rack wraps; its tiles shrink (to a point) so it never takes
+  // more than about a third of the screen from the table.
+  const rackItems = plan
+    ? [
+        ...plan.sets.map((set) => ({ tiles: set.length, framed: true, badge: myTurn })),
+        ...plan.pairs.map((pair) => ({ tiles: pair.length, framed: true, badge: false })),
+        ...plan.rest.map(() => ({ tiles: 1, framed: false, badge: false })),
+      ]
+    : plainRack.map(() => ({ tiles: 1, framed: false, badge: false }));
+  const rackWidth = space.w - 32 - 32 - (layout === "wide" ? RACK_CONTROLS + 16 : 0);
+  const rackTile = layout === "side" ? sizes.rack : fitRack(rackItems, rackWidth, space.h * (layout === "wide" ? 0.27 : space.h < 760 ? 0.27 : 0.3), Math.min(30, sizes.rack), sizes.rack);
 
   /* ---------- Layout ---------- */
 
@@ -228,97 +271,100 @@ export function RummyTable({
     ? "The round is over"
     : !myTurn
       ? `${game.seats[game.turn]!.name} is playing…`
-      : ["Your turn", game.seats[me]!.melded ? "first meld done" : `first meld ${check!.meldPoints} of ${INITIAL_MELD}`, check!.message].join(" · ");
+      : ["Your turn", game.seats[me]!.melded ? null : `first meld ${check!.meldPoints} of ${INITIAL_MELD}`, check!.message].filter(Boolean).join(" · ");
 
-  return (
-    <main
-      ref={rootRef}
-      className="rt-root"
-      aria-label="Rummy Tiles"
-      data-wide={sizes.wide ? "" : undefined}
+  const sortLabel = { groups: "Sort by number and frame the groups: 7 7 7", runs: "Sort by colour and frame the runs: 7 8 9" } as const;
+  const side = layout === "side";
+  const statusText = notice ?? status;
+  const statusLine = (
+    <span
+      role="status"
       style={{
-        ["--rt" as string]: `${sizes.table}px`,
-        ["--rr" as string]: `${sizes.rack}px`,
-        position: "fixed",
-        inset: 0,
-        overflow: "hidden",
-        background: "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)), var(--th-room-base, #12382d)",
-        color: INK,
-        fontFamily: SANS,
-        boxSizing: "border-box",
-        padding: "max(14px, var(--safe-top)) max(16px, var(--safe-right)) max(14px, var(--safe-bottom)) max(16px, var(--safe-left))",
-        display: "flex",
-        flexDirection: "column",
-        gap: 12,
+        fontSize: side ? 12 : 13,
+        lineHeight: 1.35,
+        color: notice ? "var(--th-gold-soft, #ffe3a1)" : check?.ok ? "var(--th-ok, #bbf7d0)" : INK_DIM,
+        textAlign: layout === "wide" ? "right" : "left",
+        ...(side ? { display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" } : null),
       }}
     >
-      <style>{OVERLAY_CSS + RUMMY_CSS}</style>
-
-      {/* Who's at the table, the pool, the clock and quick chat. */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none", position: "relative", zIndex: 5 }}>
-        <RummyCoin onClick={onMenu} label="Rummy menu" size={48} />
-        <ul
-          aria-label="Players"
-          className="rt-players"
-          style={{
-            flex: "1 1 auto",
-            minWidth: 0,
-            display: "flex",
-            gap: 8,
-            listStyle: "none",
-            margin: 0,
-            padding: "4px 2px 40px",
-            marginBottom: -36,
-            overflowX: "auto",
-            overflowY: "hidden",
-            pointerEvents: "none",
-          }}
-        >
-          {game.seats.map((seat, i) =>
-            i === me && !hideRack ? null : (
-              <li
-                key={i}
-                aria-current={game.turn === i ? "true" : undefined}
-                className="rt-pill"
-                style={{
-                  ...pill,
-                  flex: "none",
-                  pointerEvents: "auto",
-                  position: "relative",
-                  border: game.turn === i ? `1.5px solid ${GOLD_DEEP}` : pill.border,
-                  boxShadow: game.turn === i ? "0 0 0 3px rgba(242,177,52,0.18)" : undefined,
-                }}
-              >
-                <span className="rt-pill-name" style={{ fontSize: 15, fontWeight: 600, maxWidth: 170, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {seat.name.split(" · ")[0]}
-                  {seat.name.includes(" · ") && <span className="rt-pill-level"> · {seat.name.split(" · ")[1]}</span>}
-                </span>
-                <span className="rt-count" style={countChip} aria-label={`${seat.rack.length} tiles`}>
-                  {seat.rack.length}
-                  <span className="rt-pill-level">tile{seat.rack.length === 1 ? "" : "s"}</span>
-                </span>
-                {emojis[i] && (
-                  <span key={emojis[i]!.id} className="rt-emoji" aria-hidden="true" style={{ ...emojiFloat, top: "calc(100% + 2px)" }} onAnimationEnd={() => onEmojiDone(i)}>
-                    {emojis[i]!.emoji}
-                  </span>
-                )}
-              </li>
-            ),
-          )}
-        </ul>
-        <span className="rt-pool" style={{ ...countChip, flex: "none", height: 32, padding: "0 12px", fontSize: 14, color: INK }} aria-label={`${game.pool.length} tiles in the pool`}>
-          Pool {game.pool.length}
-        </span>
-        {remainingMs !== null && myTurn && <TimerRing remainingMs={remainingMs} totalMs={timerMs} />}
-        <QuickChat onEmoji={onEmoji} size={48} />
+      <span className="rt-pool-inline">Pool {game.pool.length} · </span>
+      {statusText}
+    </span>
+  );
+  const drawButton = (
+    <button
+      type="button"
+      className="ourjong-btn ourjong-btn-pass"
+      onClick={onDraw}
+      disabled={!myTurn}
+      aria-label={game.pool.length > 0 ? "Draw a tile" : "Pass"}
+      style={{ flex: "1 1 0", minWidth: 0, ...(side ? { minHeight: 40, height: 40 } : null) }}
+    >
+      {game.pool.length > 0 ? (side ? "Draw" : "Draw a tile") : "Pass"}
+    </button>
+  );
+  const doneButton = (
+    <button
+      type="button"
+      className="ourjong-btn ourjong-btn-next"
+      onClick={onDone}
+      disabled={!check?.ok}
+      aria-label={check?.ok ? "Done" : "Done, when every set on the table is complete"}
+      style={{ flex: "1 1 0", minWidth: 0, ...(side ? { minHeight: 44, height: 44 } : null) }}
+    >
+      Done
+    </button>
+  );
+  const small = [
+    <PillButton key="groups" compact={side} onClick={() => onSort("groups")} label={sortLabel.groups} pressed={sortBy === "groups"}>
+      Sort 777
+    </PillButton>,
+    <PillButton key="runs" compact={side} onClick={() => onSort("runs")} label={sortLabel.runs} pressed={sortBy === "runs"}>
+      Sort 789
+    </PillButton>,
+    <PillButton key="tidy" compact={side} onClick={onTidy} disabled={!canTidy} label="Tidy the table: bring loose tiles together into sets, and split runs that have a tile too many">
+      Tidy
+    </PillButton>,
+    <PillButton key="undo" compact={side} onClick={onUndo} disabled={!myTurn} label="Undo turn">
+      Undo
+    </PillButton>,
+  ];
+  const controls = side ? (
+    <aside aria-label="Turn" style={{ flex: `0 0 ${SIDE_CONTROLS}px`, minHeight: 0, display: "flex", flexDirection: "column", gap: 6 }}>
+      {statusLine}
+      <div style={{ flex: 1, minHeight: 4 }} />
+      {small}
+      {drawButton}
+      {doneButton}
+    </aside>
+  ) : (
+    <div style={{ flex: layout === "wide" ? `0 0 ${RACK_CONTROLS}px` : "none", minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+      {statusLine}
+      <div className="rt-controls" style={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 8 }}>
+        {small}
       </div>
+      <div style={{ display: "flex", gap: 8 }}>
+        {drawButton}
+        {doneButton}
+      </div>
+    </div>
+  );
+  const lastLine = (
+    <p aria-live="polite" style={{ margin: "-4px 4px 0", fontSize: 13, color: INK_DIM, minHeight: 18, flex: "none" }}>
+      {lastMove && untouched ? lastMove.text : ""}
+    </p>
+  );
 
+  const tableSection = (
+    <>
       {/* The table. Bare felt takes a dropped tile as a new set. */}
       <section
+        ref={tableRef}
         aria-label="The table"
         className="rt-table"
         data-drop={myTurn ? "new" : undefined}
         style={{
+          ["--rt" as string]: `${tableTile}px`,
           flex: 1,
           minHeight: 0,
           overflowY: "auto",
@@ -337,7 +383,17 @@ export function RummyTable({
         {table.length === 0 && (
           <p
             aria-hidden={myTurn ? "true" : undefined}
-            style={{ order: 1, flexBasis: "100%", margin: "auto 0", padding: "0 8px", textAlign: "center", color: "rgba(var(--th-ink-rgb, 244,239,224), 0.5)", fontSize: 15, lineHeight: 1.5, pointerEvents: "none" }}
+            style={{
+              order: 1,
+              flexBasis: "100%",
+              margin: "auto 0",
+              padding: "0 8px",
+              textAlign: "center",
+              color: "rgba(var(--th-ink-rgb, 244,239,224), 0.5)",
+              fontSize: 15,
+              lineHeight: 1.5,
+              pointerEvents: "none",
+            }}
           >
             {myTurn ? `Drag tiles here, or tap them and then "Make a new set". Your first meld needs ${INITIAL_MELD} points.` : `The table is empty. The first meld needs ${INITIAL_MELD} points.`}
           </p>
@@ -403,11 +459,10 @@ export function RummyTable({
           </button>
         )}
       </section>
-
-      <p aria-live="polite" style={{ margin: "-4px 4px 0", fontSize: 13, color: INK_DIM, minHeight: 18 }}>
-        {lastMove && untouched ? lastMove.text : ""}
-      </p>
-
+    </>
+  );
+  const rackArea = (
+    <>
       {/* Your rack, with the selection bar and the drag-time "new set" strip just above it. */}
       <div style={{ position: "relative" }}>
         {ghost && myTurn && (
@@ -485,11 +540,11 @@ export function RummyTable({
             background: GLASS_BG,
             border: `1px solid ${LINE}`,
             borderRadius: 18,
-            padding: "12px 16px",
+            padding: layout === "side" ? "8px 10px" : "12px 16px",
             display: "flex",
-            flexDirection: sizes.wide ? "row" : "column",
-            gap: sizes.wide ? 16 : 10,
-            alignItems: sizes.wide ? "center" : "stretch",
+            flexDirection: layout === "wide" ? "row" : "column",
+            gap: layout === "wide" ? 16 : 10,
+            alignItems: layout === "wide" ? "center" : "stretch",
           }}
         >
           <div
@@ -498,7 +553,19 @@ export function RummyTable({
             onClick={(e) => {
               if (e.target === e.currentTarget && canGoToRack(selected)) tapPlace({ kind: "rack" });
             }}
-            style={{ flex: "1 1 auto", minWidth: 0, display: "flex", flexWrap: "wrap", alignItems: "flex-end", gap: "10px 6px", minHeight: "calc(var(--rr) * 1.35)", ["--rt" as string]: "var(--rr)" }}
+            style={{
+              flex: "1 1 auto",
+              minWidth: 0,
+              display: "flex",
+              // On a phone on its side the rack is one row that scrolls sideways, so the table keeps its height.
+              flexWrap: layout === "side" ? "nowrap" : "wrap",
+              overflowX: layout === "side" ? "auto" : undefined,
+              overflowY: layout === "side" ? "hidden" : undefined,
+              alignItems: "flex-end",
+              gap: "10px 6px",
+              minHeight: "calc(var(--rr) * 1.35)",
+              ["--rt" as string]: "var(--rr)",
+            }}
           >
             {plan && (
               <>
@@ -530,42 +597,112 @@ export function RummyTable({
             {!plan && plainRack.map(tileOf)}
             {rackTiles.length === 0 && <span style={{ color: INK_DIM, alignSelf: "center" }}>{hideRack ? "Racks are hidden while the bots play" : "Rack empty"}</span>}
           </div>
-          <div style={{ flex: sizes.wide ? `0 0 ${RACK_CONTROLS}px` : "none", minWidth: 0, display: "flex", flexDirection: "column", gap: 10 }}>
-            <span role="status" style={{ fontSize: 13, lineHeight: 1.35, color: check?.ok ? "var(--th-ok, #bbf7d0)" : INK_DIM, textAlign: sizes.wide ? "right" : "left" }}>
-              <span className="rt-pool-inline">Pool {game.pool.length} · </span>
-              {status}
-            </span>
-            <div className="rt-controls" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
-              <div style={{ display: "flex", gap: 8, flex: "1 1 300px", minWidth: 0 }}>
-                <PillButton onClick={() => onSort("groups")} label="Sort by number and frame the groups: 7 7 7" pressed={sortBy === "groups"}>
-                  Sort 7 7 7
-                </PillButton>
-                <PillButton onClick={() => onSort("runs")} label="Sort by colour and frame the runs: 7 8 9" pressed={sortBy === "runs"}>
-                  Sort 7 8 9
-                </PillButton>
-                <PillButton onClick={onUndo} disabled={!myTurn}>
-                  Undo turn
-                </PillButton>
-              </div>
-              <div style={{ display: "flex", gap: 8, flex: "1 1 260px", minWidth: 0 }}>
-                <button type="button" className="ourjong-btn ourjong-btn-pass" onClick={onDraw} disabled={!myTurn} style={{ flex: "1 1 0", minWidth: 0 }}>
-                  {game.pool.length > 0 ? "Draw a tile" : "Pass"}
-                </button>
-                <button
-                  type="button"
-                  className="ourjong-btn ourjong-btn-next"
-                  onClick={onDone}
-                  disabled={!check?.ok}
-                  aria-label={check?.ok ? "Done" : "Done, when every set on the table is complete"}
-                  style={{ flex: "1 1 0", minWidth: 0 }}
-                >
-                  Done
-                </button>
-              </div>
-            </div>
-          </div>
+          {layout !== "side" && controls}
         </section>
       </div>
+    </>
+  );
+
+  return (
+    <main
+      ref={rootRef}
+      className="rt-root"
+      aria-label="Rummy Tiles"
+      data-layout={layout}
+      style={{
+        ["--rt" as string]: `${tableTile}px`,
+        ["--rr" as string]: `${rackTile}px`,
+        position: "fixed",
+        inset: 0,
+        overflow: "hidden",
+        background: "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%)), var(--th-room-base, #12382d)",
+        color: INK,
+        fontFamily: SANS,
+        boxSizing: "border-box",
+        padding: side
+          ? "max(8px, var(--safe-top)) max(12px, var(--safe-right)) max(8px, var(--safe-bottom)) max(12px, var(--safe-left))"
+          : "max(14px, var(--safe-top)) max(16px, var(--safe-right)) max(14px, var(--safe-bottom)) max(16px, var(--safe-left))",
+        display: "flex",
+        flexDirection: "column",
+        gap: side ? 8 : 12,
+      }}
+    >
+      <style>{OVERLAY_CSS + RUMMY_CSS}</style>
+
+      {/* Who's at the table, the pool, the clock and quick chat. */}
+      <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none", position: "relative", zIndex: 5 }}>
+        <RummyCoin onClick={onMenu} label="Rummy menu" size={layout === "side" ? 38 : 48} />
+        <ul
+          aria-label="Players"
+          className="rt-players"
+          style={{
+            flex: "1 1 auto",
+            minWidth: 0,
+            display: "flex",
+            gap: 8,
+            listStyle: "none",
+            margin: 0,
+            padding: "4px 2px 40px",
+            marginBottom: -36,
+            overflowX: "auto",
+            overflowY: "hidden",
+            pointerEvents: "none",
+          }}
+        >
+          {game.seats.map((seat, i) =>
+            i === me && !hideRack ? null : (
+              <li
+                key={i}
+                aria-current={game.turn === i ? "true" : undefined}
+                className="rt-pill"
+                style={{
+                  ...pill,
+                  flex: "none",
+                  pointerEvents: "auto",
+                  position: "relative",
+                  border: game.turn === i ? `1.5px solid ${GOLD_DEEP}` : pill.border,
+                  boxShadow: game.turn === i ? "0 0 0 3px rgba(242,177,52,0.18)" : undefined,
+                }}
+              >
+                <span className="rt-pill-name" style={{ fontSize: 15, fontWeight: 600, maxWidth: 170, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                  {seat.name.split(" · ")[0]}
+                  {seat.name.includes(" · ") && <span className="rt-pill-level"> · {seat.name.split(" · ")[1]}</span>}
+                </span>
+                <span className="rt-count" style={countChip} aria-label={`${seat.rack.length} tiles`}>
+                  {seat.rack.length}
+                  <span className="rt-pill-level">tile{seat.rack.length === 1 ? "" : "s"}</span>
+                </span>
+                {emojis[i] && (
+                  <span key={emojis[i]!.id} className="rt-emoji" aria-hidden="true" style={{ ...emojiFloat, top: "calc(100% + 2px)" }} onAnimationEnd={() => onEmojiDone(i)}>
+                    {emojis[i]!.emoji}
+                  </span>
+                )}
+              </li>
+            ),
+          )}
+        </ul>
+        <span className="rt-pool" style={{ ...countChip, flex: "none", height: 32, padding: "0 12px", fontSize: 14, color: INK }} aria-label={`${game.pool.length} tiles in the pool`}>
+          Pool {game.pool.length}
+        </span>
+        {remainingMs !== null && myTurn && <TimerRing remainingMs={remainingMs} totalMs={timerMs} />}
+        <QuickChat onEmoji={onEmoji} size={layout === "side" ? 38 : 48} />
+      </div>
+
+      {side ? (
+        <div style={{ flex: 1, minHeight: 0, display: "flex", gap: 10 }}>
+          <div style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column", gap: 8 }}>
+            {tableSection}
+            {rackArea}
+          </div>
+          {controls}
+        </div>
+      ) : (
+        <>
+          {tableSection}
+          {lastLine}
+          {rackArea}
+        </>
+      )}
 
       {ghost && (
         <div
@@ -676,7 +813,21 @@ function TimerRing({ remainingMs, totalMs }: { remainingMs: number; totalMs: num
   );
 }
 
-function PillButton({ children, onClick, disabled, label, pressed }: { children: ReactNode; onClick: () => void; disabled?: boolean; label?: string; pressed?: boolean }) {
+function PillButton({
+  children,
+  onClick,
+  disabled,
+  label,
+  pressed,
+  compact = false,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  disabled?: boolean;
+  label?: string;
+  pressed?: boolean;
+  compact?: boolean;
+}) {
   return (
     <button
       type="button"
@@ -690,12 +841,12 @@ function PillButton({ children, onClick, disabled, label, pressed }: { children:
         border: `1px solid ${pressed ? GOLD_DEEP : "rgba(var(--th-hi-rgb, 255,255,255), 0.16)"}`,
         color: pressed ? "var(--th-gold-soft, #ffe3a1)" : INK,
         borderRadius: 999,
-        height: 44,
-        flex: "1 1 0",
+        height: compact ? 34 : 40,
+        flex: compact ? "none" : "1 1 0",
         minWidth: 0,
-        padding: "0 10px",
+        padding: "0 8px",
         fontFamily: SANS,
-        fontSize: 14,
+        fontSize: compact ? 13 : 14,
         fontWeight: 500,
         cursor: "pointer",
         whiteSpace: "nowrap",
@@ -773,6 +924,15 @@ const RUMMY_CSS = `
   .rt-pill-level { display: none; }
   .rt-selbar { left: 0 !important; right: 0; transform: none !important; justify-content: center; flex-wrap: wrap; white-space: normal !important; border-radius: 18px !important; }
 }
+/* A phone on its side: a slimmer bar along the top. */
+.rt-root[data-layout="side"] .rt-pill { height: 36px !important; padding: 0 6px 0 10px !important; gap: 6px !important; border-radius: 14px !important; }
+.rt-root[data-layout="side"] .rt-pill-name { font-size: 13px !important; max-width: 120px !important; }
+.rt-root[data-layout="side"] .rt-count { height: 22px !important; min-width: 22px !important; padding: 0 6px !important; }
+.rt-root[data-layout="side"] .rt-rack { scrollbar-width: none; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent); padding-right: 24px; }
+.rt-root[data-layout="side"] .rt-rack::-webkit-scrollbar { display: none; }
+/* Swipe the rack sideways to scroll it; drag a tile up to play it. */
+.rt-root[data-layout="side"] .rt-rack .rt-tile { touch-action: pan-x !important; }
+.rt-root[data-layout="side"] .rt-pool { height: 28px !important; font-size: 13px !important; }
 .rt-tile:focus-visible { outline: 2px solid var(--th-gold-soft, #ffe3a1); outline-offset: 3px; }
 .rt-target:hover { background: rgba(242,177,52,0.08); }
 .rt-table { scrollbar-width: thin; }

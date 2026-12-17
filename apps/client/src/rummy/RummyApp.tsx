@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { botTurn, commitTurn, drawTile, moveTiles, newGame, nextRound, rackPenalty, startDraft } from "@ourjong/rummy";
+import { botTurn, commitTurn, drawTile, moveTiles, newGame, nextRound, rackPenalty, splitIfPossible, startDraft, tidyTable } from "@ourjong/rummy";
 import type { Destination, Draft, RummyState } from "@ourjong/rummy";
 import { getSettings } from "../settings";
 import { haptic, chime } from "../feedback";
@@ -187,12 +187,38 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
 
   const move = (tileIds: readonly number[], to: Destination) => {
     if (!game || !draft) return;
-    const next = moveTiles(game, draft, tileIds, to);
+    let next = moveTiles(game, draft, tileIds, to);
+    // A tile dropped into the middle of a run splits it into two runs, when that makes two sets.
+    if (to.kind === "set" && next !== draft) next = splitIfPossible(next, to.setId);
     if (next !== draft) {
       haptic(8);
       clack(to.kind === "rack" ? "soft" : tileIds.length > 2 ? "shuffle" : "place");
     }
     setDraft(next);
+  };
+  const [notice, setNotice] = useState<string | null>(null);
+  useEffect(() => {
+    if (!notice) return undefined;
+    const id = setTimeout(() => setNotice(null), 3500);
+    return () => clearTimeout(id);
+  }, [notice]);
+  const tidy = () => {
+    if (!game || !draft) return;
+    const r = tidyTable(game, draft);
+    if (r.outcome === "tidied" || r.outcome === "partial") {
+      setDraft(r.draft);
+      clack("shuffle");
+      haptic(10);
+    }
+    setNotice(
+      r.outcome === "tidied"
+        ? "Tidied: every set on the table is complete"
+        : r.outcome === "partial"
+          ? `Tidied what fits: ${r.loose} tile${r.loose === 1 ? "" : "s"} still to place`
+          : r.outcome === "nothing"
+            ? "Nothing to tidy"
+            : "Those tiles can't make sets yet",
+    );
   };
   const sort = (by: "runs" | "groups") => {
     clack("soft");
@@ -235,6 +261,8 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
           onMove={move}
           onSort={sort}
           onUndo={() => game && setDraft(startDraft(game))}
+          onTidy={tidy}
+          notice={notice}
           onDraw={draw}
           onDone={done}
           onMenu={() => setMenu(true)}
@@ -370,7 +398,9 @@ function RoundEnd({ game, onNext, onSetup, onHall }: { game: RummyState; onNext:
             <tr key={i} style={{ borderTop: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.08)" }}>
               <td style={{ padding: "8px 0", textAlign: "left", fontWeight: i === end.winner ? 700 : 500 }}>{s.name}</td>
               <td style={{ textAlign: "right", color: INK_DIM }}>{rackPenalty(s.rack)}</td>
-              <td style={{ textAlign: "right", color: game.roundScores![i]! > 0 ? "var(--th-ok, #bbf7d0)" : game.roundScores![i]! < 0 ? "var(--th-danger, #fecaca)" : INK }}>{signed(game.roundScores![i]!)}</td>
+              <td style={{ textAlign: "right", color: game.roundScores![i]! > 0 ? "var(--th-ok, #bbf7d0)" : game.roundScores![i]! < 0 ? "var(--th-danger, #fecaca)" : INK }}>
+                {signed(game.roundScores![i]!)}
+              </td>
               <td style={{ textAlign: "right", fontWeight: 700 }}>{signed(game.scores[i]!)}</td>
             </tr>
           ))}

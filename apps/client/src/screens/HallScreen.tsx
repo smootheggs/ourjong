@@ -1,20 +1,21 @@
-import { PieceIcon } from "../chess/Pieces";
-import { StoneIcon } from "../go/GoBoard";
-import type { CSSProperties } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
+import { planGrid } from "../hall/layout";
+import type { TileStyle } from "../hall/layout";
 import { FAMILIES, GAME_NIGHT, HALL_GAMES } from "../hall/games";
 import { updateSettings, useSettings } from "../settings";
 import type { AreaId, HallGame } from "../hall/games";
-import { Coin, GoldButton, Ivory, TextButton } from "../ui/kit";
+import { Coin, Ivory, TextButton } from "../ui/kit";
 import { COMPACT_QUERY, useMedia } from "../ui/useMedia";
-import { COIN_GRADIENT, CREAM, FELT, FELT_BASE, GLASS_BG, GOLD_DEEP, GOLD_SOFT, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
+import { COIN_GRADIENT, CREAM, FELT, FELT_BASE, GLASS_BG, GOLD_DEEP, GOLD_GRADIENT, GOLD_SOFT, INK, INK_DIM, SANS, SERIF } from "../ui/theme";
 
 /**
- * The Game Hall (mockup "Game Hall · Y700 upright"): one coin, the title, a card to resume what
- * you were playing, a card per table and the door to Game Night.
+ * The Game Hall: the mascot and title, a shelf of games in progress (Resume, or ✕ to end one),
+ * the three rooms, the tables of the room you're in, and the door to Game Night.
  *
- * On a phone (or a short screen) it packs down so it fits without scrolling: the mascot sits
- * beside the title, and each table is a small tile (coin and name) in a 2×2 grid, or one row of
- * four on a phone turned on its side.
+ * It always fits the screen without scrolling. The tables' area is measured and `planGrid` picks
+ * the columns and the tile style for it (see hall/layout.ts); a phone on its side puts the title,
+ * the rooms and Settings on one line.
  */
 export function HallScreen({
   onOpen,
@@ -25,20 +26,79 @@ export function HallScreen({
   onOpen: (id: AreaId) => void;
   onGameNight: () => void;
   onSettings: () => void;
-  /** Games to pick up where they were left. */
-  resumes: readonly { id: AreaId; title: string; detail: string; onResume: () => void }[];
+  /** Games to pick up where they were left; `onEnd` throws one away. */
+  resumes: readonly { id: AreaId; title: string; detail: string; onResume: () => void; onEnd?: () => void }[];
 }) {
   const compact = useMedia(COMPACT_QUERY);
+  // A phone on its side: the header, rooms and Settings share one line.
+  const short = useMedia("(max-height: 599px) and (min-width: 560px)");
+  // A small phone: the shelf and Game Night's door slim down to leave the tables room.
+  const small = useMedia("(max-width: 599px)");
+  const lowPhone = useMedia("(max-width: 599px) and (max-height: 760px)");
   const { hallTab } = useSettings();
   const games = HALL_GAMES.filter((g) => g.family === hallTab);
-  const sideways = useMedia("(max-height: 599px) and (min-width: 600px)");
-  const portrait = useMedia("(orientation: portrait)");
-  const narrow = useMedia("(max-width: 399px)");
-  // A room with more than four tables shows them as small tiles, in as many columns as fit the screen.
-  const n = games.length;
-  const dense = compact || n > 4;
-  const columns = sideways ? (n <= 6 ? n : Math.ceil(n / 2)) : n <= 4 ? 2 : portrait ? (n <= 9 ? 3 : narrow ? 4 : 3) : n <= 6 ? 3 : 4;
-  const rows = Math.ceil(n / columns);
+  const gap = short ? 8 : compact ? 10 : 16;
+
+  // The tables' area is measured, and the planner picks columns and tile style to fit it.
+  const gridRef = useRef<HTMLDivElement | null>(null);
+  const [area, setArea] = useState<{ w: number; h: number } | null>(null);
+  useLayoutEffect(() => {
+    const el = gridRef.current;
+    if (!el) return undefined;
+    const measure = () => setArea((old) => (old && Math.abs(old.w - el.clientWidth) < 1 && Math.abs(old.h - el.clientHeight) < 1 ? old : { w: el.clientWidth, h: el.clientHeight }));
+    measure();
+    const watch = new ResizeObserver(measure);
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const plan = area ? planGrid(games.length, area.w, area.h, gap, !compact, Math.max(...games.map((g) => g.name.length))) : null;
+
+  const tabs = (
+    <div role="tablist" aria-label="Rooms" style={{ display: "flex", gap: 4, padding: 4, borderRadius: 999, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.28)", alignSelf: "center", flex: "none" }}>
+      {FAMILIES.map((f) => {
+        const on = f.id === hallTab;
+        return (
+          <button
+            key={f.id}
+            type="button"
+            role="tab"
+            id={`hall-tab-${f.id}`}
+            aria-selected={on}
+            aria-controls="hall-tables"
+            onClick={() => updateSettings({ hallTab: f.id })}
+            className="ojk-btn"
+            style={{
+              minWidth: short ? 72 : compact ? 84 : 110,
+              minHeight: short ? 34 : compact ? 38 : 44,
+              padding: short ? "0 10px" : "0 14px",
+              borderRadius: 999,
+              border: 0,
+              cursor: "pointer",
+              fontFamily: SANS,
+              fontSize: short ? 14 : compact ? 15 : 16,
+              fontWeight: 700,
+              background: on ? "linear-gradient(180deg, #ffd978, #e0a326)" : "transparent",
+              color: on ? "#2a1a08" : INK,
+            }}
+          >
+            {f.label}
+            <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 600, opacity: 0.7 }}>{HALL_GAMES.filter((g) => g.family === f.id).length}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+  const mascot = (size: number) => (
+    <img
+      src={`${import.meta.env.BASE_URL}sloth-lynx.svg`}
+      alt=""
+      width={64}
+      height={56}
+      draggable={false}
+      style={{ width: size, height: "auto", display: "block", flex: "none", filter: "drop-shadow(0 6px 10px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }}
+    />
+  );
+
   return (
     <main
       className="ojk-screen"
@@ -50,168 +110,280 @@ export function HallScreen({
         className="ojk-rise"
         style={{
           position: "relative",
-          // A little wider on big tablets, and the cards sit in the middle of a tall screen
-          // (the two flexible spacers) rather than leaving its lower half bare.
-          maxWidth: "clamp(760px, 74vmin, 880px)",
+          maxWidth: short ? 960 : "clamp(760px, 74vmin, 920px)",
           margin: "0 auto",
-          minHeight: "100%",
-          ...(dense ? { height: "100%" } : null),
+          height: "100%",
+          minHeight: short ? 340 : 520,
           boxSizing: "border-box",
-          padding: "max(40px, calc(var(--safe-top) + 24px)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left))",
+          padding: short
+            ? "max(8px, var(--safe-top)) max(14px, var(--safe-right)) max(8px, var(--safe-bottom)) max(14px, var(--safe-left))"
+            : compact
+              ? "max(16px, calc(var(--safe-top) + 10px)) max(16px, var(--safe-right)) max(10px, var(--safe-bottom)) max(16px, var(--safe-left))"
+              : "max(36px, calc(var(--safe-top) + 20px)) max(18px, var(--safe-right)) max(20px, var(--safe-bottom)) max(18px, var(--safe-left))",
           display: "flex",
           flexDirection: "column",
-          gap: sideways ? 8 : compact ? 12 : 18,
-          ...(compact ? { paddingTop: "max(16px, calc(var(--safe-top) + 10px))", paddingBottom: "max(10px, var(--safe-bottom))" } : null),
+          gap,
         }}
       >
-        <div aria-hidden="true" style={{ flex: "1 1 0", maxHeight: compact ? "3vh" : "8vh" }} />
-        {compact ? (
-          <header style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12 }}>
-            <img
-              src={`${import.meta.env.BASE_URL}sloth-lynx.svg`}
-              alt=""
-              width={64}
-              height={56}
-              draggable={false}
-              style={{ width: 76, height: "auto", display: "block", flex: "none", filter: "drop-shadow(0 6px 10px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }}
-            />
+        {short ? (
+          <header style={{ display: "flex", alignItems: "center", gap: 12, flex: "none" }}>
+            {mascot(44)}
+            <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 24, lineHeight: 1, fontWeight: 700, color: CREAM, letterSpacing: 0.5, whiteSpace: "nowrap" }}>SlothLynx</h1>
+            <div style={{ flex: 1, display: "flex", justifyContent: "center", minWidth: 0 }}>{tabs}</div>
+            <TextButton onClick={onSettings}>Settings</TextButton>
+          </header>
+        ) : compact ? (
+          <header style={{ display: "flex", alignItems: "center", justifyContent: "center", gap: 12, flex: "none" }}>
+            {mascot(72)}
             <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
               <h1 style={{ margin: 0, fontFamily: SERIF, fontSize: 32, lineHeight: 1.05, fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.35, color: INK_DIM }}>Tiles, boards and cards · offline</p>
             </div>
           </header>
         ) : (
-          <header style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 10, textAlign: "center" }}>
+          <header style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, textAlign: "center", flex: "none" }}>
             {/* The app's mascot, the same art as the launcher icon: a sloth riding a lynx. */}
-            <img
-              src={`${import.meta.env.BASE_URL}sloth-lynx.svg`}
-              alt=""
-              width={64}
-              height={56}
-              draggable={false}
-              style={{ width: "clamp(132px, 26vmin, 200px)", height: "auto", display: "block", filter: "drop-shadow(0 10px 18px rgba(var(--th-lo-rgb, 0,0,0), 0.35))", userSelect: "none" }}
-            />
-            <h1 style={{ margin: "4px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 54px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
+            {mascot(resumes.length ? 120 : 168)}
+            <h1 style={{ margin: "2px 0 0", fontFamily: SERIF, fontSize: "clamp(40px, 9vw, 52px)", fontWeight: 700, color: CREAM, letterSpacing: 0.5 }}>SlothLynx</h1>
             <p style={{ margin: 0, fontSize: 17, color: INK_DIM }}>Tile, board and card games · offline</p>
           </header>
         )}
 
-        {resumes.map((resume) => (
-          <section
-            key={resume.id}
-            aria-label={`Continue ${resume.title}`}
-            style={{ ...glass, padding: compact ? "8px 8px 8px 12px" : "14px 14px 14px 20px", display: "flex", alignItems: "center", gap: compact ? 10 : 16, flexWrap: compact ? "nowrap" : "wrap" }}
-          >
-            <div aria-hidden="true" style={{ display: "flex", gap: 4, flex: "none", ...(compact ? { transform: "scale(0.8)", transformOrigin: "left center", marginRight: -14 } : null) }}>
-              {resume.id === "go" ? (
-                <span style={{ display: "flex", gap: 3, padding: 5, borderRadius: 8, background: "linear-gradient(150deg, #e8c47e, #c8954a)" }}>
-                  <StoneIcon colour={1} size={24} />
-                  <StoneIcon colour={2} size={24} />
-                  <StoneIcon colour={1} size={24} />
-                </span>
-              ) : resume.id === "chess" ? (
-                <span style={{ display: "flex", gap: 2, padding: 4, borderRadius: 8, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.28)" }}>
-                  {(["n", "q", "k"] as const).map((k) => (
-                    <span key={k} style={{ width: 30, height: 30, display: "block" }}>
-                      <PieceIcon kind={k} white />
-                    </span>
-                  ))}
-                </span>
-              ) : resume.id === "rummy" ? (
-                <>
-                  <NumberTile n={7} />
-                  <NumberTile n={8} />
-                  <NumberTile n={9} />
-                </>
-              ) : (
-                <>
-                  <MiniTile top="三" bottom="萬" />
-                  <MiniTile top="五" bottom="筒" />
-                  <Ivory w={30} h={40}>
-                    <span style={{ fontFamily: SERIF, fontSize: 18, fontWeight: 700, color: "#c62828" }}>中</span>
-                  </Ivory>
-                </>
-              )}
-            </div>
-            <div style={{ flex: "1 1 160px", minWidth: 0, display: "flex", flexDirection: "column", gap: 3 }}>
-              <span style={{ fontSize: compact ? 15 : 17, fontWeight: 600 }}>{resume.title}</span>
-              <span style={{ fontSize: compact ? 12 : 14, color: INK_DIM, whiteSpace: compact ? "nowrap" : undefined, overflow: "hidden", textOverflow: "ellipsis" }}>{resume.detail}</span>
-            </div>
-            <GoldButton onClick={resume.onResume} style={{ minHeight: compact ? 44 : 52, flex: "none" }} label={`Resume ${resume.title}`}>
-              Resume
-            </GoldButton>
-          </section>
-        ))}
+        {resumes.length > 0 && <ContinueShelf resumes={resumes} short={short} compact={compact} narrow={small} />}
 
-        <div role="tablist" aria-label="Rooms" style={{ display: "flex", gap: 6, padding: 4, borderRadius: 999, background: "rgba(var(--th-lo-rgb, 0,0,0), 0.28)", alignSelf: "center", flex: "none" }}>
-          {FAMILIES.map((f) => {
-            const on = f.id === hallTab;
-            return (
-              <button
-                key={f.id}
-                type="button"
-                role="tab"
-                id={`hall-tab-${f.id}`}
-                aria-selected={on}
-                aria-controls="hall-tables"
-                onClick={() => updateSettings({ hallTab: f.id })}
-                className="ojk-btn"
-                style={{
-                  minWidth: compact ? 84 : 110,
-                  minHeight: compact ? 38 : 44,
-                  padding: "0 14px",
-                  borderRadius: 999,
-                  border: 0,
-                  cursor: "pointer",
-                  fontFamily: SANS,
-                  fontSize: compact ? 15 : 16,
-                  fontWeight: 700,
-                  background: on ? "linear-gradient(180deg, #ffd978, #e0a326)" : "transparent",
-                  color: on ? "#2a1a08" : INK,
-                }}
-              >
-                {f.label}
-                <span style={{ marginLeft: 6, fontSize: 12, fontWeight: 600, opacity: 0.7 }}>{HALL_GAMES.filter((g) => g.family === f.id).length}</span>
-              </button>
-            );
-          })}
+        {!short && tabs}
+
+        <div ref={gridRef} style={{ flex: "1 1 auto", minHeight: short ? 96 : 160, position: "relative" }}>
+          {plan && (
+            <div
+              id="hall-tables"
+              role="tabpanel"
+              aria-labelledby={`hall-tab-${hallTab}`}
+              style={{
+                position: "absolute",
+                inset: 0,
+                display: "grid",
+                gridTemplateColumns: `repeat(${plan.columns}, minmax(0, 1fr))`,
+                gridAutoRows: `${Math.floor(plan.cellHeight)}px`,
+                gap,
+                alignContent: "center",
+              }}
+            >
+              {games.map((game) => (
+                <GameCard key={game.id} game={game} style={plan.style} coin={plan.coin} onOpen={() => onOpen(game.id)} />
+              ))}
+            </div>
+          )}
         </div>
 
-        <div
-          id="hall-tables"
-          role="tabpanel"
-          aria-labelledby={`hall-tab-${hallTab}`}
-          style={{
-            display: "grid",
-            gridTemplateColumns: dense ? `repeat(${columns}, minmax(0, 1fr))` : `repeat(auto-fit, minmax(min(100%, ${games.length > 2 ? 250 : 300}px), 1fr))`,
-            gap: compact ? (rows > 3 ? 8 : 10) : 16,
-            // On a tall phone the tiles grow into the room there is (up to a point) and show their blurb.
-            ...(dense ? { flex: "1 1 auto", minHeight: 0, gridAutoRows: "minmax(0, 1fr)", maxHeight: sideways ? undefined : compact ? 560 : 680 } : null),
-          }}
-        >
-          {games.map((game) => (
-            <GameCard key={game.id} game={game} compact={dense} tight={compact && (rows >= 3 || (sideways && rows >= 2))} mini={sideways && rows >= 2} blurb={n <= 9} onOpen={() => onOpen(game.id)} />
-          ))}
-        </div>
+        <GameNightDoor compact={compact} short={short || lowPhone} onOpen={onGameNight} />
 
-        <GameNightDoor compact={compact} onOpen={onGameNight} />
-
-        {!compact && <div style={{ flex: 1 }} />}
-        <style>{HALL_CSS}</style>
-        <nav aria-label="More" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 10, ...(compact ? { marginBottom: -8 } : null) }}>
-          <TextButton onClick={onSettings}>Settings</TextButton>
-        </nav>
-        <p style={{ margin: 0, textAlign: "center", fontSize: 12, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.55)" }}>SlothLynx {__APP_VERSION__}</p>
+        {!short && (
+          <nav aria-label="More" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 14, flex: "none" }}>
+            <TextButton onClick={onSettings}>Settings</TextButton>
+            <span style={{ fontSize: 12, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.55)" }}>SlothLynx {__APP_VERSION__}</span>
+          </nav>
+        )}
       </div>
     </main>
   );
 }
 
-/** A tall phone shows each tile's blurb; a short one keeps to coin and name. */
-const HALL_CSS = `
-.hall-more { display: none; }
-@media (min-height: 900px) and (max-width: 599px) { .hall-more { display: -webkit-box; } }
-`;
+/** A game's coin, the Rummy Tiles one with its little ivory 7. */
+function GameCoin({ game, size }: { game: HallGame; size: number }) {
+  if (game.id !== "rummy") return <Coin glyph={game.glyph} size={size} />;
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        width: size,
+        height: size,
+        borderRadius: "50%",
+        background: COIN_GRADIENT,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flex: "none",
+        boxShadow: `0 ${Math.max(3, size / 16)}px 0 #6b4508, 0 ${size / 8}px ${size / 3.5}px rgba(var(--th-lo-rgb, 0,0,0), 0.45)`,
+      }}
+    >
+      <Ivory w={Math.round(size * 0.46)} h={Math.round(size * 0.62)}>
+        <span style={{ fontSize: Math.round(size * 0.37), fontWeight: 800, color: "#c62828" }}>7</span>
+      </Ivory>
+    </div>
+  );
+}
+
+/**
+ * Games in progress, one chip each in a single row (it scrolls sideways when there are many): the
+ * coin, the name, Resume, and ✕ to end the game — which asks once before throwing it away.
+ */
+function ContinueShelf({
+  resumes,
+  short,
+  compact,
+  narrow,
+}: {
+  resumes: readonly { id: AreaId; title: string; detail: string; onResume: () => void; onEnd?: () => void }[];
+  short: boolean;
+  compact: boolean;
+  narrow: boolean;
+}) {
+  const [ending, setEnding] = useState<AreaId | null>(null);
+  useEffect(() => {
+    if (!ending) return undefined;
+    const id = setTimeout(() => setEnding(null), 5000);
+    return () => clearTimeout(id);
+  }, [ending]);
+  const h = short ? 48 : compact ? 56 : 64;
+  return (
+    <section aria-label="Continue" style={{ display: "flex", flexDirection: "column", gap: 6, flex: "none", minWidth: 0 }}>
+      {!compact && <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.14em", textTransform: "uppercase", color: GOLD_SOFT, opacity: 0.85, paddingLeft: 4 }}>Continue</span>}
+      <div className="hall-shelf" style={{ display: "flex", gap: 8, overflowX: "auto", overflowY: "hidden", paddingBottom: 2, scrollSnapType: "x proximity" }}>
+        {resumes.map((r) => {
+          const game = HALL_GAMES.find((g) => g.id === r.id);
+          const confirming = ending === r.id;
+          return (
+            <div
+              key={r.id}
+              style={{
+                ...glass,
+                borderRadius: 16,
+                flex: narrow ? (resumes.length <= 2 ? "1 1 0" : "0 0 auto") : resumes.length <= 3 ? "1 1 0" : "0 0 230px",
+                minWidth: narrow ? 150 : 190,
+                maxWidth: 360,
+                height: h,
+                boxSizing: "border-box",
+                display: "flex",
+                alignItems: "center",
+                gap: 6,
+                padding: "0 6px 0 0",
+                scrollSnapAlign: "start",
+                border: `1px solid ${confirming ? "rgba(248,113,113,0.6)" : "rgba(242,177,52,0.45)"}`,
+              }}
+            >
+              {confirming ? (
+                <>
+                  <span style={{ flex: 1, minWidth: 0, paddingLeft: 14, fontSize: 14, fontWeight: 600, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>End {r.title}?</span>
+                  <button type="button" className="ojk-btn" onClick={() => setEnding(null)} style={shelfButton(false)}>
+                    Keep
+                  </button>
+                  <button
+                    type="button"
+                    className="ojk-btn"
+                    onClick={() => {
+                      setEnding(null);
+                      r.onEnd?.();
+                    }}
+                    aria-label={`End ${r.title} for good`}
+                    style={{ ...shelfButton(false), background: "rgba(220,60,60,0.85)", border: 0, color: "#fff" }}
+                  >
+                    End game
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className="ojk-btn"
+                    onClick={r.onResume}
+                    aria-label={`Resume ${r.title}`}
+                    style={{
+                      flex: 1,
+                      minWidth: 0,
+                      height: "100%",
+                      display: "flex",
+                      alignItems: "center",
+                      gap: 10,
+                      padding: "0 4px 0 8px",
+                      border: 0,
+                      background: "transparent",
+                      color: INK,
+                      cursor: "pointer",
+                      textAlign: "left",
+                      fontFamily: SANS,
+                    }}
+                  >
+                    {game && <GameCoin game={game} size={h - 18} />}
+                    <span style={{ flex: 1, minWidth: 0, display: "flex", flexDirection: "column" }}>
+                      <span style={{ fontSize: short ? 14 : 15, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.title}</span>
+                      {narrow ? (
+                        <span style={{ fontSize: 12, fontWeight: 700, color: GOLD_SOFT }}>Resume ▸</span>
+                      ) : (
+                        !short && <span style={{ fontSize: 12, color: INK_DIM, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{r.detail}</span>
+                      )}
+                    </span>
+                    {!narrow && (
+                      <span
+                        aria-hidden="true"
+                        style={{
+                          flex: "none",
+                          width: 34,
+                          height: 34,
+                          borderRadius: "50%",
+                          background: GOLD_GRADIENT,
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          boxShadow: "0 2px 6px rgba(var(--th-lo-rgb, 0,0,0), 0.35)",
+                        }}
+                      >
+                        <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true">
+                          <path d="M4 2.5v9l7.5-4.5z" fill="#3a2400" />
+                        </svg>
+                      </span>
+                    )}
+                  </button>
+                  {r.onEnd && (
+                    <button
+                      type="button"
+                      className="ojk-btn"
+                      onClick={() => setEnding(r.id)}
+                      aria-label={`End ${r.title}`}
+                      title="End this game"
+                      style={{
+                        flex: "none",
+                        width: 34,
+                        height: 34,
+                        borderRadius: "50%",
+                        border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.2)",
+                        background: "rgba(var(--th-lo-rgb, 0,0,0), 0.25)",
+                        color: INK_DIM,
+                        cursor: "pointer",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        padding: 0,
+                      }}
+                    >
+                      <svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true" style={{ stroke: "currentColor" }} strokeWidth="2" strokeLinecap="round">
+                        <path d="M3 3l8 8M11 3l-8 8" />
+                      </svg>
+                    </button>
+                  )}
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+const shelfButton = (gold: boolean): CSSProperties => ({
+  flex: "none",
+  height: 34,
+  padding: "0 12px",
+  borderRadius: 999,
+  border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.2)",
+  background: gold ? GOLD_GRADIENT : "transparent",
+  color: gold ? "#3a2400" : INK,
+  fontFamily: SANS,
+  fontSize: 13,
+  fontWeight: 700,
+  cursor: "pointer",
+});
 
 const glass: CSSProperties = {
   background: GLASS_BG,
@@ -220,170 +392,87 @@ const glass: CSSProperties = {
   boxShadow: "0 18px 40px rgba(var(--th-lo-rgb, 0,0,0), 0.35)",
 };
 
-function MiniTile({ top, bottom }: { top: string; bottom: string }) {
-  return (
-    <Ivory w={30} h={40}>
-      <span style={{ fontFamily: SERIF, fontSize: 12, lineHeight: 1, color: "#1f2430" }}>{top}</span>
-      <span style={{ fontFamily: SERIF, fontSize: 12, lineHeight: 1, color: bottom === "萬" ? "#c62828" : "#1e5aa8" }}>{bottom}</span>
-    </Ivory>
+/** One table's tile, in the style the planner chose. */
+function GameCard({ game, onOpen, style, coin }: { game: HallGame; onOpen: () => void; style: TileStyle; coin: number }) {
+  const name = (size: number, align: "center" | "left") => (
+    <span style={{ fontSize: size, fontWeight: 700, lineHeight: 1.15, maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textAlign: align }}>{game.name}</span>
   );
-}
-
-function NumberTile({ n }: { n: number }) {
-  return (
-    <Ivory w={30} h={40}>
-      <span style={{ fontSize: 17, fontWeight: 800, color: "#1e5aa8", lineHeight: 1 }}>{n}</span>
-    </Ivory>
+  const native = (size: number) => (
+    <span style={{ fontFamily: SERIF, fontSize: size, color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{game.native}</span>
   );
-}
-
-function GameCard({ game, onOpen, compact, tight = false, blurb = true, mini = false }: { game: HallGame; onOpen: () => void; compact: boolean; tight?: boolean; blurb?: boolean; mini?: boolean }) {
-  const coin =
-    game.id === "rummy" ? (
-      <div
-        aria-hidden="true"
-        style={{
-          width: compact ? 52 : 64,
-          height: compact ? 52 : 64,
-          borderRadius: "50%",
-          background: COIN_GRADIENT,
-          display: "flex",
-          alignItems: "center",
-          justifyContent: "center",
-          flex: "none",
-          boxShadow: "0 5px 0 #6b4508, 0 10px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
-        }}
-      >
-        <Ivory w={compact ? 24 : 30} h={compact ? 32 : 40}>
-          <span style={{ fontSize: compact ? 19 : 24, fontWeight: 800, color: "#c62828" }}>7</span>
-        </Ivory>
-      </div>
-    ) : (
-      <Coin glyph={game.glyph} size={mini ? 26 : tight ? 40 : compact ? 52 : 64} />
-    );
-  // A short, wide screen: coin and name side by side.
-  const tiny = (
-    <>
-      {coin}
-      <span style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{game.name}</span>
-    </>
-  );
-  const small = (
-    <>
-      {coin}
-      <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0, width: "100%", textAlign: "center" }}>
-        <span
-          style={{
-            fontSize: tight ? 13 : "clamp(13px, 4vw, 16px)",
-            fontWeight: 700,
-            lineHeight: 1.15,
-            maxWidth: "100%",
-            ...(tight ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } : null),
-          }}
-        >
-          {game.name}
-        </span>
-        <span style={{ fontFamily: SERIF, fontSize: "clamp(11px, 3.2vw, 12px)", color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
-          {game.native}
-        </span>
-      </span>
-      <span
-        className={blurb ? "hall-more" : undefined}
-        hidden={!blurb}
-        style={{ fontSize: 12.5, lineHeight: 1.4, color: INK_DIM, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}
-      >
-        {game.blurb}
-      </span>
-    </>
-  );
-  const body = (
-    <>
-      <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-        {game.id === "rummy" ? (
-          <div
-            aria-hidden="true"
-            style={{
-              width: 64,
-              height: 64,
-              borderRadius: "50%",
-              background: COIN_GRADIENT,
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              flex: "none",
-              boxShadow: "0 5px 0 #6b4508, 0 10px 24px rgba(var(--th-lo-rgb, 0,0,0), 0.45)",
-            }}
-          >
-            <Ivory w={30} h={40}>
-              <span style={{ fontSize: 24, fontWeight: 800, color: "#c62828" }}>7</span>
-            </Ivory>
+  let content: ReactNode;
+  let layout: CSSProperties;
+  if (style === "card") {
+    layout = { flexDirection: "column", alignItems: "stretch", justifyContent: "flex-start", gap: 12, padding: 20, textAlign: "left" };
+    content = (
+      <>
+        <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+          <GameCoin game={game} size={coin} />
+          <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
+            {name(22, "left")}
+            {native(15)}
           </div>
-        ) : (
-          <Coin glyph={game.glyph} size={64} />
-        )}
-        <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-          <span style={{ fontSize: 22, fontWeight: 700 }}>{game.name}</span>
-          <span style={{ fontFamily: SERIF, fontSize: 15, color: GOLD_DEEP }}>{game.native}</span>
         </div>
-      </div>
-      <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: INK_DIM }}>{game.blurb}</p>
-      <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-        {game.chips.map((chip) => (
-          <span
-            key={chip}
-            style={{
-              height: 26,
-              padding: "0 10px",
-              borderRadius: 999,
-              border: "1px solid rgba(242,177,52,0.45)",
-              color: GOLD_SOFT,
-              fontSize: 12,
-              display: "flex",
-              alignItems: "center",
-              fontFamily: SERIF,
-            }}
-          >
-            {chip}
-          </span>
-        ))}
-      </div>
-      <div style={{ flex: 1 }} />
-      <span style={{ fontSize: 13, color: game.available ? GOLD_SOFT : INK_DIM }}>{game.available ? "Open the table" : game.arrives}</span>
-    </>
-  );
-  const cardStyle: CSSProperties = compact
-    ? {
-        ...glass,
-        padding: mini ? "2px 4px" : tight ? "6px 4px" : "14px 8px 12px",
-        overflow: "hidden",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: tight ? 4 : 8,
-        minWidth: 0,
-        minHeight: 0,
-        textAlign: "center",
-        ...(mini ? { flexDirection: "row" as const, gap: 6 } : null),
-        color: INK,
-        fontFamily: SANS,
-      }
-    : {
-        ...glass,
-        padding: 22,
-        display: "flex",
-        flexDirection: "column",
-        gap: 14,
-        minHeight: 232,
-        textAlign: "left",
-        color: INK,
-        fontFamily: SANS,
-      };
-  if (!game.available) {
-    return (
-      <div aria-label={`${game.name}: ${game.arrives}`} style={{ ...cardStyle, opacity: 0.62 }}>
-        {mini ? tiny : compact ? small : body}
-      </div>
+        <p style={{ margin: 0, fontSize: 15, lineHeight: 1.45, color: INK_DIM, display: "-webkit-box", WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{game.blurb}</p>
+        <div style={{ display: "flex", gap: 6, flexWrap: "wrap", overflow: "hidden", maxHeight: 26 }}>
+          {game.chips.map((chip) => (
+            <span
+              key={chip}
+              style={{
+                height: 26,
+                padding: "0 10px",
+                borderRadius: 999,
+                border: "1px solid rgba(242,177,52,0.45)",
+                color: GOLD_SOFT,
+                fontSize: 12,
+                display: "flex",
+                alignItems: "center",
+                fontFamily: SERIF,
+              }}
+            >
+              {chip}
+            </span>
+          ))}
+        </div>
+      </>
+    );
+  } else if (style === "stack") {
+    layout = { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 6, padding: "8px 6px" };
+    content = (
+      <>
+        <GameCoin game={game} size={coin} />
+        <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0, width: "100%" }}>
+          {name(16, "center")}
+          {native(12)}
+        </span>
+      </>
+    );
+  } else if (style === "row") {
+    layout = { flexDirection: "row", alignItems: "center", justifyContent: "flex-start", gap: 12, padding: "0 12px" };
+    content = (
+      <>
+        <GameCoin game={game} size={coin} />
+        <span style={{ display: "flex", flexDirection: "column", gap: 1, minWidth: 0, flex: 1 }}>
+          {name(16, "left")}
+          {native(12)}
+        </span>
+      </>
+    );
+  } else if (style === "small") {
+    layout = { flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 4, padding: "4px" };
+    content = (
+      <>
+        <GameCoin game={game} size={coin} />
+        {name(13, "center")}
+      </>
+    );
+  } else {
+    layout = { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 6, padding: "0 6px" };
+    content = (
+      <>
+        <GameCoin game={game} size={coin} />
+        {name(13, "left")}
+      </>
     );
   }
   return (
@@ -392,15 +481,28 @@ function GameCard({ game, onOpen, compact, tight = false, blurb = true, mini = f
       className="ojk-btn"
       onClick={onOpen}
       aria-label={`Open ${game.name}`}
-      title={compact ? game.blurb : undefined}
-      style={{ ...cardStyle, border: "1px solid rgba(242,177,52,0.65)", cursor: "pointer" }}
+      title={style === "card" ? undefined : game.blurb}
+      style={{
+        ...glass,
+        borderRadius: style === "mini" || style === "small" ? 14 : 18,
+        border: "1px solid rgba(242,177,52,0.6)",
+        display: "flex",
+        minWidth: 0,
+        minHeight: 0,
+        overflow: "hidden",
+        boxSizing: "border-box",
+        color: INK,
+        fontFamily: SANS,
+        cursor: "pointer",
+        ...layout,
+      }}
     >
-      {mini ? tiny : compact ? small : body}
+      {content}
     </button>
   );
 }
 
-function GameNightDoor({ onOpen, compact }: { onOpen: () => void; compact: boolean }) {
+function GameNightDoor({ onOpen, compact, short = false }: { onOpen: () => void; compact: boolean; short?: boolean }) {
   const inner = (
     <>
       {[
@@ -410,19 +512,21 @@ function GameNightDoor({ onOpen, compact }: { onOpen: () => void; compact: boole
       ].map(([right, top, size, o], i) => (
         <span key={i} aria-hidden="true" style={{ position: "absolute", right, top, width: size, height: size, borderRadius: "50%", background: CREAM, opacity: o }} />
       ))}
-      <Coin glyph={GAME_NIGHT.glyph} size={compact ? 44 : 64} />
+      <Coin glyph={GAME_NIGHT.glyph} size={short ? 32 : compact ? 44 : 56} />
       <div style={{ flex: 1, display: "flex", flexDirection: "column", gap: 3, minWidth: 0 }}>
-        <span style={{ fontSize: compact ? 17 : 22, fontWeight: 700 }}>{GAME_NIGHT.name}</span>
-        <span
-          style={{
-            fontSize: compact ? 12 : 15,
-            lineHeight: 1.35,
-            color: INK_DIM,
-            ...(compact ? { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } : null),
-          }}
-        >
-          {GAME_NIGHT.available ? GAME_NIGHT.blurb : `${GAME_NIGHT.blurb} ${GAME_NIGHT.arrives}.`}
-        </span>
+        <span style={{ fontSize: short ? 15 : compact ? 17 : 20, fontWeight: 700 }}>{GAME_NIGHT.name}</span>
+        {!short && (
+          <span
+            style={{
+              fontSize: compact ? 12 : 15,
+              lineHeight: 1.35,
+              color: INK_DIM,
+              ...(compact ? { display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" } : null),
+            }}
+          >
+            {GAME_NIGHT.available ? GAME_NIGHT.blurb : `${GAME_NIGHT.blurb} ${GAME_NIGHT.arrives}.`}
+          </span>
+        )}
       </div>
       {GAME_NIGHT.available && (
         <svg width="22" height="22" viewBox="0 0 24 24" fill="none" style={{ stroke: GOLD_SOFT }} strokeWidth="2" strokeLinecap="round" aria-hidden="true">
@@ -435,7 +539,8 @@ function GameNightDoor({ onOpen, compact }: { onOpen: () => void; compact: boole
     position: "relative",
     overflow: "hidden",
     borderRadius: 18,
-    padding: compact ? "10px 14px" : "18px 22px",
+    padding: short ? "6px 12px" : compact ? "10px 14px" : "14px 20px",
+    flex: "none",
     display: "flex",
     alignItems: "center",
     gap: compact ? 12 : 18,

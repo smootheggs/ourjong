@@ -70,8 +70,7 @@ interface Plan {
 const EMPTY: Plan = { sets: [], tiles: 0, points: 0, jokers: 0 };
 
 /** Better plans play more tiles, then spend fewer jokers, then are worth more. */
-const better = (a: Plan, b: Plan) =>
-  a.tiles - a.jokers * 0.5 > b.tiles - b.jokers * 0.5 || (a.tiles - a.jokers * 0.5 === b.tiles - b.jokers * 0.5 && a.points > b.points);
+const better = (a: Plan, b: Plan) => a.tiles - a.jokers * 0.5 > b.tiles - b.jokers * 0.5 || (a.tiles - a.jokers * 0.5 === b.tiles - b.jokers * 0.5 && a.points > b.points);
 
 /**
  * The best disjoint choice of sets. `needPoints` > 0 means only plans worth that much count (the

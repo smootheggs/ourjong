@@ -100,16 +100,11 @@ export function clock(ms: number): string {
  * Now and then a bot reacts to a turn with a quick-chat emoji, the way people at a real table
  * do. Rare on purpose: a big play, a long run of draws, a round won. `random` returns 0–1.
  */
-export function botReaction(
-  before: RummyState,
-  after: RummyState,
-  played: number,
-  random: () => number,
-): { seat: number; emoji: string } | null {
+export function botReaction(before: RummyState, after: RummyState, played: number, random: () => number): { seat: number; emoji: string } | null {
   const mover = before.turn;
   const moverIsBot = Boolean(before.seats[mover]!.bot);
   const bots = before.seats.flatMap((s, i) => (s.bot && i !== mover ? [i] : []));
-  const pick = <T,>(list: readonly T[]): T => list[Math.floor(random() * list.length) % list.length]!;
+  const pick = <T>(list: readonly T[]): T => list[Math.floor(random() * list.length) % list.length]!;
 
   if (after.end) {
     const winner = after.end.winner;
