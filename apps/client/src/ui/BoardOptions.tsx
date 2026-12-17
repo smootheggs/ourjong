@@ -13,10 +13,10 @@ import { GOLD_DEEP, INK, LINE } from "./theme";
  * shown as a small corner of the board) and what is printed on it. Changes apply at once and are
  * saved with the other settings.
  */
-const GAME_LABEL = { chess: "Chess", go: "Go", xiangqi: "Xiangqi", shogi: "Shogi" } as const;
-const GAME_GLYPH = { chess: "♞", go: "碁", xiangqi: "象", shogi: "将" } as const;
+const GAME_LABEL = { chess: "Chess", go: "Go", xiangqi: "Xiangqi", shogi: "Shogi", othello: "Othello", checkers: "Checkers" } as const;
+const GAME_GLYPH = { chess: "♞", go: "碁", xiangqi: "象", shogi: "将", othello: "◐", checkers: "◉" } as const;
 
-export function BoardOptions({ game, onClose }: { game: "chess" | "go" | "xiangqi" | "shogi"; onClose: () => void }) {
+export function BoardOptions({ game, onClose }: { game: keyof typeof GAME_LABEL; onClose: () => void }) {
   const s = useSettings();
   // Xiangqi and shogi are played on the same woods as Go, each with a choice of its own.
   const wood = game === "xiangqi" ? s.xiangqiBoard : game === "shogi" ? s.shogiBoard : s.goBoard;
@@ -30,21 +30,28 @@ export function BoardOptions({ game, onClose }: { game: "chess" | "go" | "xiangq
       onDismiss={onClose}
       actions={<PanelButton onClick={onClose}>Done</PanelButton>}
     >
-      <div role="radiogroup" aria-label="Board style" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, width: "100%" }}>
-        {game === "chess"
-          ? CHESS_BOARDS.map((b) => (
-              <Swatch key={b.id} label={b.label} selected={s.chessBoard === b.id} onPick={() => updateSettings({ chessBoard: b.id })}>
-                <ChessCorner look={b} />
-              </Swatch>
-            ))
-          : GO_BOARDS.map((b) => (
-              <Swatch key={b.id} label={b.label} selected={wood === b.id} onPick={() => setWood(b.id)}>
-                <GoCorner look={b} />
-              </Swatch>
-            ))}
-      </div>
+      {game !== "othello" && game !== "checkers" && (
+        <div role="radiogroup" aria-label="Board style" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, width: "100%" }}>
+          {game === "chess"
+            ? CHESS_BOARDS.map((b) => (
+                <Swatch key={b.id} label={b.label} selected={s.chessBoard === b.id} onPick={() => updateSettings({ chessBoard: b.id })}>
+                  <ChessCorner look={b} />
+                </Swatch>
+              ))
+            : GO_BOARDS.map((b) => (
+                <Swatch key={b.id} label={b.label} selected={wood === b.id} onPick={() => setWood(b.id)}>
+                  <GoCorner look={b} />
+                </Swatch>
+              ))}
+        </div>
+      )}
       <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>
-        {game === "chess" ? (
+        {game === "othello" || game === "checkers" ? (
+          <>
+            <MenuToggle label={game === "othello" ? "Coordinates (a–h, 1–8)" : "Square numbers (1–32)"} checked={s.chessCoords} onChange={(chessCoords) => updateSettings({ chessCoords })} />
+            <MenuToggle label="Dots where you can move" checked={s.chessDots} onChange={(chessDots) => updateSettings({ chessDots })} />
+          </>
+        ) : game === "chess" ? (
           <>
             <MenuToggle label="Coordinates (a–h, 1–8)" checked={s.chessCoords} onChange={(chessCoords) => updateSettings({ chessCoords })} />
             <MenuToggle label="Dots where a piece can go" checked={s.chessDots} onChange={(chessDots) => updateSettings({ chessDots })} />

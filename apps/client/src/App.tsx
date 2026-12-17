@@ -8,6 +8,9 @@ import { GoApp } from "./go/GoApp";
 import { XiangqiApp } from "./xiangqi/XiangqiApp";
 import { ShogiApp } from "./shogi/ShogiApp";
 import { BackgammonApp } from "./backgammon/BackgammonApp";
+import { OthelloApp } from "./othello/OthelloApp";
+import { CheckersApp } from "./checkers/CheckersApp";
+import { YachtApp } from "./yacht/YachtApp";
 import { BlackjackApp } from "./cardgames/BlackjackApp";
 import { Big2App } from "./cardgames/Big2App";
 import { SpadesApp } from "./cardgames/SpadesApp";
@@ -33,6 +36,9 @@ const TABLES: readonly { id: Exclude<AreaId, "mahjong">; App: ComponentType<Tabl
   { id: "xiangqi", App: XiangqiApp, detail: "A game in progress" },
   { id: "shogi", App: ShogiApp, detail: "A game in progress" },
   { id: "backgammon", App: BackgammonApp, detail: "A match in progress" },
+  { id: "othello", App: OthelloApp, detail: "A game in progress" },
+  { id: "checkers", App: CheckersApp, detail: "A game in progress" },
+  { id: "yacht", App: YachtApp, detail: "A game in progress" },
   { id: "big2", App: Big2App, detail: "A game in progress" },
   { id: "spades", App: SpadesApp, detail: "A game in progress" },
   { id: "poker", App: PokerApp, detail: "Your chips are on the table" },

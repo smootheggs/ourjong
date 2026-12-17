@@ -2,7 +2,7 @@
  * The tables in the Game Hall, in the order the menu shows them. A game that hasn't shipped yet
  * is listed with when it arrives, so the hall reads like the roadmap.
  */
-export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon" | "blackjack" | "big2" | "spades" | "poker" | "skat";
+export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon" | "othello" | "checkers" | "yacht" | "blackjack" | "big2" | "spades" | "poker" | "skat";
 
 /** The hall's three rooms: tile games, board games and card games. */
 export type HallFamily = "tiles" | "boards" | "cards";
@@ -97,6 +97,36 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "Race & cube",
     blurb: "The race round the board: hits, the bar, bearing off, and the doubling cube in matches to 3, 5 or 7.",
     chips: ["Cube", "Bots", "Pass & Play"],
+    available: true,
+  },
+  {
+    id: "othello",
+    family: "boards",
+    glyph: "◐",
+    name: "Othello",
+    native: "Reversi",
+    blurb: "Outflank and turn: sixty-four squares, corners worth gold. Three bot strengths and a coach.",
+    chips: ["Bots", "Pass & Play"],
+    available: true,
+  },
+  {
+    id: "checkers",
+    family: "boards",
+    glyph: "◉",
+    name: "Checkers",
+    native: "Draughts",
+    blurb: "American checkers: forced jumps, multiple jumps and kings. Three bot strengths and a coach.",
+    chips: ["Bots", "Pass & Play"],
+    available: true,
+  },
+  {
+    id: "yacht",
+    family: "boards",
+    glyph: "⚅",
+    name: "Yacht",
+    native: "Five dice",
+    blurb: "The dice game Yahtzee grew from: three rolls a turn, twelve boxes to fill, solo or against bots.",
+    chips: ["Dice", "1–4 players"],
     available: true,
   },
   {
