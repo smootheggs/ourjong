@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from "react";
-import { agreeDraw, current, fromUci, move as playMove, moveList, newGame, openingName, resign, takeBack, timeOut, toPgn, toFen } from "@ourjong/chess";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { agreeDraw, current, fromUci, move as playMove, moveList, newGame, openingName, resign, takeBack, timeOut, toPgn, toFen, toUci } from "@ourjong/chess";
 import type { ChessLevel, Game, Move, Side } from "@ourjong/chess";
 import { getSettings } from "../settings";
 import { chime, haptic } from "../feedback";
@@ -16,6 +16,11 @@ import { PieceIcon } from "./Pieces";
 import { askBot } from "./botClient";
 import { CLOCK_CHOICES, formatClock, newClock, press, remaining, resume, stop } from "./clock";
 import type { ChessClock, ClockChoice } from "./clock";
+import { chessDuel } from "@ourjong/duels";
+import type { DuelAdapter } from "@ourjong/duels";
+import { DuelLobby } from "../components/DuelLobby";
+import { lanHost } from "../network/lanHost";
+import { DrawOfferPanel, rematchLabel, useTogether } from "../ui/duel/together";
 
 const LEVEL_NAMES: Record<ChessLevel, string> = {
   1: "Novice",
@@ -24,7 +29,7 @@ const LEVEL_NAMES: Record<ChessLevel, string> = {
 };
 
 interface ChessSetup {
-  readonly opponent: "bot" | "person";
+  readonly opponent: "bot" | "person" | "together";
   readonly level: ChessLevel;
   readonly colour: "w" | "b" | "random";
   readonly clock: ClockChoice;
@@ -54,8 +59,21 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
     clock: "none",
     flip: false,
   }));
-  const [match, setMatch] = useState<Match | null>(null);
-  const [view, setView] = useState<"setup" | "board">("setup");
+  const [localMatch, setMatch] = useState<Match | null>(null);
+  const [view, setView] = useState<"setup" | "board" | "together">("setup");
+  const together = useTogether(chessDuel);
+  const online = together.live;
+  const onlineGame = together.net.game;
+  const onlineSide = together.net.mySide;
+  const onlineMatch = useMemo<Match | null>(() => (onlineGame ? { game: onlineGame, you: onlineSide, level: 2, clock: null, flip: false } : null), [onlineGame, onlineSide]);
+  // Over the network the game is the room's: the moves the host accepted, replayed here.
+  const match: Match | null = online ? onlineMatch : localMatch;
+  useEffect(() => {
+    if (together.invite) setView("together");
+  }, [together.invite]);
+  useEffect(() => {
+    if (online && view === "together") setView("board");
+  }, [online, view]);
   const [thinking, setThinking] = useState(false);
   const [hint, setHint] = useState<{ move: Move; reason: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -69,11 +87,15 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   const game = match?.game ?? null;
   const pos = game ? current(game) : null;
   const botSide: Side | null = match && match.you ? (match.you === "w" ? "b" : "w") : null;
-  const botToMove = !!(match && pos && botSide === pos.turn && !match.game.ending);
+  const botToMove = !online && !!(match && pos && botSide === pos.turn && !match.game.ending);
 
   /* ---------- Starting ---------- */
 
   const start = (s: ChessSetup = setup) => {
+    if (s.opponent === "together") {
+      setView("together");
+      return;
+    }
     const you: Side | null = s.opponent === "person" ? null : s.colour === "random" ? (Math.random() < 0.5 ? "w" : "b") : s.colour;
     const choice = CLOCK_CHOICES.find((c) => c.id === s.clock)!;
     setMatch({
@@ -136,7 +158,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   }, [active, view, match?.game, botToMove]);
 
   // The clocks: tick while running; a flag falls at zero.
-  const running = !!(match?.clock?.running && !match.game.ending);
+  const running = online ? together.running !== null && !match?.game.ending : !!(match?.clock?.running && !match.game.ending);
   useEffect(() => {
     if (!running || !active) return;
     const id = setInterval(() => setNow(Date.now()), 100);
@@ -173,7 +195,27 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
 
   if (!active) return null;
 
-  if (view === "setup" || !match || !game || !pos) {
+  const leaveTable = () => {
+    if (together.target?.kind === "lan-host") lanHost.stop();
+    together.leave();
+    setView("setup");
+  };
+  if (view === "together" && !online) {
+    return (
+      <DuelLobby
+        adapter={chessDuel as DuelAdapter<unknown>}
+        net={together.net as never}
+        target={together.target}
+        onTarget={together.setTarget}
+        title="Chess"
+        glyph="♞"
+        invite={together.invite}
+        serverUrl={together.serverUrl}
+        onBack={() => setView("setup")}
+      />
+    );
+  }
+  if (view !== "board" || !match || !game || !pos) {
     return <ChessSetupScreen setup={setup} onSetup={setSetup} onStart={() => start()} onHall={onExit} onResume={match && !match.game.ending ? () => setView("board") : null} />;
   }
 
@@ -182,7 +224,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   const pass = match.you === null;
   const bottom: Side = pass ? (match.flip ? pos.turn : "w") : match.you!;
   const top: Side = bottom === "w" ? "b" : "w";
-  const nameOf = (side: Side) => (pass ? (side === "w" ? "White" : "Black") : side === match.you ? "You" : `${LEVEL_NAMES[match.level]} bot`);
+  const nameOf = (side: Side) => (online ? together.nameOf(side) : pass ? (side === "w" ? "White" : "Black") : side === match.you ? "You" : `${LEVEL_NAMES[match.level]} bot`);
   const opening = openingName(game.moves.map((m) => m.san));
   const lastMove = game.moves[game.moves.length - 1]?.move ?? null;
   const yourTurn = !game.ending && (pass || pos.turn === match.you);
@@ -242,11 +284,20 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
     });
   };
 
-  const clockOf = (side: Side) => (match.clock ? remaining(match.clock, side, now) : null);
+  const clockOf = (side: Side) => (online ? together.clockOf(side, now) : match.clock ? remaining(match.clock, side, now) : null);
+  const opponent = match.you === "w" ? "b" : "w";
+
+  /** Over the network: the move goes to the host (and shows here at once). */
+  const sendMove = (m: Move) => {
+    together.net.act(toUci(m));
+    clack(m.captured ? "double" : "place");
+    haptic(8);
+    setNote(null);
+  };
 
   const seat = (side: Side) => {
     const clock = clockOf(side);
-    const live = match.clock?.running === side;
+    const live = online ? together.running === side && !game.ending : match.clock?.running === side;
     return (
       <SeatBar
         icon={<PieceIcon kind="k" white={side === "w"} />}
@@ -294,8 +345,14 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
       kind={confirm}
       pass={pass}
       turn={pos.turn}
+      opponent={online ? nameOf(opponent) : undefined}
       onCancel={() => setConfirm(null)}
       onConfirm={() => {
+        if (online) {
+          if (confirm === "resign") together.net.resign();
+          setConfirm(null);
+          return;
+        }
         const side = pass ? pos.turn : match.you!;
         const kind = confirm;
         setMatch((mt) =>
@@ -315,14 +372,20 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
     <EndCard
       match={match}
       nameOf={nameOf}
+      online={online}
+      rematchLabel={online ? rematchLabel(together as never) : undefined}
       onRematch={() =>
-        start({
-          ...setup,
-          colour: match.you === "w" ? "b" : match.you === "b" ? "w" : setup.colour,
-        })
+        online
+          ? together.incoming === "rematch"
+            ? together.net.answer(true)
+            : together.outgoing !== "rematch" && together.net.offer("rematch")
+          : start({
+              ...setup,
+              colour: match.you === "w" ? "b" : match.you === "b" ? "w" : setup.colour,
+            })
       }
       onUndo={undo}
-      onSetup={() => setView("setup")}
+      onSetup={online ? leaveTable : () => setView("setup")}
       onHall={onExit}
     />
   );
@@ -343,7 +406,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
         {(L) => {
           const board = (
             <div style={{ width: L.board, height: L.board, flex: "none" }}>
-              <ChessBoard pos={pos} flipped={bottom === "b"} canMove={yourTurn && !thinking} lastMove={lastMove} hint={hint?.move ?? null} onMove={apply} />
+              <ChessBoard pos={pos} flipped={bottom === "b"} canMove={yourTurn && !thinking} lastMove={lastMove} hint={hint?.move ?? null} onMove={online ? sendMove : apply} />
             </div>
           );
           const c = L.compact;
@@ -366,23 +429,41 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
                   </p>
                 )}
               </InfoCard>
-              <ButtonRow compact={c}>
-                <TableButton onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === "b")}>
-                  Undo
-                </TableButton>
-                <TableButton onClick={offerDraw} disabled={!!game.ending || game.moves.length < 2} label={c ? "Offer a draw" : undefined}>
-                  {c ? "Draw" : "Offer a draw"}
-                </TableButton>
-                <TableButton onClick={() => setConfirm("resign")} disabled={!!game.ending}>
-                  Resign
-                </TableButton>
-                <TableButton onClick={showPlan} disabled={!yourTurn || thinking} gold>
-                  Coach
-                </TableButton>
-              </ButtonRow>
+              {online ? (
+                <ButtonRow compact={c}>
+                  <TableButton
+                    onClick={() => {
+                      together.net.offer("draw");
+                      setNote("Draw offered: waiting for an answer.");
+                    }}
+                    disabled={!!game.ending || game.moves.length < 2 || together.outgoing === "draw"}
+                    label={c ? "Offer a draw" : undefined}
+                  >
+                    {together.outgoing === "draw" ? "Draw offered" : c ? "Draw" : "Offer a draw"}
+                  </TableButton>
+                  <TableButton onClick={() => setConfirm("resign")} disabled={!!game.ending}>
+                    Resign
+                  </TableButton>
+                </ButtonRow>
+              ) : (
+                <ButtonRow compact={c}>
+                  <TableButton onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === "b")}>
+                    Undo
+                  </TableButton>
+                  <TableButton onClick={offerDraw} disabled={!!game.ending || game.moves.length < 2} label={c ? "Offer a draw" : undefined}>
+                    {c ? "Draw" : "Offer a draw"}
+                  </TableButton>
+                  <TableButton onClick={() => setConfirm("resign")} disabled={!!game.ending}>
+                    Resign
+                  </TableButton>
+                  <TableButton onClick={showPlan} disabled={!yourTurn || thinking} gold>
+                    Coach
+                  </TableButton>
+                </ButtonRow>
+              )}
               <TableLinks
                 links={[
-                  { label: "New game", onClick: () => setView("setup") },
+                  online ? { label: "Leave table", onClick: leaveTable } : { label: "New game", onClick: () => setView("setup") },
                   { label: "Board", onClick: () => setBoardOptions(true) },
                   { label: "Game Hall", onClick: onExit },
                 ]}
@@ -449,6 +530,7 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
       </BoardStage>
       {confirmCard}
       {endCard}
+      {online && together.incoming === "draw" && !game.ending && <DrawOfferPanel glyph="♞" from={nameOf(opponent)} onAnswer={(accept) => together.net.answer(accept)} />}
       {boardOptions && <BoardOptions game="chess" onClose={() => setBoardOptions(false)} />}
     </>
   );
@@ -473,7 +555,21 @@ function MoveText({ text }: { text: string }) {
   );
 }
 
-function ConfirmCard({ kind, pass, turn, onCancel, onConfirm }: { kind: "resign" | "draw"; pass: boolean; turn: Side; onCancel: () => void; onConfirm: () => void }) {
+function ConfirmCard({
+  kind,
+  pass,
+  turn,
+  opponent,
+  onCancel,
+  onConfirm,
+}: {
+  kind: "resign" | "draw";
+  pass: boolean;
+  turn: Side;
+  opponent?: string | undefined;
+  onCancel: () => void;
+  onConfirm: () => void;
+}) {
   const mover = turn === "w" ? "White" : "Black";
   const other = turn === "w" ? "Black" : "White";
   return (
@@ -481,7 +577,7 @@ function ConfirmCard({ kind, pass, turn, onCancel, onConfirm }: { kind: "resign"
       label={kind === "resign" ? "Resign?" : "Accept a draw?"}
       glyph="♞"
       title={kind === "resign" ? "Resign this game?" : `${other}, accept a draw?`}
-      subtitle={kind === "resign" ? (pass ? `${mover} resigns, and ${other} wins.` : "The bot wins, and you can start again.") : `${mover} offers a draw.`}
+      subtitle={kind === "resign" ? (opponent ? `${opponent} wins the game.` : pass ? `${mover} resigns, and ${other} wins.` : "The bot wins, and you can start again.") : `${mover} offers a draw.`}
       onDismiss={onCancel}
       actions={
         <>
@@ -498,6 +594,8 @@ function ConfirmCard({ kind, pass, turn, onCancel, onConfirm }: { kind: "resign"
 function EndCard({
   match,
   nameOf,
+  online,
+  rematchLabel: rematchText,
   onRematch,
   onUndo,
   onSetup,
@@ -505,6 +603,8 @@ function EndCard({
 }: {
   match: Match;
   nameOf: (s: Side) => string;
+  online?: boolean;
+  rematchLabel?: string | undefined;
   onRematch: () => void;
   onUndo: () => void;
   onSetup: () => void;
@@ -513,7 +613,15 @@ function EndCard({
   const end = match.game.ending!;
   const [copied, setCopied] = useState(false);
   const winner: Side | null = end.result === "1-0" ? "w" : end.result === "0-1" ? "b" : null;
-  const title = winner ? (match.you === null ? `${winner === "w" ? "White" : "Black"} wins` : winner === match.you ? "You win!" : `The ${nameOf(winner)} wins`) : "A draw";
+  const title = winner
+    ? match.you === null
+      ? `${winner === "w" ? "White" : "Black"} wins`
+      : winner === match.you
+        ? "You win!"
+        : online
+          ? `${nameOf(winner)} wins`
+          : `The ${nameOf(winner)} wins`
+    : "A draw";
   const how: Record<string, string> = {
     checkmate: "by checkmate",
     resignation: "by resignation",
@@ -548,13 +656,13 @@ function EndCard({
           >
             {copied ? "PGN copied" : "Copy PGN"}
           </PanelButton>
-          <PanelButton onClick={onRematch}>{match.you ? "Rematch" : "Play again"}</PanelButton>
+          <PanelButton onClick={onRematch}>{rematchText ?? (match.you ? "Rematch" : "Play again")}</PanelButton>
         </>
       }
     >
       <PanelLinks>
-        {match.you !== null && (end.reason === "checkmate" || end.reason === "stalemate" || end.reason === "repetition") && <PanelLink onClick={onUndo}>Take back and play on</PanelLink>}
-        <PanelLink onClick={onSetup}>New game</PanelLink>
+        {!online && match.you !== null && (end.reason === "checkmate" || end.reason === "stalemate" || end.reason === "repetition") && <PanelLink onClick={onUndo}>Take back and play on</PanelLink>}
+        <PanelLink onClick={onSetup}>{online ? "Leave the table" : "New game"}</PanelLink>
         <PanelLink onClick={onHall}>Game Hall</PanelLink>
       </PanelLinks>
     </Panel>
@@ -630,9 +738,12 @@ function ChessSetupScreen({
               label: "Pass & Play",
               hint: "Two people, one board",
             },
+            { value: "together", label: "Play Together", hint: "Two devices: online or on this Wi-Fi" },
           ]}
         />
-        {setup.opponent === "bot" ? (
+        {setup.opponent === "together" ? (
+          <p style={{ margin: "10px 4px 0", fontSize: 14, lineHeight: 1.45, color: INK_DIM, textAlign: "center" }}>Host a table or join one. The host picks the sides and the clock.</p>
+        ) : setup.opponent === "bot" ? (
           <>
             <MenuChoice<ChessLevel>
               label="AI difficulty"

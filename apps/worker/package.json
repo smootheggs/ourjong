@@ -11,6 +11,7 @@
     "deploy": "npx --yes wrangler@4.176.0 deploy"
   },
   "dependencies": {
-    "@ourjong/rooms": "*"
+    "@ourjong/rooms": "*",
+    "@ourjong/duels": "*"
   }
 }

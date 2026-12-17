@@ -28,7 +28,8 @@ export type NetTarget = { readonly kind: "online"; readonly url: string } | { re
 const SESSION_KEY = "ourjong.session";
 const sessionKeyOf = (target: NetTarget) => `${SESSION_KEY}.${target.kind}`;
 
-function linkTo(target: NetTarget): RoomLink {
+/** A link to wherever `target` is (used by every Play Together table). */
+export function linkTo(target: NetTarget): RoomLink {
   if (target.kind === "online") return webSocketLink(roomSocketUrl(target.url));
   // Inside the app the page can't open ws:// itself (its pages are https): the app carries it.
   if (target.kind === "lan-guest") return appCanJoin() ? webSocketLink(target.url, appSocket) : webSocketLink(target.url);

@@ -1,4 +1,5 @@
 import { BUSY, RoomManager, WireGateway } from "@ourjong/rooms";
+import { ALL_DUELS } from "@ourjong/duels";
 
 /** Pages that may always open a room socket: the Android app's own pages. */
 const APP_ORIGIN = "https://appassets.androidplatform.net";
@@ -32,7 +33,7 @@ export class Tables {
   constructor(_state: DurableObjectState, env: Env) {
     this.env = env;
     this.rooms = new RoomManager({ maxRooms: 300 });
-    this.gateway = new WireGateway(this.rooms, { maxConnections: 1200, maxPerAddress: 20 });
+    this.gateway = new WireGateway(this.rooms, { maxConnections: 1200, maxPerAddress: 20, duels: ALL_DUELS });
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -76,6 +77,7 @@ export class Tables {
       if (now - this.lastPrune > PRUNE_MS) {
         this.lastPrune = now;
         this.rooms.prune();
+        this.gateway.prune();
       }
     }, TICK_MS);
   }

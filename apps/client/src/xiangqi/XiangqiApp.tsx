@@ -1,4 +1,5 @@
-import { agreeDraw, current, fromIccs, move, moveList, newGame, resign, takeBack, timeOut, toFen } from "@ourjong/xiangqi";
+import { xiangqiDuel } from "@ourjong/duels";
+import { agreeDraw, current, fromIccs, move, moveList, newGame, resign, takeBack, timeOut, toFen, toIccs } from "@ourjong/xiangqi";
 import type { Game, Move, Position } from "@ourjong/xiangqi";
 import { getSettings } from "../settings";
 import { BoardOptions } from "../ui/BoardOptions";
@@ -28,6 +29,7 @@ const RULES: DuelRules<Game, Position, Move> = {
   moveList: (g) => moveList(g, getSettings().xiangqiNotation),
   fen: toFen,
   fromText: fromIccs,
+  toText: toIccs,
   record: (g, names) => `[Red "${names.w}"]\n[Black "${names.b}"]\n[Result "${g.ending?.result ?? "*"}"]\n[FEN "${g.start}"]\n\n${moveList(g, "wxf")}\n\n${moveList(g, "chinese")}\n`,
   endReasons: {
     checkmate: "Checkmate",
@@ -53,6 +55,7 @@ export function XiangqiApp({ active, onExit, onResumable }: { active: boolean; o
       title="Xiangqi"
       glyph="象"
       rules={RULES}
+      duel={xiangqiDuel}
       sideNames={{ w: "Red", b: "Black" }}
       first="w"
       askBot={askBot}

@@ -8,6 +8,8 @@ import { privateAddress } from "./appSocket";
  */
 export interface NearbyTable {
   readonly code: string;
+  /** "mahjong", or the board game ("chess", "go"…). */
+  readonly game: string;
   /** The host's name, if they gave one. */
   readonly host: string;
   readonly address: string;
@@ -32,18 +34,18 @@ export function parseTables(text: unknown): NearbyTable[] {
     if (!Array.isArray(list)) return [];
     return list.flatMap((t): NearbyTable[] => {
       if (typeof t !== "object" || t === null) return [];
-      const { code, host, address, port } = t as Record<string, unknown>;
+      const { code, host, address, port, game } = t as Record<string, unknown>;
       if (typeof code !== "string" || !/^[A-Z]{4}$/.test(code) || typeof address !== "string" || !privateAddress(address)) return [];
       if (typeof port !== "number" || !Number.isInteger(port) || port <= 0 || port > 65535) return [];
-      return [{ code, host: typeof host === "string" ? host.slice(0, 20) : "", address, port }];
+      return [{ code, game: typeof game === "string" && /^[a-z]{2,10}$/.test(game) ? game : "mahjong", host: typeof host === "string" ? host.slice(0, 20) : "", address, port }];
     });
   } catch {
     return [];
   }
 }
 
-/** Looks for tables while `active`; null when this page can't. */
-export function useNearbyTables(active: boolean): NearbyTable[] | null {
+/** Looks for tables of `game` while `active`; null when this page can't. */
+export function useNearbyTables(active: boolean, game = "mahjong"): NearbyTable[] | null {
   const can = bridge() !== null;
   const [tables, setTables] = useState<NearbyTable[]>([]);
   useEffect(() => {
@@ -67,5 +69,5 @@ export function useNearbyTables(active: boolean): NearbyTable[] | null {
       setTables([]);
     };
   }, [active]);
-  return can ? tables : null;
+  return can ? tables.filter((t) => t.game === game) : null;
 }

@@ -1,4 +1,5 @@
-import { RoomHub, RoomManager } from "@ourjong/rooms";
+import { RoomManager, TableHub } from "@ourjong/rooms";
+import type { DuelAdapter, DuelKind } from "@ourjong/duels";
 import { decodeFrame, encodeFrame } from "./links";
 import type { LoopbackHost } from "./links";
 
@@ -24,6 +25,8 @@ interface LanBridge {
   close(id: number): void;
   /** From 2.10: let other SlothLynx apps on the Wi-Fi find the table. */
   announce?(code: string, name: string): void;
+  /** From 2.11: the same, for a board game's table. */
+  announceGame?(code: string, name: string, game: string): void;
 }
 
 export interface LanAddress {
@@ -61,7 +64,9 @@ export function pickAddress(addresses: readonly string[]): string | null {
 const TICK_MS = 250;
 
 class LanHost implements LoopbackHost {
-  private hub: RoomHub | null = null;
+  private hub: TableHub | null = null;
+  /** Which board game the table also runs, if any ("" for mahjong only). */
+  private game = "";
   private timer: ReturnType<typeof setInterval> | null = null;
   private readonly local = new Map<string, (event: string, data?: unknown) => void>();
   private nextLocal = 1;
@@ -71,9 +76,14 @@ class LanHost implements LoopbackHost {
     return this.current;
   }
 
-  /** Opens the table to the Wi-Fi. Throws an Error with a message for the player on failure. */
-  start(): LanAddress {
-    if (this.current && this.hub) return this.current;
+  /**
+   * Opens the table to the Wi-Fi. Throws an Error with a message for the player on failure.
+   * `duel`: a board game's adapter, to host that game (otherwise the table is mahjong).
+   */
+  start(duel?: DuelAdapter<unknown>): LanAddress {
+    const game = duel?.kind ?? "";
+    if (this.current && this.hub && this.game === game) return this.current;
+    if (this.current) this.stop();
     const bridge = lanBridge();
     if (!bridge) throw new Error("Hosting needs the SlothLynx app on Android.");
     let reply: { ok?: boolean; addresses?: unknown; port?: unknown; error?: unknown };
@@ -91,17 +101,23 @@ class LanHost implements LoopbackHost {
     }
 
     const rooms = new RoomManager({ maxRooms: 4 });
-    const hub = new RoomHub(rooms, {
-      send: (id, event, data) => {
-        const deliver = this.local.get(id);
-        if (deliver) deliver(event, data);
-        else if (id.startsWith("g")) bridge.send(Number(id.slice(1)), encodeFrame(event, data));
+    const duels: Partial<Record<DuelKind, DuelAdapter<unknown>>> | undefined = duel ? { [duel.kind]: duel } : undefined;
+    const hub = new TableHub(
+      rooms,
+      {
+        send: (id, event, data) => {
+          const deliver = this.local.get(id);
+          if (deliver) deliver(event, data);
+          else if (id.startsWith("g")) bridge.send(Number(id.slice(1)), encodeFrame(event, data));
+        },
+        close: (id) => {
+          if (id.startsWith("g")) bridge.close(Number(id.slice(1)));
+        },
       },
-      close: (id) => {
-        if (id.startsWith("g")) bridge.close(Number(id.slice(1)));
-      },
-    });
+      duels ? { duels } : {},
+    );
     this.hub = hub;
+    this.game = game;
     this.timer = setInterval(() => hub.tick(), TICK_MS);
     // The app calls this for every guest connection, message and goodbye.
     (globalThis as { __slothLynxLan?: unknown }).__slothLynxLan = {
@@ -123,7 +139,9 @@ class LanHost implements LoopbackHost {
   announce(code: string, name: string): void {
     if (!this.current) return;
     try {
-      lanBridge()?.announce?.(code, name);
+      const bridge = lanBridge();
+      if (this.game && bridge?.announceGame) bridge.announceGame(code, name, this.game);
+      else bridge?.announce?.(code, name);
     } catch {
       /* they can still scan the code */
     }
@@ -134,6 +152,7 @@ class LanHost implements LoopbackHost {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.hub = null;
+    this.game = "";
     this.current = null;
     this.local.clear();
     delete (globalThis as { __slothLynxLan?: unknown }).__slothLynxLan;
@@ -168,13 +187,14 @@ export const lanHost = new LanHost();
  * The table this page was opened for, when a guest scanned a host's code: the page is served by
  * the host itself, at http://<host>:<port>/?table=ABCD. Null otherwise.
  */
-export function lanInvite(): { code: string; url: string } | null {
+export function lanInvite(): { code: string; url: string; game: string | null } | null {
   if (typeof window === "undefined") return null;
   try {
     const code = new URLSearchParams(window.location.search).get("table");
     if (!code || !/^[A-Za-z]{4}$/.test(code) || !/^https?:$/.test(window.location.protocol)) return null;
     const scheme = window.location.protocol === "https:" ? "wss" : "ws";
-    return { code: code.toUpperCase(), url: `${scheme}://${window.location.host}/room` };
+    const game = new URLSearchParams(window.location.search).get("game");
+    return { code: code.toUpperCase(), url: `${scheme}://${window.location.host}/room`, game: game && /^[a-z]{2,10}$/.test(game) ? game : null };
   } catch {
     return null;
   }

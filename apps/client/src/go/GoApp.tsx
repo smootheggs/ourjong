@@ -32,11 +32,17 @@ import { BoardOptions } from "../ui/BoardOptions";
 import { GoBoard, StoneIcon } from "./GoBoard";
 import { askBot } from "./botClient";
 import { toWire } from "./wire";
+import { goDuel } from "@ourjong/duels";
+import type { DuelAdapter, Side } from "@ourjong/duels";
+import { DuelLobby } from "../components/DuelLobby";
+import { lanHost } from "../network/lanHost";
+import { rematchLabel, useTicking, useTogether } from "../ui/duel/together";
+import { formatClock } from "../chess/clock";
 
 const LEVEL_NAMES: Record<GoLevel, string> = { 1: "Novice", 2: "Intermediate", 3: "Expert" };
 
 interface GoSetup {
-  readonly opponent: "bot" | "person";
+  readonly opponent: "bot" | "person" | "together";
   readonly level: GoLevel;
   readonly colour: "b" | "w" | "random";
   readonly size: BoardSize;
@@ -58,8 +64,22 @@ const stoneName = (c: Stone) => (c === BLACK ? "Black" : "White");
  */
 export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
   const [setup, setSetup] = useState<GoSetup>(() => ({ opponent: "bot", level: getSettings().botLevel as GoLevel, colour: "b", size: 9 }));
-  const [match, setMatch] = useState<Match | null>(null);
-  const [view, setView] = useState<"setup" | "board">("setup");
+  const [localMatch, setMatch] = useState<Match | null>(null);
+  const [view, setView] = useState<"setup" | "board" | "together">("setup");
+  const together = useTogether(goDuel);
+  const online = together.live;
+  const shared = together.net.game;
+  const mySide = together.net.mySide;
+  const onlineMatch = useMemo<Match | null>(() => (shared ? { game: shared.go, you: mySide === "w" ? WHITE : BLACK, level: 2 } : null), [shared, mySide]);
+  // Over the network the game (and the dead stones while counting) are the room's.
+  const match: Match | null = online ? onlineMatch : localMatch;
+  const onlineDead = useMemo(() => new Set(shared?.dead ?? []), [shared]);
+  useEffect(() => {
+    if (together.invite) setView("together");
+  }, [together.invite]);
+  useEffect(() => {
+    if (online && view === "together") setView("board");
+  }, [online, view]);
   const [thinking, setThinking] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [hint, setHint] = useState<{ point: number; reason: string } | null>(null);
@@ -74,9 +94,13 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
   const pos = game ? currentPosition(game) : null;
   const counting = game ? isCounting(game) : false;
   const botSide: Stone | null = match?.you ? (match.you === BLACK ? WHITE : BLACK) : null;
-  const botToMove = !!(match && pos && !counting && !match.game.ending && botSide === pos.turn);
+  const botToMove = !online && !!(match && pos && !counting && !match.game.ending && botSide === pos.turn);
 
   const start = (s: GoSetup = setup) => {
+    if (s.opponent === "together") {
+      setView("together");
+      return;
+    }
     const you: Stone | null = s.opponent === "person" ? null : s.colour === "random" ? (Math.random() < 0.5 ? BLACK : WHITE) : s.colour === "b" ? BLACK : WHITE;
     setMatch({ game: newGoGame(s.size, DEFAULT_KOMI), you, level: s.level });
     setDead(new Set());
@@ -132,7 +156,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
 
   // Counting starts: the bot's guess at the dead stones.
   useEffect(() => {
-    if (!counting || !pos) return;
+    if (!counting || !pos || online) return;
     setDead(new Set());
     let live = true;
     void askBot({ kind: "dead", pos: toWire(pos), seed: `dead-${match?.game.moves.length}` }).then((r) => {
@@ -148,26 +172,61 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
     if (game?.ending) chime();
   }, [game?.ending]);
 
-  const score = useMemo(() => (counting && pos && game ? scoreArea(pos, dead, game.komi) : null), [counting, pos, dead, game]);
+  const shownDead = online ? onlineDead : dead;
+  const score = useMemo(() => (counting && pos && game ? scoreArea(pos, shownDead, game.komi) : null), [counting, pos, shownDead, game]);
+  const clockRunning = online && together.running !== null && !game?.ending;
+  const now = useTicking(clockRunning);
 
   if (!active) return null;
-  if (view === "setup" || !match || !game || !pos) {
+  const leaveTable = () => {
+    if (together.target?.kind === "lan-host") lanHost.stop();
+    together.leave();
+    setView("setup");
+  };
+  if (view === "together" && !online) {
+    return (
+      <DuelLobby
+        adapter={goDuel as DuelAdapter<unknown>}
+        net={together.net as never}
+        target={together.target}
+        onTarget={together.setTarget}
+        title="Go"
+        glyph="碁"
+        invite={together.invite}
+        serverUrl={together.serverUrl}
+        onBack={() => setView("setup")}
+      />
+    );
+  }
+  if (view !== "board" || !match || !game || !pos) {
     return <GoSetupScreen setup={setup} onSetup={setSetup} onStart={() => start()} onHall={onExit} onResume={match && !match.game.ending ? () => setView("board") : null} />;
   }
 
   const pass = match.you === null;
-  const nameOf = (c: Stone) => (pass ? stoneName(c) : c === match.you ? "You" : "Bot");
+  const sideOf = (c: Stone): Side => (c === BLACK ? "b" : "w");
+  const nameOf = (c: Stone) => (online ? together.nameOf(sideOf(c)) : pass ? stoneName(c) : c === match.you ? "You" : "Bot");
   const yourTurn = !game.ending && !counting && (pass || pos.turn === match.you) && !thinking;
   const lastMove = game.moves.length > 0 ? game.moves[game.moves.length - 1]! : null;
 
   const onPoint = (p: number) => {
     if (counting) {
-      if (pos.board[p] !== 0) setDead((d) => toggleDead(pos, d, p));
+      if (pos.board[p] !== 0) {
+        if (online) together.net.act(`dead ${p}`);
+        else setDead((d) => toggleDead(pos, d, p));
+      }
       return;
     }
     if (!yourTurn) return;
     if (!tryPlay(pos, p)) {
       setNote(pos.board[p] !== 0 ? null : p === pos.ko ? "Ko: you can't take back right away. Play elsewhere first." : "That would be suicide: the stone would have no liberties.");
+      return;
+    }
+    if (online) {
+      together.net.act(String(p));
+      const r = tryPlay(pos, p);
+      clack(r && r.captured.length > 0 ? "double" : "place");
+      haptic(8);
+      setNote(null);
       return;
     }
     apply(p, "you");
@@ -198,7 +257,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
     if (game.ending) return "Game over";
     if (counting) return "Counting";
     if (thinking) return pass ? `${stoneName(pos.turn)} is thinking…` : "The bot is thinking…";
-    return pass ? `${stoneName(pos.turn)} to play` : pos.turn === match.you ? "Your move" : "Bot to play";
+    return pass ? `${stoneName(pos.turn)} to play` : pos.turn === match.you ? "Your move" : online ? `${nameOf(pos.turn)} to play` : "Bot to play";
   })();
 
   const bottom: Stone = pass ? BLACK : match.you!;
@@ -207,10 +266,32 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
     const who = nameOf(c);
     const name = who === stoneName(c) ? who : `${who} · ${stoneName(c)}`;
     const toMove = !game.ending && !counting && pos.turn === c;
-    const sub = [match.you !== null && match.you !== c ? LEVEL_NAMES[match.level] : null, `${pos.captures[c]} captured`, toMove ? (thinking ? "thinking…" : "to play") : null]
+    const sub = [!online && match.you !== null && match.you !== c ? LEVEL_NAMES[match.level] : null, `${pos.captures[c]} captured`, toMove ? (thinking ? "thinking…" : "to play") : null]
       .filter(Boolean)
       .join(" · ");
-    return <SeatBar icon={<StoneIcon colour={c} />} name={name} sub={sub} active={toMove} />;
+    const left = online ? together.clockOf(sideOf(c), now) : null;
+    const ticking = online && together.running === sideOf(c) && !game.ending;
+    const timer =
+      left !== null ? (
+        <span
+          role="timer"
+          aria-label={`${who}'s clock ${formatClock(left)}`}
+          style={{
+            minWidth: 80,
+            padding: "8px 12px",
+            borderRadius: 12,
+            textAlign: "center",
+            fontSize: 20,
+            fontWeight: 700,
+            fontVariantNumeric: "tabular-nums",
+            background: ticking ? "var(--th-gold, #ffd978)" : "rgba(var(--th-lo-rgb, 0,0,0), 0.4)",
+            color: ticking ? "#2a1a08" : left < 20_000 ? "#fca5a5" : INK,
+          }}
+        >
+          {formatClock(left)}
+        </span>
+      ) : undefined;
+    return <SeatBar icon={<StoneIcon colour={c} />} name={name} sub={sub} active={toMove} right={timer} />;
   };
   const message = hint ? (
     <>
@@ -223,7 +304,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
   const links = (
     <TableLinks
       links={[
-        { label: "New game", onClick: () => setView("setup") },
+        online ? { label: "Leave table", onClick: leaveTable } : { label: "New game", onClick: () => setView("setup") },
         { label: "Board", onClick: () => setBoardOptions(true) },
         { label: "Game Hall", onClick: onExit },
       ]}
@@ -255,20 +336,31 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
           </>
         )}
       </InfoCard>
-      <ButtonRow compact={c}>
-        <TableButton onClick={() => apply(PASS, "you")} disabled={!yourTurn}>
-          Pass
-        </TableButton>
-        <TableButton onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === WHITE)}>
-          Undo
-        </TableButton>
-        <TableButton onClick={() => setConfirmResign(true)} disabled={!!game.ending}>
-          Resign
-        </TableButton>
-        <TableButton onClick={showPlan} disabled={!yourTurn} gold>
-          Coach
-        </TableButton>
-      </ButtonRow>
+      {online ? (
+        <ButtonRow compact={c}>
+          <TableButton onClick={() => together.net.act("pass")} disabled={!yourTurn}>
+            Pass
+          </TableButton>
+          <TableButton onClick={() => setConfirmResign(true)} disabled={!!game.ending}>
+            Resign
+          </TableButton>
+        </ButtonRow>
+      ) : (
+        <ButtonRow compact={c}>
+          <TableButton onClick={() => apply(PASS, "you")} disabled={!yourTurn}>
+            Pass
+          </TableButton>
+          <TableButton onClick={undo} disabled={game.moves.length === 0 || (!pass && game.moves.length === 1 && match.you === WHITE)}>
+            Undo
+          </TableButton>
+          <TableButton onClick={() => setConfirmResign(true)} disabled={!!game.ending}>
+            Resign
+          </TableButton>
+          <TableButton onClick={showPlan} disabled={!yourTurn} gold>
+            Coach
+          </TableButton>
+        </ButtonRow>
+      )}
       {links}
     </>
   );
@@ -282,29 +374,40 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
         </p>
         <CountRow
           colour={BLACK}
-          name={pass ? "Black" : `${nameOf(BLACK)} · Black${match.you !== BLACK ? ` · ${LEVEL_NAMES[match.level]}` : ""}`}
+          name={pass ? "Black" : `${nameOf(BLACK)} · Black${!online && match.you !== BLACK ? ` · ${LEVEL_NAMES[match.level]}` : ""}`}
           detail={`${score.blackStones} stones + ${score.blackTerritory} points`}
           total={score.black}
           lead={score.winner === BLACK}
         />
         <CountRow
           colour={WHITE}
-          name={pass ? "White" : `${nameOf(WHITE)} · White${match.you !== WHITE ? ` · ${LEVEL_NAMES[match.level]}` : ""}`}
+          name={pass ? "White" : `${nameOf(WHITE)} · White${!online && match.you !== WHITE ? ` · ${LEVEL_NAMES[match.level]}` : ""}`}
           detail={`${score.whiteStones} stones + ${score.whiteTerritory} points + ${game.komi} komi`}
           total={score.white}
           lead={score.winner === WHITE}
         />
-        <p style={{ margin: "10px 0 0", fontSize: 20, fontWeight: 700, color: "var(--th-gold-soft, #ffe3a1)" }}>{score.winner === null ? "A tie (jigo)" : `${stoneName(score.winner)} by ${score.margin}`}</p>
+        <p style={{ margin: "10px 0 0", fontSize: 20, fontWeight: 700, color: "var(--th-gold-soft, #ffe3a1)" }}>
+          {score.winner === null ? "A tie (jigo)" : `${stoneName(score.winner)} by ${score.margin}`}
+        </p>
         <p style={{ margin: "4px 0 0", fontSize: 14, color: INK_DIM, lineHeight: 1.45 }}>
           Stones marked × are dead: the count takes them off. Tap any group to mark it dead or alive before you agree.
         </p>
       </InfoCard>
-      <ButtonRow>
-        <TableButton onClick={() => setMatch((mt) => (mt ? { ...mt, game: resumePlay(mt.game) } : mt))}>Resume play</TableButton>
-        <TableButton onClick={() => setMatch((mt) => (mt ? { ...mt, game: agreeCount(mt.game, dead) } : mt))} gold>
-          Agree to the count
-        </TableButton>
-      </ButtonRow>
+      {online ? (
+        <ButtonRow>
+          <TableButton onClick={() => together.net.act("resume")}>Resume play</TableButton>
+          <TableButton onClick={() => together.net.act("agree")} disabled={!!mySide && !!shared?.agreed.includes(mySide)} gold>
+            {mySide && shared?.agreed.includes(mySide) ? "Waiting for the other player" : shared && shared.agreed.length > 0 ? "Agree (they have)" : "Agree to the count"}
+          </TableButton>
+        </ButtonRow>
+      ) : (
+        <ButtonRow>
+          <TableButton onClick={() => setMatch((mt) => (mt ? { ...mt, game: resumePlay(mt.game) } : mt))}>Resume play</TableButton>
+          <TableButton onClick={() => setMatch((mt) => (mt ? { ...mt, game: agreeCount(mt.game, dead) } : mt))} gold>
+            Agree to the count
+          </TableButton>
+        </ButtonRow>
+      )}
     </>
   );
 
@@ -314,7 +417,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
         {(L) => {
           const board = (
             <div style={{ width: L.board, height: L.board, flex: "none" }}>
-              <GoBoard pos={pos} canPlay={yourTurn || counting} lastMove={lastMove} hint={hint?.point ?? null} owner={score?.owner ?? null} dead={counting ? dead : undefined} onPoint={onPoint} />
+              <GoBoard pos={pos} canPlay={yourTurn || counting} lastMove={lastMove} hint={hint?.point ?? null} owner={score?.owner ?? null} dead={counting ? shownDead : undefined} onPoint={onPoint} />
             </div>
           );
           const topRow = (
@@ -350,7 +453,13 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
           label="Resign?"
           glyph="碁"
           title="Resign this game?"
-          subtitle={pass ? `${stoneName(pos.turn)} resigns, and ${stoneName(pos.turn === BLACK ? WHITE : BLACK)} wins.` : "The bot wins, and you can start again."}
+          subtitle={
+            online
+              ? `${nameOf(match.you === BLACK ? WHITE : BLACK)} wins the game.`
+              : pass
+                ? `${stoneName(pos.turn)} resigns, and ${stoneName(pos.turn === BLACK ? WHITE : BLACK)} wins.`
+                : "The bot wins, and you can start again."
+          }
           onDismiss={() => setConfirmResign(false)}
           actions={
             <>
@@ -359,7 +468,8 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
               </PanelButton>
               <PanelButton
                 onClick={() => {
-                  setMatch((mt) => (mt ? { ...mt, game: resign(mt.game, pass ? currentPosition(mt.game).turn : mt.you!) } : mt));
+                  if (online) together.net.resign();
+                  else setMatch((mt) => (mt ? { ...mt, game: resign(mt.game, pass ? currentPosition(mt.game).turn : mt.you!) } : mt));
                   setConfirmResign(false);
                 }}
               >
@@ -374,8 +484,16 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
         <EndCard
           match={match}
           nameOf={nameOf}
-          onRematch={() => start({ ...setup, colour: match.you === BLACK ? "w" : match.you === WHITE ? "b" : setup.colour })}
-          onSetup={() => setView("setup")}
+          online={online}
+          rematchLabel={online ? rematchLabel(together as never) : undefined}
+          onRematch={() =>
+            online
+              ? together.incoming === "rematch"
+                ? together.net.answer(true)
+                : together.outgoing !== "rematch" && together.net.offer("rematch")
+              : start({ ...setup, colour: match.you === BLACK ? "w" : match.you === WHITE ? "b" : setup.colour })
+          }
+          onSetup={online ? leaveTable : () => setView("setup")}
           onHall={onExit}
         />
       )}
@@ -396,10 +514,27 @@ function CountRow({ colour, name, detail, total, lead }: { colour: Stone; name: 
   );
 }
 
-function EndCard({ match, nameOf, onRematch, onSetup, onHall }: { match: Match; nameOf: (c: Stone) => string; onRematch: () => void; onSetup: () => void; onHall: () => void }) {
+function EndCard({
+  match,
+  nameOf,
+  online,
+  rematchLabel: rematchText,
+  onRematch,
+  onSetup,
+  onHall,
+}: {
+  match: Match;
+  nameOf: (c: Stone) => string;
+  online?: boolean;
+  rematchLabel?: string | undefined;
+  onRematch: () => void;
+  onSetup: () => void;
+  onHall: () => void;
+}) {
   const end = match.game.ending!;
   const [copied, setCopied] = useState(false);
-  const title = end.winner === null ? "A tie (jigo)" : match.you === null ? `${stoneName(end.winner)} wins` : end.winner === match.you ? "You win!" : "The bot wins";
+  const title =
+    end.winner === null ? "A tie (jigo)" : match.you === null ? `${stoneName(end.winner)} wins` : end.winner === match.you ? "You win!" : online ? `${nameOf(end.winner)} wins` : "The bot wins";
   const how = end.reason !== "count" ? (end.reason === "resignation" ? "by resignation" : "on time") : end.winner === null ? "on the count" : `by ${end.score.margin} on the count`;
   return (
     <Panel
@@ -421,12 +556,12 @@ function EndCard({ match, nameOf, onRematch, onSetup, onHall }: { match: Match; 
           >
             {copied ? "SGF copied" : "Copy SGF"}
           </PanelButton>
-          <PanelButton onClick={onRematch}>{match.you ? "Rematch" : "Play again"}</PanelButton>
+          <PanelButton onClick={onRematch}>{rematchText ?? (match.you ? "Rematch" : "Play again")}</PanelButton>
         </>
       }
     >
       <PanelLinks>
-        <PanelLink onClick={onSetup}>New game</PanelLink>
+        <PanelLink onClick={onSetup}>{online ? "Leave the table" : "New game"}</PanelLink>
         <PanelLink onClick={onHall}>Game Hall</PanelLink>
       </PanelLinks>
     </Panel>
@@ -486,8 +621,12 @@ function GoSetupScreen({ setup, onSetup, onStart, onHall, onResume }: { setup: G
           options={[
             { value: "bot", label: "Local Play", hint: "You against the bot" },
             { value: "person", label: "Pass & Play", hint: "Two people, one board" },
+            { value: "together", label: "Play Together", hint: "Two devices: online or on this Wi-Fi" },
           ]}
         />
+        {setup.opponent === "together" && (
+          <p style={{ margin: "10px 4px 0", fontSize: 14, lineHeight: 1.45, color: INK_DIM, textAlign: "center" }}>Host a table or join one. The host picks the colours, the board and the clock.</p>
+        )}
         {setup.opponent === "bot" && (
           <>
             <MenuChoice<GoLevel>

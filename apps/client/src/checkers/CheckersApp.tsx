@@ -1,3 +1,4 @@
+import { checkersDuel } from "@ourjong/duels";
 import { checkers as ck } from "@ourjong/boardgames";
 import { BoardOptions } from "../ui/BoardOptions";
 import { DuelApp } from "../ui/duel/DuelApp";
@@ -35,6 +36,7 @@ const RULES: DuelRules<ck.CheckersGame, ck.CheckersPosition, ck.CheckersMove> = 
   moveList,
   fen: ck.toText,
   fromText: (pos, text) => ck.legalMoves(pos).find((m) => ck.moveText(m) === text) ?? null,
+  toText: ck.moveText,
   record: (g, names) => `Black: ${names.b}\nRed: ${names.w}\n\n${moveList(g)}\n`,
   endReasons: { "no moves": "No moves left", "fifty moves": "Fifty moves without progress", repetition: "Repetition", resignation: "By resignation", agreement: "By agreement", time: "On time" },
   undoable: (reason) => reason === "no moves" || reason === "repetition",
@@ -50,6 +52,7 @@ export function CheckersApp({ active, onExit, onResumable }: { active: boolean; 
       title="Checkers"
       glyph="◉"
       rules={RULES}
+      duel={checkersDuel}
       sideNames={{ b: "Black", w: "Red" }}
       first="b"
       askBot={askBot}

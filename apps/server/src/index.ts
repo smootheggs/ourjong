@@ -57,7 +57,10 @@ const tickTimer = setInterval(() => gateway.tick(), TICK_MS);
 tickTimer.unref();
 
 // Drop rooms that everyone left a while ago.
-const pruneTimer = setInterval(() => rooms.prune(), PRUNE_MS);
+const pruneTimer = setInterval(() => {
+  rooms.prune();
+  gateway.prune();
+}, PRUNE_MS);
 pruneTimer.unref();
 
 httpServer.listen(PORT, () => {

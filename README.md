@@ -29,6 +29,7 @@ name on purpose: changing them would break updates through Obtainium and saved s
 | `packages/go` | Go: 9×9, 13×13 and 19×19, captures, ko, area scoring with komi, dead-stone estimates, SGF, and its own Monte Carlo tree search bot at three strengths with a coach. Pure TypeScript. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
 | `packages/rooms` | Mahjong rooms for play over a network: seats, bots in empty seats, the rules the host picks, the authoritative game, what each player may see, the message protocol and the plain-WebSocket wire (one JSON frame per event). Runs in Cloudflare, in Node and in a browser (a tablet hosting on the Wi-Fi). |
+| `packages/duels` | The two-player board games over a network: one adapter per game (chess, go, xiangqi, shogi, othello, checkers) that the room host and both players run, so every device replays the same moves the same way. |
 | `apps/worker` | SlothLynx on Cloudflare: one Worker serves the website and runs every online table in a Durable Object, at `/room`. Free plan. |
 | `apps/server` | The same online game server for Node (WebSockets at `/room`), for hosting it yourself. |
 | `android` | A small WebView shell that carries the built game in its APK. Its one permission, INTERNET, is for Play Together: the online room socket, the Wi-Fi table's small server (`LanServer.kt`) and joining another tablet's table (`LanClient.kt`). |
@@ -49,8 +50,11 @@ The version lives in `apps/client/package.json`; the About screen, the PWA and t
 
 ## Play Together
 
-Mahjong at one table from several devices: the mahjong menu's "Play Together". Every host speaks
-the same wire (plain WebSockets at `/room`), so phones, tablets and browsers mix freely.
+Mahjong at one table from several devices (the mahjong menu's "Play Together"), and two players
+at one board in chess, go, xiangqi, shogi, othello and checkers ("Play Together" in each game's
+menu: the host picks the sides, the clock and Go's board size; draw offers, resigning, rematches,
+and Go's counting marked and agreed by both). Every host speaks the same wire (plain WebSockets
+at `/room`), so phones, tablets and browsers mix freely.
 
 - **Online**: through the Cloudflare Worker (`apps/worker`), which is also the website. To set it
   up once:

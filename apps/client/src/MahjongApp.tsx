@@ -121,7 +121,11 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
     dispatchToEngine(action);
   }, []);
   // Opened from a host's code (a guest's phone): straight to Play Together, joining that table.
-  const [invite] = useState(lanInvite);
+  // A board game's invite (?game=chess) is that table's, not mahjong's.
+  const [invite] = useState(() => {
+    const i = lanInvite();
+    return i && !i.game ? { code: i.code, url: i.url } : null;
+  });
   const [view, setView] = useState<View>(invite ? "play" : "menu");
 
   // The opening dice. Each time a hand is dealt the engine works out the roll first; the table

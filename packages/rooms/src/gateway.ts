@@ -1,5 +1,6 @@
-import { RoomHub } from "./hub.ts";
 import type { HubTransport, ServerEvent } from "./hub.ts";
+import { TableHub } from "./tables.ts";
+import type { DuelAdapter, DuelKind } from "@ourjong/duels";
 import type { Room, RoomManager } from "./room.ts";
 import { decodeFrame, encodeFrame } from "./frames.ts";
 
@@ -23,6 +24,8 @@ export interface GatewayOptions {
   maxPerAddress?: number;
   /** Passed to the hub: how long a connection may stay without joining a room (ms). */
   idleBeforeJoinMs?: number;
+  /** The board games this host runs (all of them online: ALL_DUELS from @ourjong/duels). */
+  duels?: Readonly<Partial<Record<DuelKind, DuelAdapter<unknown>>>>;
   now?: () => number;
 }
 
@@ -32,7 +35,7 @@ export const BUSY = { code: 1013, reason: "busy" } as const;
 export class WireGateway {
   private readonly sockets = new Map<string, { socket: WireSocket; address: string }>();
   private readonly perAddress = new Map<string, number>();
-  private readonly hub: RoomHub;
+  private readonly hub: TableHub;
   private readonly maxConnections: number;
   private readonly maxPerAddress: number;
   private next = 1;
@@ -44,9 +47,10 @@ export class WireGateway {
       send: (id: string, event: ServerEvent, data: unknown) => this.send(id, encodeFrame(event, data)),
       close: (id: string) => this.kick(id),
     };
-    this.hub = new RoomHub(rooms, transport, {
+    this.hub = new TableHub(rooms, transport, {
       ...(options.idleBeforeJoinMs !== undefined ? { idleBeforeJoinMs: options.idleBeforeJoinMs } : {}),
       ...(options.now ? { now: options.now } : {}),
+      ...(options.duels ? { duels: options.duels } : {}),
     });
   }
 
@@ -95,6 +99,11 @@ export class WireGateway {
   /** Clocks and bots: call a few times a second while anyone is connected. */
   tick(): void {
     this.hub.tick();
+  }
+
+  /** Clears board-game rooms everyone has left (mahjong rooms: RoomManager.prune). */
+  prune(): void {
+    this.hub.prune();
   }
 
   broadcastState(room: Room): void {

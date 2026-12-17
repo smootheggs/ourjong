@@ -4,12 +4,13 @@
   "private": true,
   "type": "module",
   "main": "src/index.ts",
-  "description": "Mahjong rooms for play over a network: seats, bots, the authoritative game, what each player may see, and the message protocol. No sockets: the server (apps/server) and the local-network host (in the app) carry the messages.",
+  "description": "Rooms for play over a network: mahjong rooms (seats, bots, the authoritative game, what each player may see) and two-player board-game rooms (@ourjong/duels), the message protocol and the plain-WebSocket wire. No sockets: the server, the Worker and the local-network host carry the messages.",
   "scripts": {
     "test": "vitest run",
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@ourjong/engine": "*"
+    "@ourjong/engine": "*",
+    "@ourjong/duels": "*"
   }
 }

@@ -8,8 +8,14 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/engine packages/engine
 COPY packages/rooms packages/rooms
+COPY packages/duels packages/duels
+COPY packages/chess packages/chess
+COPY packages/go packages/go
+COPY packages/xiangqi packages/xiangqi
+COPY packages/shogi packages/shogi
+COPY packages/boardgames packages/boardgames
 COPY apps/server apps/server
-RUN npm ci -w @ourjong/server -w @ourjong/rooms -w @ourjong/engine --include-workspace-root --ignore-scripts && npm cache clean --force
+RUN npm ci -w @ourjong/server -w @ourjong/rooms -w @ourjong/engine -w @ourjong/duels -w @ourjong/chess -w @ourjong/go -w @ourjong/xiangqi -w @ourjong/shogi -w @ourjong/boardgames --include-workspace-root --ignore-scripts && npm cache clean --force
 ENV NODE_ENV=production PORT=3001
 EXPOSE 3001
 USER node

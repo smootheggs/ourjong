@@ -95,12 +95,12 @@ describe("parseTables", () => {
       { code: "abcd", host: "x", address: "192.168.1.21", port: 8765 },
       { code: "WXYZ", address: "8.8.8.8", port: 8765 },
       { code: "QRST", address: "10.0.0.3", port: 70000 },
-      { code: "KLMN", address: "10.0.0.3", port: 8765 },
+      { code: "KLMN", game: "chess", address: "10.0.0.3", port: 8765 },
       null,
     ]);
     expect(parseTables(text)).toEqual([
-      { code: "ABCD", host: "Ana", address: "192.168.1.20", port: 8765 },
-      { code: "KLMN", host: "", address: "10.0.0.3", port: 8765 },
+      { code: "ABCD", game: "mahjong", host: "Ana", address: "192.168.1.20", port: 8765 },
+      { code: "KLMN", game: "chess", host: "", address: "10.0.0.3", port: 8765 },
     ]);
     expect(parseTables("not json")).toEqual([]);
     expect(parseTables(42)).toEqual([]);

@@ -48,5 +48,13 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
+    // A second relay for the board games' Wi-Fi test (a relay carries one host at a time).
+    {
+      command: "node e2e/tools/lan-relay.mjs 4181",
+      cwd: "..",
+      url: "http://127.0.0.1:4181/address",
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
   ],
 });

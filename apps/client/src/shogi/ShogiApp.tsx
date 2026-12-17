@@ -1,4 +1,5 @@
-import { agreeDraw, current, fromUsi, kifu, move, moveList, newGame, resign, takeBack, timeOut, toSfen } from "@ourjong/shogi";
+import { shogiDuel } from "@ourjong/duels";
+import { agreeDraw, current, fromUsi, kifu, move, moveList, newGame, resign, takeBack, timeOut, toSfen, toUsi } from "@ourjong/shogi";
 import type { Game, Move, Position } from "@ourjong/shogi";
 import { BoardOptions } from "../ui/BoardOptions";
 import { DuelApp } from "../ui/duel/DuelApp";
@@ -28,6 +29,7 @@ const RULES: DuelRules<Game, Position, Move> = {
   moveList,
   fen: toSfen,
   fromText: fromUsi,
+  toText: toUsi,
   record: (g, names) => `先手：${names.b}\n後手：${names.w}\n開始局面：${g.start}\n\n${kifu(g)}\n\n${moveList(g)}\n`,
   endReasons: {
     checkmate: "Checkmate",
@@ -50,6 +52,7 @@ export function ShogiApp({ active, onExit, onResumable }: { active: boolean; onE
       title="Shogi"
       glyph="将"
       rules={RULES}
+      duel={shogiDuel}
       sideNames={{ b: "Sente", w: "Gote" }}
       first="b"
       askBot={askBot}

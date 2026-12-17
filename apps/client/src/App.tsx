@@ -77,8 +77,13 @@ export default function App() {
 }
 
 function Hall() {
-  // A guest who scanned a host's code goes straight to that mahjong table.
-  const [area, setArea] = useState<Area>(() => (lanInvite() ? "mahjong" : "hall"));
+  // A guest who scanned a host's code goes straight to that table (mahjong, or the board game named).
+  const [area, setArea] = useState<Area>(() => {
+    const invite = lanInvite();
+    if (!invite) return "hall";
+    const table = TABLES.find((t) => t.id === invite.game);
+    return table ? table.id : "mahjong";
+  });
   const [mahjongInProgress, setMahjongInProgress] = useState(false);
   const [resumeRequest, setResumeRequest] = useState(0);
   const [inProgress, setInProgress] = useState<Partial<Record<AreaId, boolean>>>({});

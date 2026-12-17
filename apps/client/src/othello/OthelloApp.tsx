@@ -1,3 +1,4 @@
+import { othelloDuel } from "@ourjong/duels";
 import { othello as ot } from "@ourjong/boardgames";
 import { BoardOptions } from "../ui/BoardOptions";
 import { DuelApp } from "../ui/duel/DuelApp";
@@ -32,6 +33,7 @@ const RULES: DuelRules<ot.OthelloGame, ot.OthelloPosition, number> = {
   },
   fen: ot.toText,
   fromText: (_pos, text) => (text === "pass" ? -1 : ot.squareOf(text)),
+  toText: ot.squareName,
   record: (g, names) => `Black: ${names.b}\nWhite: ${names.w}\n\n${g.moves.map(ot.squareName).join(" ")}\n`,
   endReasons: { resignation: "By resignation", agreement: "By agreement", time: "On time" },
   undoable: () => true,
@@ -47,6 +49,7 @@ export function OthelloApp({ active, onExit, onResumable }: { active: boolean; o
       title="Othello"
       glyph="◐"
       rules={RULES}
+      duel={othelloDuel}
       sideNames={{ b: "Black", w: "White" }}
       first="b"
       askBot={askBot}

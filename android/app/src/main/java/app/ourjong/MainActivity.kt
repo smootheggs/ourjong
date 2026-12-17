@@ -213,9 +213,14 @@ class MainActivity : ComponentActivity() {
 
         /** Lets other SlothLynx apps on the Wi-Fi find this table (code ABCD, hosted by `name`). */
         @JavascriptInterface
-        fun announce(code: String, name: String) = synchronized(this@MainActivity) {
+        fun announce(code: String, name: String) = announceGame(code, name, "")
+
+        /** The same for a board game's table ("chess", "go"…), so other apps list it under that game. */
+        @JavascriptInterface
+        fun announceGame(code: String, name: String, game: String) = synchronized(this@MainActivity) {
             val port = lan?.port ?: 0
-            if (port > 0 && Regex("[A-Z]{4}").matches(code)) announceTable(code, name.take(20), port)
+            val kind = if (Regex("[a-z]{2,10}").matches(game)) game else ""
+            if (port > 0 && Regex("[A-Z]{4}").matches(code)) announceTable(code, name.take(20), kind, port)
         }
 
         /** Starts listing the tables other SlothLynx apps host on this Wi-Fi (see __slothLynxFind). */
@@ -277,7 +282,7 @@ class MainActivity : ComponentActivity() {
     private val toResolve = ArrayDeque<NsdServiceInfo>()
     private var resolving = false
 
-    private fun announceTable(code: String, name: String, port: Int) {
+    private fun announceTable(code: String, name: String, game: String, port: Int) {
         unannounce()
         val info = NsdServiceInfo().apply {
             serviceName = "SlothLynx $code"
@@ -285,6 +290,7 @@ class MainActivity : ComponentActivity() {
             setPort(port)
             setAttribute("code", code)
             setAttribute("host", name)
+            if (game.isNotEmpty()) setAttribute("game", game)
         }
         val listener = object : NsdManager.RegistrationListener {
             override fun onServiceRegistered(info: NsdServiceInfo) {}
@@ -359,7 +365,8 @@ class MainActivity : ComponentActivity() {
         val code = info?.attributes?.get("code")?.let { String(it, Charsets.UTF_8) }
         if (info != null && address != null && LanClient.validHost(address) && code != null && Regex("[A-Z]{4}").matches(code)) {
             val host = info.attributes["host"]?.let { String(it, Charsets.UTF_8).take(20) } ?: ""
-            tables[info.serviceName] = JSONObject().put("code", code).put("host", host).put("address", address).put("port", info.port)
+            val game = info.attributes["game"]?.let { String(it, Charsets.UTF_8) }?.takeIf { Regex("[a-z]{2,10}").matches(it) } ?: "mahjong"
+            tables[info.serviceName] = JSONObject().put("code", code).put("host", host).put("game", game).put("address", address).put("port", info.port)
             pushTables()
         }
         resolveNext()

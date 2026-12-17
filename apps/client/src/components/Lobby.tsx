@@ -6,6 +6,7 @@ import { canHostOnLan, lanHost } from "../network/lanHost";
 import type { LanAddress } from "../network/lanHost";
 import { appCanJoin, parseTableAddress } from "../network/appSocket";
 import { useNearbyTables } from "../network/nearby";
+import { cleanCode, randomCode, rememberName, savedName } from "../network/names";
 import { MenuChoice } from "../ui/GameMenu";
 import { Glass, GlassButton, GoldButton, Screen, ScreenHeader, SectionLabel, TextButton, Title } from "../ui/kit";
 import { QrCode } from "../ui/QrCode";
@@ -38,40 +39,7 @@ export interface LobbyProps {
 
 const WINDS = ["東", "南", "西", "北"] as const;
 const WIND_NAMES = ["East", "South", "West", "North"] as const;
-// No I or O: too easy to mistake for 1 and 0 when read out.
-const CODE_LETTERS = "ABCDEFGHJKLMNPQRSTUVWXYZ";
-const NAME_KEY = "ourjong.name";
-
-function randomCode(): string {
-  const bytes = new Uint32Array(4);
-  try {
-    crypto.getRandomValues(bytes);
-  } catch {
-    for (let i = 0; i < 4; i++) bytes[i] = Math.floor(Math.random() * 2 ** 32);
-  }
-  return Array.from(bytes, (b) => CODE_LETTERS[b % CODE_LETTERS.length]).join("");
-}
-const cleanCode = (value: string): string =>
-  value
-    .replace(/[^a-zA-Z]/g, "")
-    .toUpperCase()
-    .slice(0, 4);
 const turnLabel = (ms: number): string => (ms <= 0 ? "No clock" : `${ms / 1000} s`);
-
-function savedName(): string {
-  try {
-    return window.localStorage.getItem(NAME_KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-function rememberName(name: string): void {
-  try {
-    window.localStorage.setItem(NAME_KEY, name);
-  } catch {
-    /* not remembering it is fine */
-  }
-}
 
 export function Lobby({ net, target, onTarget, invite, serverUrl, onBack, onSettings }: LobbyProps) {
   const [name, setName] = useState(savedName);
