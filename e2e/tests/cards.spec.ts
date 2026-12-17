@@ -136,8 +136,10 @@ test("the hall: three rooms, and every table opens", async ({ page }) => {
   await page.reload();
   // The room is remembered.
   await expect(page.getByRole("tab", { name: /^Cards/ })).toHaveAttribute("aria-selected", "true");
+  await page.getByRole("tab", { name: /^Tiles/ }).click();
+  for (const name of ["Mahjong", "Rummy Tiles", "Dominoes", "Tien Gow"]) await expect(page.getByRole("button", { name: `Open ${name}` })).toBeVisible();
   await page.getByRole("tab", { name: /^Boards/ }).click();
-  for (const name of ["Chess", "Go", "Xiangqi", "Shogi", "Backgammon"]) await expect(page.getByRole("button", { name: `Open ${name}` })).toBeVisible();
+  for (const name of ["Chess", "Go", "Xiangqi", "Shogi", "Backgammon", "Othello", "Checkers", "Yacht"]) await expect(page.getByRole("button", { name: `Open ${name}` })).toBeVisible();
 });
 
 test("board on the right: sideways, the board swaps sides for the other hand", async ({ page }) => {

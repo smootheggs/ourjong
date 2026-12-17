@@ -8,7 +8,9 @@ import { GoApp } from "./go/GoApp";
 import { XiangqiApp } from "./xiangqi/XiangqiApp";
 import { ShogiApp } from "./shogi/ShogiApp";
 import { BackgammonApp } from "./backgammon/BackgammonApp";
+import { DominoesApp } from "./dominoes/DominoesApp";
 import { OthelloApp } from "./othello/OthelloApp";
+import { TienGowApp } from "./tiengow/TienGowApp";
 import { CheckersApp } from "./checkers/CheckersApp";
 import { YachtApp } from "./yacht/YachtApp";
 import { BlackjackApp } from "./cardgames/BlackjackApp";
@@ -31,6 +33,8 @@ type TableProps = { active: boolean; onExit: () => void; onResumable?: (resumabl
 /** Every table but mahjong (which has its own resume and a Wi-Fi invite). */
 const TABLES: readonly { id: Exclude<AreaId, "mahjong">; App: ComponentType<TableProps>; detail: string }[] = [
   { id: "rummy", App: RummyApp, detail: "A round in progress" },
+  { id: "dominoes", App: DominoesApp, detail: "A game in progress" },
+  { id: "tiengow", App: TienGowApp, detail: "A game in progress" },
   { id: "chess", App: ChessApp, detail: "A game in progress" },
   { id: "go", App: GoApp, detail: "A game in progress" },
   { id: "xiangqi", App: XiangqiApp, detail: "A game in progress" },

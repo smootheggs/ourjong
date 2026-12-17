@@ -146,11 +146,29 @@ test("the hall and every game menu fit on the screen without scrolling", async (
   };
   await page.goto("/");
   await fits();
-  for (const room of ["Boards", "Cards"]) {
+  for (const room of ["Tiles", "Boards", "Cards"]) {
     await page.getByRole("tab", { name: new RegExp(`^${room}`) }).click();
     await fits();
   }
-  for (const name of ["Mahjong", "Chess", "Go", "Xiangqi", "Shogi", "Backgammon", "Rummy Tiles", "Big 2", "Spades", "Poker", "Blackjack", "Skat"]) {
+  for (const name of [
+    "Mahjong",
+    "Rummy Tiles",
+    "Dominoes",
+    "Tien Gow",
+    "Chess",
+    "Go",
+    "Xiangqi",
+    "Shogi",
+    "Backgammon",
+    "Othello",
+    "Checkers",
+    "Yacht",
+    "Big 2",
+    "Spades",
+    "Poker",
+    "Blackjack",
+    "Skat",
+  ]) {
     await page.goto("/");
     await openTable(page, name);
     await fits();

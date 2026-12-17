@@ -2,7 +2,8 @@
  * The tables in the Game Hall, in the order the menu shows them. A game that hasn't shipped yet
  * is listed with when it arrives, so the hall reads like the roadmap.
  */
-export type AreaId = "mahjong" | "rummy" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon" | "othello" | "checkers" | "yacht" | "blackjack" | "big2" | "spades" | "poker" | "skat";
+export type AreaId =
+  "mahjong" | "rummy" | "dominoes" | "tiengow" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon" | "othello" | "checkers" | "yacht" | "blackjack" | "big2" | "spades" | "poker" | "skat";
 
 /** The hall's three rooms: tile games, board games and card games. */
 export type HallFamily = "tiles" | "boards" | "cards";
@@ -47,6 +48,26 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "Runs & sets",
     blurb: "Runs and groups, a first meld of 30, and a table you rearrange as you go.",
     chips: ["Pass & Play", "Bots"],
+    available: true,
+  },
+  {
+    id: "dominoes",
+    family: "tiles",
+    glyph: "⁙",
+    name: "Dominoes",
+    native: "Mexican Train · All Fives",
+    blurb: "Double-twelve trains from the hub, or double-six with the fives scored as you go. One to three bots.",
+    chips: ["Mexican Train", "All Fives"],
+    available: true,
+  },
+  {
+    id: "tiengow",
+    family: "tiles",
+    glyph: "天",
+    name: "Tien Gow",
+    native: "天九 · Chinese dominoes",
+    blurb: "The trick game of thirty-two Chinese dominoes: Heaven, Earth, Man and the Supreme pair. Three bots and a coach.",
+    chips: ["4 players", "Bots"],
     available: true,
   },
   {
