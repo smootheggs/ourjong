@@ -67,7 +67,12 @@ test("fool's mate ends the game", async ({ page }) => {
   await openChess(page);
   await page.getByRole("radio", { name: "Pass & Play" }).click();
   await page.getByRole("button", { name: "Start" }).click();
-  for (const [from, to] of [["f2", "f3"], ["e7", "e5"], ["g2", "g4"], ["d8", "h4"]] as const) {
+  for (const [from, to] of [
+    ["f2", "f3"],
+    ["e7", "e5"],
+    ["g2", "g4"],
+    ["d8", "h4"],
+  ] as const) {
     await square(page, from).click();
     await square(page, to).click();
   }

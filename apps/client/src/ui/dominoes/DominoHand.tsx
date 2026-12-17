@@ -60,7 +60,7 @@ export function DominoHand<T extends HandTile>({
   const ratio = look === "chinese" ? 2.4 : 2;
   const twoRows = n > (landscape ? 16 : 10);
   const perRow = twoRows ? Math.ceil(n / 2) : n;
-  const cap = maxSize ?? (landscape ? 46 : 34);
+  const cap = maxSize ?? (landscape ? 46 : width >= 600 ? 48 : 34);
   const size = Math.max(16, Math.min(cap, Math.floor(width / (perRow * 1.22))));
   const gap = Math.max(3, Math.round(size * 0.14));
   return (

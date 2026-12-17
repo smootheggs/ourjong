@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { skat as sk } from "@ourjong/cardgames";
 import type { Suit, SuitCard } from "@ourjong/cards";
 import { cardName } from "@ourjong/cards";
@@ -12,12 +12,22 @@ import { CardFan, TrickArea } from "../ui/cards/CardFan";
 import type { TrickSeat } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { OffiziersTable, newOffiziersGame, offiziersFinished } from "./OffiziersTable";
+import type { OffiziersGame } from "./OffiziersTable";
 
 const GLYPH = "♦";
 const NAMES = ["You", "Left", "Right"];
 const SEATS: TrickSeat[] = ["south", "west", "east"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 const SUIT_NAMES: Record<Suit, string> = { diamonds: "Diamonds ♦", hearts: "Hearts ♥", spades: "Spades ♠", clubs: "Clubs ♣" };
+
+const OFFIZIERS_RULES = [
+  "Skat for two (also called Kutscherskat). Each player gets eight piles on the table: a card face down with one face up on top. Nobody holds a hand.",
+  "After the first four face-up cards each, forehand (the player not dealing) names trump: a suit, with the jacks on top as in skat, or a grand (jacks only). The dealer may answer Kontra, doubling the stakes.",
+  "Forehand leads. Play the top card of any pile; the card under it then turns up. Follow suit if one of your face-up cards can.",
+  "Card points: ace 11, ten 10, king 4, queen 3, jack 2 — 120 in all. The declarer needs 61.",
+  "The winner scores the game's base (♦ 9, ♥ 10, ♠ 11, ♣ 12, grand 24), times 2 for schneider (90) or 3 for schwarz, doubled after a Kontra.",
+];
 
 export const gameName = (g: sk.SkatGame | null, hand = false) =>
   !g ? "" : `${g.kind === "suit" ? SUIT_NAMES[g.suit] : g.kind === "grand" ? "Grand" : g.ouvert ? "Null ouvert" : "Null"}${hand ? " hand" : ""}`;
@@ -40,7 +50,9 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   const [level, setLevel] = useState<sk.SkatLevel>(() => getSettings().botLevel as sk.SkatLevel);
   const [deals, setDeals] = useState(9);
   const [game, setGame] = useState<Game | null>(null);
-  const [view, setView] = useState<"setup" | "table">("setup");
+  const [players, setPlayers] = useState<2 | 3>(3);
+  const [duel, setDuel] = useState<OffiziersGame | null>(null);
+  const [view, setView] = useState<"setup" | "table" | "duel">("setup");
   const [lifted, setLifted] = useState<ReadonlySet<number>>(new Set());
   const [pause, setPause] = useState(false);
   const [rules, setRules] = useState(false);
@@ -48,7 +60,9 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
   const finished = game ? game.dealNo >= game.deals && (game.deal.phase === "done" || game.deal.phase === "passed") : false;
-  useEffect(() => onResumable?.(game !== null && !finished), [game, finished, onResumable]);
+  const duelLive = !!duel && !offiziersFinished(duel);
+  useEffect(() => onResumable?.((game !== null && !finished) || duelLive), [game, finished, duelLive, onResumable]);
+  const updateDuel = useCallback((f: (g: OffiziersGame | null) => OffiziersGame | null) => setDuel(f), []);
 
   const d = game?.deal ?? null;
   const last = d?.lastTrick ?? null;
@@ -97,43 +111,76 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   if (!active) return null;
 
   const start = () => {
+    if (players === 2) {
+      setDuel(newOffiziersGame(level, deals));
+      setView("duel");
+      return;
+    }
     setGame({ deal: sk.dealSkat(2, rng), totals: [0, 0, 0], dealNo: 1, deals, level, result: null });
     setLifted(new Set());
     setNote(null);
     setView("table");
   };
 
-  if (view === "setup" || !game || !d) {
+  if (view === "duel" && duel)
+    return <OffiziersTable game={duel} setGame={updateDuel} active={active} onMenu={() => setView("setup")} onExit={onExit} onAgain={() => setDuel(newOffiziersGame(duel.level, duel.deals))} />;
+
+  if (view === "setup" || view === "duel" || !game || !d) {
     return (
       <>
         <GameMenu
           label="Skat"
           glyph={GLYPH}
-          title="Skat"
-          tagline={`${deals} deals for three`}
-          primary={<MenuChoice<number> label="Deals" showLabel={false} value={deals} onChange={setDeals} options={[3, 9, 18].map((n) => ({ value: n, label: `${n} deals` }))} />}
+          title={players === 2 ? "Offiziersskat" : "Skat"}
+          tagline={players === 2 ? `${deals} deals for two · eight piles each` : `${deals} deals for three`}
+          primary={
+            <MenuChoice<2 | 3>
+              label="Players"
+              showLabel={false}
+              value={players}
+              onChange={(p) => {
+                setPlayers(p);
+                setDeals(p === 2 ? 8 : 9);
+              }}
+              options={[
+                { value: 3, label: "Skat", hint: "Three players" },
+                { value: 2, label: "Offiziersskat", hint: "Two players: piles on the table" },
+              ]}
+            />
+          }
           startLabel="Start Game"
           onStart={start}
-          onResume={game && !finished ? () => setView("table") : null}
+          onResume={players === 2 ? (duelLive ? () => setView("duel") : null) : game && !finished ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
+          <MenuChoice<number> label="Deals" value={deals} onChange={setDeals} options={(players === 2 ? [4, 8, 16] : [3, 9, 18]).map((n) => ({ value: n, label: `${n}` }))} />
           <MenuChoice<sk.SkatLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
         </GameMenu>
         {rules && (
-          <Panel label="How Skat plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
+          <Panel
+            label={players === 2 ? "How Offiziersskat plays" : "How Skat plays"}
+            glyph={GLYPH}
+            title="How it plays"
+            onDismiss={() => setRules(false)}
+            actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}
+          >
             <RuleList
-              items={[
-                "Thirty-two cards, ten each and two face down (the skat). One player — the declarer — plays against the other two.",
-                "The auction: bid game values (18, 20, 22, 23, 24…) or pass; the one who bids highest declares. Bid only what your game is worth.",
-                "The declarer may pick up the skat and put two cards away, then names the game: a suit (♦ 9, ♥ 10, ♠ 11, ♣ 12), Grand (24: only jacks trump) or Null (23: take no trick at all).",
-                "The four jacks are the highest trumps (♣ ♠ ♥ ♦), then A 10 K Q 9 8 7 of the trump suit. Follow suit; the jacks belong to the trumps.",
-                "Card points: ace 11, ten 10, king 4, queen 3, jack 2 — 120 in all. The declarer needs 61, counting the skat.",
-                "A game's worth is its base times (matadors + 1, + hand, + schneider at 90, + schwarz for every trick). Matadors are the top trumps you hold — or lack — in a run from the ♣ jack. Won: plus the worth. Lost: minus twice it.",
-              ]}
+              items={
+                players === 2
+                  ? OFFIZIERS_RULES
+                  : [
+                      "Thirty-two cards, ten each and two face down (the skat). One player — the declarer — plays against the other two.",
+                      "The auction: bid game values (18, 20, 22, 23, 24…) or pass; the one who bids highest declares. Bid only what your game is worth.",
+                      "The declarer may pick up the skat and put two cards away, then names the game: a suit (♦ 9, ♥ 10, ♠ 11, ♣ 12), Grand (24: only jacks trump) or Null (23: take no trick at all).",
+                      "The four jacks are the highest trumps (♣ ♠ ♥ ♦), then A 10 K Q 9 8 7 of the trump suit. Follow suit; the jacks belong to the trumps.",
+                      "Card points: ace 11, ten 10, king 4, queen 3, jack 2 — 120 in all. The declarer needs 61, counting the skat.",
+                      "A game's worth is its base times (matadors + 1, + hand, + schneider at 90, + schwarz for every trick). Matadors are the top trumps you hold — or lack — in a run from the ♣ jack. Won: plus the worth. Lost: minus twice it.",
+                    ]
+              }
             />
           </Panel>
         )}

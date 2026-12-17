@@ -132,7 +132,8 @@ test("skat: the auction runs to a declarer, or everyone passes", async ({ page }
 test("the hall: three rooms, and every table opens", async ({ page }) => {
   await page.goto("/");
   await page.getByRole("tab", { name: /^Cards/ }).click();
-  for (const name of ["Big 2", "Spades", "Poker", "Blackjack", "Skat"]) await expect(page.getByRole("button", { name: `Open ${name}` })).toBeVisible();
+  for (const name of ["Big 2", "Dou Dizhu", "Spades", "Euchre", "Bridge", "Skat", "Doppelkopf", "Gin Rummy", "Poker", "Blackjack", "Baccarat"])
+    await expect(page.getByRole("button", { name: `Open ${name}` })).toBeVisible();
   await page.reload();
   // The room is remembered.
   await expect(page.getByRole("tab", { name: /^Cards/ })).toHaveAttribute("aria-selected", "true");

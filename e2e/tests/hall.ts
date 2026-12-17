@@ -19,6 +19,12 @@ const ROOM: Record<string, "Tiles" | "Boards" | "Cards"> = {
   Poker: "Cards",
   Blackjack: "Cards",
   Skat: "Cards",
+  "Dou Dizhu": "Cards",
+  Euchre: "Cards",
+  Bridge: "Cards",
+  Doppelkopf: "Cards",
+  "Gin Rummy": "Cards",
+  Baccarat: "Cards",
 };
 
 /** Opens a table from the Game Hall: its room's tab first, then the table. */

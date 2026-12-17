@@ -128,7 +128,10 @@ test("the Property Tycoon bank buys, charges rent, keeps the book and undoes", a
   await page.getByRole("button", { name: "Open the bank" }).click();
   const turn = page.getByRole("radiogroup", { name: "Whose turn" });
   await expect(turn.getByRole("radio")).toHaveCount(4);
-  await page.getByRole("radiogroup", { name: "Property" }).getByRole("radio", { name: /Lantern Lane/ }).click();
+  await page
+    .getByRole("radiogroup", { name: "Property" })
+    .getByRole("radio", { name: /Lantern Lane/ })
+    .click();
   await page.getByRole("button", { name: "You buys it for $140" }).click();
   await expect(turn.getByRole("radio", { name: /You/ })).toContainText("$1,360");
   await turn.getByRole("radio", { name: /Kai/ }).click();

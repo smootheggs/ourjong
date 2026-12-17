@@ -17,6 +17,12 @@ import { BlackjackApp } from "./cardgames/BlackjackApp";
 import { Big2App } from "./cardgames/Big2App";
 import { SpadesApp } from "./cardgames/SpadesApp";
 import { PokerApp } from "./cardgames/PokerApp";
+import { BaccaratApp } from "./cardgames/BaccaratApp";
+import { BridgeApp } from "./cardgames/BridgeApp";
+import { DoppelkopfApp } from "./cardgames/DoppelkopfApp";
+import { DouDizhuApp } from "./cardgames/DouDizhuApp";
+import { EuchreApp } from "./cardgames/EuchreApp";
+import { GinApp } from "./cardgames/GinApp";
 import { SkatApp } from "./cardgames/SkatApp";
 import { ErrorBoundary } from "./ErrorBoundary";
 import { HallScreen } from "./screens/HallScreen";
@@ -48,6 +54,12 @@ const TABLES: readonly { id: Exclude<AreaId, "mahjong">; App: ComponentType<Tabl
   { id: "poker", App: PokerApp, detail: "Your chips are on the table" },
   { id: "blackjack", App: BlackjackApp, detail: "Your chips are on the table" },
   { id: "skat", App: SkatApp, detail: "A game in progress" },
+  { id: "doudizhu", App: DouDizhuApp, detail: "A game in progress" },
+  { id: "euchre", App: EuchreApp, detail: "A game in progress" },
+  { id: "bridge", App: BridgeApp, detail: "A Chicago in progress" },
+  { id: "doppelkopf", App: DoppelkopfApp, detail: "A game in progress" },
+  { id: "gin", App: GinApp, detail: "A game in progress" },
+  { id: "baccarat", App: BaccaratApp, detail: "Your chips are on the table" },
 ];
 
 /** `?preview=cards` opens the deck sheet instead of the hall (for checking the cards by eye). */

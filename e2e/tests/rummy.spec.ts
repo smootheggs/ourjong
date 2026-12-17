@@ -12,7 +12,10 @@ test.beforeEach(async ({ page }) => {
 
 async function dealAgainstOneBot(page: Page) {
   await page.goto("/");
-  await page.getByRole("button", { name: /Rummy Tiles/ }).first().click();
+  await page
+    .getByRole("button", { name: /Rummy Tiles/ })
+    .first()
+    .click();
   await page.getByRole("radio", { name: "2 players" }).click();
   await page.getByRole("button", { name: "Deal" }).click();
   await expect(page.getByRole("region", { name: "Your rack" })).toBeVisible();
@@ -100,7 +103,10 @@ test("drawing passes the turn to the bot and back", async ({ page }) => {
 
 test("Pass & Play hides the rack until its owner taps", async ({ page }) => {
   await page.goto("/");
-  await page.getByRole("button", { name: /Rummy Tiles/ }).first().click();
+  await page
+    .getByRole("button", { name: /Rummy Tiles/ })
+    .first()
+    .click();
   await page.getByRole("radio", { name: "2 players" }).click();
   await page.getByLabel("Seat 1 name").fill("Ava");
   await page.getByRole("radiogroup", { name: "Seat 2" }).getByRole("radio", { name: "Person" }).click();

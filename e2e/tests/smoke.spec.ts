@@ -164,10 +164,16 @@ test("the hall and every game menu fit on the screen without scrolling", async (
     "Checkers",
     "Yacht",
     "Big 2",
+    "Dou Dizhu",
     "Spades",
+    "Euchre",
+    "Bridge",
+    "Skat",
+    "Doppelkopf",
+    "Gin Rummy",
     "Poker",
     "Blackjack",
-    "Skat",
+    "Baccarat",
   ]) {
     await page.goto("/");
     await openTable(page, name);

@@ -32,6 +32,13 @@ export function HallScreen({
   const { hallTab } = useSettings();
   const games = HALL_GAMES.filter((g) => g.family === hallTab);
   const sideways = useMedia("(max-height: 599px) and (min-width: 600px)");
+  const portrait = useMedia("(orientation: portrait)");
+  const narrow = useMedia("(max-width: 399px)");
+  // A room with more than four tables shows them as small tiles, in as many columns as fit the screen.
+  const n = games.length;
+  const dense = compact || n > 4;
+  const columns = sideways ? (n <= 6 ? n : Math.ceil(n / 2)) : n <= 4 ? 2 : portrait ? (n <= 9 ? 3 : narrow ? 4 : 3) : n <= 6 ? 3 : 4;
+  const rows = Math.ceil(n / columns);
   return (
     <main
       className="ojk-screen"
@@ -48,6 +55,7 @@ export function HallScreen({
           maxWidth: "clamp(760px, 74vmin, 880px)",
           margin: "0 auto",
           minHeight: "100%",
+          ...(dense ? { height: "100%" } : null),
           boxSizing: "border-box",
           padding: "max(40px, calc(var(--safe-top) + 24px)) max(18px, var(--safe-right)) max(24px, var(--safe-bottom)) max(18px, var(--safe-left))",
           display: "flex",
@@ -175,14 +183,14 @@ export function HallScreen({
           aria-labelledby={`hall-tab-${hallTab}`}
           style={{
             display: "grid",
-            gridTemplateColumns: compact ? `repeat(${sideways ? games.length : games.length > 4 ? 3 : 2}, minmax(0, 1fr))` : `repeat(auto-fit, minmax(min(100%, ${games.length > 2 ? 250 : 300}px), 1fr))`,
-            gap: compact ? 10 : 16,
+            gridTemplateColumns: dense ? `repeat(${columns}, minmax(0, 1fr))` : `repeat(auto-fit, minmax(min(100%, ${games.length > 2 ? 250 : 300}px), 1fr))`,
+            gap: compact ? (rows > 3 ? 8 : 10) : 16,
             // On a tall phone the tiles grow into the room there is (up to a point) and show their blurb.
-            ...(compact ? { flex: "1 1 auto", gridAutoRows: "minmax(0, 1fr)", maxHeight: sideways ? undefined : 560 } : null),
+            ...(dense ? { flex: "1 1 auto", minHeight: 0, gridAutoRows: "minmax(0, 1fr)", maxHeight: sideways ? undefined : compact ? 560 : 680 } : null),
           }}
         >
           {games.map((game) => (
-            <GameCard key={game.id} game={game} compact={compact} onOpen={() => onOpen(game.id)} />
+            <GameCard key={game.id} game={game} compact={dense} tight={compact && (rows >= 3 || (sideways && rows >= 2))} mini={sideways && rows >= 2} blurb={n <= 9} onOpen={() => onOpen(game.id)} />
           ))}
         </div>
 
@@ -229,7 +237,7 @@ function NumberTile({ n }: { n: number }) {
   );
 }
 
-function GameCard({ game, onOpen, compact }: { game: HallGame; onOpen: () => void; compact: boolean }) {
+function GameCard({ game, onOpen, compact, tight = false, blurb = true, mini = false }: { game: HallGame; onOpen: () => void; compact: boolean; tight?: boolean; blurb?: boolean; mini?: boolean }) {
   const coin =
     game.id === "rummy" ? (
       <div
@@ -251,16 +259,39 @@ function GameCard({ game, onOpen, compact }: { game: HallGame; onOpen: () => voi
         </Ivory>
       </div>
     ) : (
-      <Coin glyph={game.glyph} size={compact ? 52 : 64} />
+      <Coin glyph={game.glyph} size={mini ? 26 : tight ? 40 : compact ? 52 : 64} />
     );
+  // A short, wide screen: coin and name side by side.
+  const tiny = (
+    <>
+      {coin}
+      <span style={{ fontSize: 12, fontWeight: 700, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", minWidth: 0 }}>{game.name}</span>
+    </>
+  );
   const small = (
     <>
       {coin}
       <span style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 1, minWidth: 0, width: "100%", textAlign: "center" }}>
-        <span style={{ fontSize: "clamp(13px, 4vw, 16px)", fontWeight: 700, lineHeight: 1.15, maxWidth: "100%" }}>{game.name}</span>
-        <span style={{ fontFamily: SERIF, fontSize: "clamp(11px, 3.2vw, 12px)", color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{game.native}</span>
+        <span
+          style={{
+            fontSize: tight ? 13 : "clamp(13px, 4vw, 16px)",
+            fontWeight: 700,
+            lineHeight: 1.15,
+            maxWidth: "100%",
+            ...(tight ? { whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" } : null),
+          }}
+        >
+          {game.name}
+        </span>
+        <span style={{ fontFamily: SERIF, fontSize: "clamp(11px, 3.2vw, 12px)", color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>
+          {game.native}
+        </span>
       </span>
-      <span className="hall-more" style={{ fontSize: 12.5, lineHeight: 1.4, color: INK_DIM, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}>
+      <span
+        className={blurb ? "hall-more" : undefined}
+        hidden={!blurb}
+        style={{ fontSize: 12.5, lineHeight: 1.4, color: INK_DIM, WebkitLineClamp: 3, WebkitBoxOrient: "vertical", overflow: "hidden" }}
+      >
         {game.blurb}
       </span>
     </>
@@ -323,15 +354,17 @@ function GameCard({ game, onOpen, compact }: { game: HallGame; onOpen: () => voi
   const cardStyle: CSSProperties = compact
     ? {
         ...glass,
-        padding: "14px 8px 12px",
+        padding: mini ? "2px 4px" : tight ? "6px 4px" : "14px 8px 12px",
+        overflow: "hidden",
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
         justifyContent: "center",
-        gap: 8,
+        gap: tight ? 4 : 8,
         minWidth: 0,
         minHeight: 0,
         textAlign: "center",
+        ...(mini ? { flexDirection: "row" as const, gap: 6 } : null),
         color: INK,
         fontFamily: SANS,
       }
@@ -349,7 +382,7 @@ function GameCard({ game, onOpen, compact }: { game: HallGame; onOpen: () => voi
   if (!game.available) {
     return (
       <div aria-label={`${game.name}: ${game.arrives}`} style={{ ...cardStyle, opacity: 0.62 }}>
-        {compact ? small : body}
+        {mini ? tiny : compact ? small : body}
       </div>
     );
   }
@@ -362,7 +395,7 @@ function GameCard({ game, onOpen, compact }: { game: HallGame; onOpen: () => voi
       title={compact ? game.blurb : undefined}
       style={{ ...cardStyle, border: "1px solid rgba(242,177,52,0.65)", cursor: "pointer" }}
     >
-      {compact ? small : body}
+      {mini ? tiny : compact ? small : body}
     </button>
   );
 }

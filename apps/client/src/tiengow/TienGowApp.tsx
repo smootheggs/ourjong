@@ -251,7 +251,16 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
               ))}
               middle={middle}
               hand={
-                <DominoHand tiles={mine} width={L.width} landscape={L.mode === "landscape"} look="chinese" selected={chosen} playable={null} onPick={pick} maxSize={L.mode === "landscape" ? 44 : 36} />
+                <DominoHand
+                  tiles={mine}
+                  width={L.width}
+                  landscape={L.mode === "landscape"}
+                  look="chinese"
+                  selected={chosen}
+                  playable={null}
+                  onPick={pick}
+                  maxSize={L.mode === "landscape" ? 44 : L.width >= 600 ? 52 : 36}
+                />
               }
               panel={panel}
               you={

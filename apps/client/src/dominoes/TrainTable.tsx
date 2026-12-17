@@ -167,7 +167,7 @@ export function TrainTable({
             <MeasureBox label="Trains">
               {({ w, h }) => {
                 const rows = r.trains.length;
-                const s = Math.max(12, Math.min(34, Math.floor(w / 16), Math.floor((h - 8) / (rows * 1.45))));
+                const s = Math.max(12, Math.min(w >= 600 ? 42 : 34, Math.floor(w / 16), Math.floor((h - 8) / (rows * 1.45))));
                 const labelW = Math.min(110, Math.max(80, Math.round(w * 0.16)));
                 const engineW = s * 1.4;
                 const room = w - labelW - engineW - 16;

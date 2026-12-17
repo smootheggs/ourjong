@@ -147,7 +147,7 @@ export function FivesTable({
           const middle = (
             <MeasureBox label="The line">
               {({ w, h: H }) => {
-                const s = Math.max(13, Math.min(34, Math.floor(w / 17), Math.floor(H / 10)));
+                const s = Math.max(13, Math.min(w >= 600 ? 44 : 34, Math.floor(w / 17), Math.floor(H / 10)));
                 const c = h.line.center;
                 const centerW = c ? (c.a === c.b ? s * 1.08 : s * 2.08) : s * 2.08;
                 const centerH = c ? (c.a === c.b ? s * 2.12 : s * 1.12) : s * 1.12;
@@ -291,7 +291,7 @@ export function FivesTable({
                   selected={new Set(chosen === null ? [] : [chosen])}
                   playable={yourTurn ? playable : null}
                   onPick={pick}
-                  maxSize={L.mode === "landscape" ? 52 : 40}
+                  maxSize={L.mode === "landscape" ? 52 : L.width >= 600 ? 56 : 40}
                 />
               }
               panel={panel}

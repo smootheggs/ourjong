@@ -3,7 +3,29 @@
  * is listed with when it arrives, so the hall reads like the roadmap.
  */
 export type AreaId =
-  "mahjong" | "rummy" | "dominoes" | "tiengow" | "chess" | "go" | "xiangqi" | "shogi" | "backgammon" | "othello" | "checkers" | "yacht" | "blackjack" | "big2" | "spades" | "poker" | "skat";
+  | "mahjong"
+  | "rummy"
+  | "dominoes"
+  | "tiengow"
+  | "chess"
+  | "go"
+  | "xiangqi"
+  | "shogi"
+  | "backgammon"
+  | "othello"
+  | "checkers"
+  | "yacht"
+  | "blackjack"
+  | "big2"
+  | "spades"
+  | "poker"
+  | "skat"
+  | "gin"
+  | "euchre"
+  | "bridge"
+  | "doudizhu"
+  | "baccarat"
+  | "doppelkopf";
 
 /** The hall's three rooms: tile games, board games and card games. */
 export type HallFamily = "tiles" | "boards" | "cards";
@@ -161,6 +183,16 @@ export const HALL_GAMES: readonly HallGame[] = [
     available: true,
   },
   {
+    id: "doudizhu",
+    family: "cards",
+    glyph: "地",
+    name: "Dou Dizhu",
+    native: "斗地主",
+    blurb: "Fight the landlord: bid to play alone against two, bombs and rockets double the stake.",
+    chips: ["3 players", "Bots"],
+    available: true,
+  },
+  {
     id: "spades",
     family: "cards",
     glyph: "♠",
@@ -168,6 +200,56 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "Bid & tricks",
     blurb: "Partners bid their tricks, spades always trump, and bags come back to bite.",
     chips: ["Partners", "Bots"],
+    available: true,
+  },
+  {
+    id: "euchre",
+    family: "cards",
+    glyph: "♣J",
+    name: "Euchre",
+    native: "Bowers high",
+    blurb: "Order up or name trump, the jacks on top, and go alone for four. First side to ten.",
+    chips: ["Partners", "Bots"],
+    available: true,
+  },
+  {
+    id: "bridge",
+    family: "cards",
+    glyph: "♠♥",
+    name: "Bridge",
+    native: "Contract bridge",
+    blurb: "Bid with the box, declare or defend, and play both hands when your side wins the contract. Chicago scoring.",
+    chips: ["Partners", "Chicago"],
+    available: true,
+  },
+  {
+    id: "skat",
+    family: "cards",
+    glyph: "♦",
+    name: "Skat",
+    native: "Reizen & Stiche",
+    blurb: "Germany's great three-hander — bid, take the skat, declare and make 61 — and Offiziersskat for two.",
+    chips: ["3 players", "2 players"],
+    available: true,
+  },
+  {
+    id: "doppelkopf",
+    family: "cards",
+    glyph: "♣Q",
+    name: "Doppelkopf",
+    native: "Re gegen Kontra",
+    blurb: "Every card twice, the ♣ queens find their partners in secret, and 121 wins. Foxes and Charlie count.",
+    chips: ["4 players", "Bots"],
+    available: true,
+  },
+  {
+    id: "gin",
+    family: "cards",
+    glyph: "G",
+    name: "Gin Rummy",
+    native: "Knock & gin",
+    blurb: "Draw, discard and meld against one bot; knock at ten, go gin for the bonus, watch for the undercut.",
+    chips: ["2 players", "Bots"],
     available: true,
   },
   {
@@ -191,13 +273,13 @@ export const HALL_GAMES: readonly HallGame[] = [
     available: true,
   },
   {
-    id: "skat",
+    id: "baccarat",
     family: "cards",
-    glyph: "♦",
-    name: "Skat",
-    native: "Reizen & Stiche",
-    blurb: "Germany's great three-hander: bid, take the skat, declare suit, grand or null, and make 61.",
-    chips: ["3 players", "Bots"],
+    glyph: "百",
+    name: "Baccarat",
+    native: "Punto banco",
+    blurb: "Player, Banker or Tie from an eight-deck shoe, the third-card rules dealt for you, and the road on the wall.",
+    chips: ["Shoe", "Chips"],
     available: true,
   },
 ];
