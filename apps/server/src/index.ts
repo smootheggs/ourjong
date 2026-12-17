@@ -1,13 +1,12 @@
 import { createServer } from "node:http";
 import express from "express";
-import { Server } from "socket.io";
 import { RoomManager } from "@ourjong/rooms";
-import { registerSocketHandlers } from "./socket.ts";
-import type { ClientToServerEvents, ServerToClientEvents } from "./socket.ts";
+import { attachRoomSockets } from "./socket.ts";
 
 const PORT = Number(process.env.PORT ?? 3001);
-// Comma-separated list of browser origins allowed to connect (the Vite dev server by default).
-const CLIENT_ORIGINS = (process.env.CLIENT_ORIGIN ?? "http://localhost:5173")
+// Comma-separated list of the pages allowed to connect, e.g. "https://slothlynx.example,https://appassets.androidplatform.net"
+// (the Android app's pages). Unset: any page may (fine for a server among friends).
+const ALLOWED_ORIGINS = (process.env.CLIENT_ORIGIN ?? "")
   .split(",")
   .map((origin) => origin.trim())
   .filter(Boolean);
@@ -17,8 +16,7 @@ const MAX_CONNECTIONS_PER_IP = Number(process.env.MAX_CONNECTIONS_PER_IP ?? 20);
 const MAX_ROOMS = Number(process.env.MAX_ROOMS ?? 500);
 // Set either to 0 to play without that clock.
 const TURN_TIME_MS = process.env.TURN_TIME_MS === undefined ? undefined : Number(process.env.TURN_TIME_MS);
-const CLAIM_TIME_MS =
-  process.env.CLAIM_TIME_MS === undefined ? undefined : Number(process.env.CLAIM_TIME_MS);
+const CLAIM_TIME_MS = process.env.CLAIM_TIME_MS === undefined ? undefined : Number(process.env.CLAIM_TIME_MS);
 
 // Clocks and bots: a quarter second keeps the bots' pace even.
 const TICK_MS = 250;
@@ -35,30 +33,17 @@ app.use((_req, res, next) => {
 if (TRUST_PROXY) app.set("trust proxy", 1);
 
 const httpServer = createServer(app);
-const io = new Server<ClientToServerEvents, ServerToClientEvents>(httpServer, {
-    cors: { origin: "*" },
-    // Actions are tiny; refuse anything big instead of buffering it.
-    maxHttpBufferSize: 8 * 1024,
-    // Dead connections (a lag switch, a closed laptop) are noticed within about 20 s. The seat is
-    // kept, and the turn clock plays for the absent player in the meantime.
-    pingInterval: 10_000,
-    pingTimeout: 10_000,
-    connectTimeout: 10_000,
-    // Bypassed for local Wi-Fi testing. 
-    // (In production, revert this to origin === undefined || CLIENT_ORIGINS.includes(origin))
-    allowRequest: (req, callback) => {
-      callback(null, true);
-    },
-  });
 
 const rooms = new RoomManager({
   maxRooms: MAX_ROOMS,
   ...(TURN_TIME_MS !== undefined ? { turnTimeMs: TURN_TIME_MS } : {}),
   ...(CLAIM_TIME_MS !== undefined ? { claimTimeMs: CLAIM_TIME_MS } : {}),
 });
-const handlers = registerSocketHandlers(io, rooms, {
+// Plain WebSockets at /room (the same wire as the Cloudflare deploy and the Wi-Fi host).
+const gateway = attachRoomSockets(httpServer, rooms, {
   maxConnectionsPerIp: MAX_CONNECTIONS_PER_IP,
   trustProxy: TRUST_PROXY,
+  allowedOrigins: ALLOWED_ORIGINS,
 });
 
 app.get("/health", (_req, res) => {
@@ -68,7 +53,7 @@ app.get("/health", (_req, res) => {
 // The server-authoritative clock: play the fallback move for anyone who has run out of time
 // (discard for an idle turn, pass for an idle claim window), and the bots' moves, and tell the table.
 // The hub never throws out of a tick: one bad room must never take the clock down.
-const tickTimer = setInterval(() => handlers.tick(), TICK_MS);
+const tickTimer = setInterval(() => gateway.tick(), TICK_MS);
 tickTimer.unref();
 
 // Drop rooms that everyone left a while ago.
@@ -86,7 +71,8 @@ process.on("unhandledRejection", (reason) => console.error("[unhandledRejection]
 const shutdown = () => {
   clearInterval(tickTimer);
   clearInterval(pruneTimer);
-  void io.close(() => process.exit(0));
+  httpServer.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 2000).unref();
 };
 process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);

@@ -1,0 +1,27 @@
+# SlothLynx on Cloudflare: one Worker serves the website (the web build of apps/client) and runs
+# the online rooms (a Durable Object at /room). Free plan. Deployed by GitHub Actions (see
+# .github/workflows/android.yml, job "site") when the CLOUDFLARE_API_TOKEN secret is set.
+name = "slothlynx"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+workers_dev = true
+preview_urls = false
+
+[assets]
+directory = "../client/dist"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+# The room socket and the health check are the Worker's; everything else is a file.
+run_worker_first = ["/room", "/health"]
+
+[[durable_objects.bindings]]
+name = "TABLES"
+class_name = "Tables"
+
+# SQLite-backed Durable Objects are the ones on the free plan.
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Tables"]
+
+[observability]
+enabled = true

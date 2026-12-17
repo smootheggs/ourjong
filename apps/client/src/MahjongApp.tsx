@@ -20,6 +20,7 @@ import { INITIAL_DICE_FLOW, diceKeyOf, diceReducer, startRoll } from "./diceFlow
 import { useMultiplayer } from "./network/useMultiplayer";
 import type { NetTarget } from "./network/useMultiplayer";
 import { lanInvite, playTogetherAvailable } from "./network/lanHost";
+import { onlineServer } from "./network/server";
 import { DEFAULT_SEAT_SETUP, PassAndPlayTable, SeatSetupScreen, humanSeatsOf } from "./components/PassAndPlay";
 import type { SeatSetup } from "./components/PassAndPlay";
 
@@ -70,7 +71,6 @@ function createInitialState(seed: string = freshSeed(), names?: SeatNames, rules
 type View = "menu" | "setup" | "players" | "play" | "guide" | "tutorial" | "settings";
 // "online" is Play Together: other devices on this Wi-Fi, or a game server (components/Lobby).
 type Mode = "local" | "hotseat" | "online";
-
 
 const MODES: readonly { id: Mode; label: string; hint: string }[] = [
   { id: "local", label: "Local Play", hint: "You and three computer players" },
@@ -293,12 +293,7 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
     return (
       <div style={styles.app}>
         <style>{GLOBAL_CSS}</style>
-        <SeatSetupScreen
-          value={seatSetup}
-          onChange={setSeatSetup}
-          onDeal={dealHotseat}
-          onBack={() => setView("menu")}
-        />
+        <SeatSetupScreen value={seatSetup} onChange={setSeatSetup} onDeal={dealHotseat} onBack={() => setView("menu")} />
       </div>
     );
   }
@@ -310,72 +305,82 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
       {view === "play" && !(gameMode === "online" && !seated) && <SocialMenu onEmoji={handleEmojiClick} />}
       {/* No bar and no title: just the coin, floating in the corner, opening the menu. (The
           Play Together lobby has its own way back.) */}
-      {!(view === "play" && gameMode === "online" && !seated) && <CornerMenu
-        view={view}
-        mode={gameMode}
-        seated={seated}
-        coachOn={coachOn}
-        onCoach={setCoachOn}
-        peekOn={peekOn}
-        onPeek={setPeekOn}
-        botLevel={botLevel}
-        onBotLevel={setBotLevel}
-        confirmLeave={confirmLeave}
-        onLeave={leaveTable}
-        onGo={setView}
-      />}
+      {!(view === "play" && gameMode === "online" && !seated) && (
+        <CornerMenu
+          view={view}
+          mode={gameMode}
+          seated={seated}
+          coachOn={coachOn}
+          onCoach={setCoachOn}
+          peekOn={peekOn}
+          onPeek={setPeekOn}
+          botLevel={botLevel}
+          onBotLevel={setBotLevel}
+          confirmLeave={confirmLeave}
+          onLeave={leaveTable}
+          onGo={setView}
+        />
+      )}
 
       <ErrorBoundary onRecover={() => setView("menu")}>
-      <main style={view === "play" && !(gameMode === "online" && !seated) ? styles.mainFixed : styles.mainPage}>
-        {view === "play" && gameMode === "hotseat" && (
-          <PassAndPlayTable
-            key={state.random.seed}
-            dice={dice}
-            onDiceAction={dispatchDice}
-            state={state}
-            dispatch={dispatch}
-            humanSeats={humanSeatsOf(seatSetup)}
-            botLevel={botLevel}
-            emojis={emojis}
-            onEmojiDone={clearEmoji}
-            onViewSeat={setHotseatView}
-          />
-        )}
-
-        {view === "play" && gameMode === "local" && (
-          <GameTable gameState={state} onPlayerAction={dispatch} dice={dice} onDiceAction={dispatchDice} coachOn={coachOn} botLevel={botLevel} peek={peekOn} emojis={emojis} onEmojiDone={clearEmoji} />
-        )}
-
-        {view === "play" &&
-          gameMode === "online" &&
-          (online.gameState !== null && online.mySeat !== null ? (
-            <GameTable
-              gameState={online.gameState}
-              onPlayerAction={online.sendAction}
-              isMultiplayer
-              mySeat={online.mySeat}
-              clockOffsetMs={online.clockOffsetMs}
+        <main style={view === "play" && !(gameMode === "online" && !seated) ? styles.mainFixed : styles.mainPage}>
+          {view === "play" && gameMode === "hotseat" && (
+            <PassAndPlayTable
+              key={state.random.seed}
+              dice={dice}
+              onDiceAction={dispatchDice}
+              state={state}
+              dispatch={dispatch}
+              humanSeats={humanSeatsOf(seatSetup)}
+              botLevel={botLevel}
               emojis={emojis}
               onEmojiDone={clearEmoji}
-              notice={
-                online.status === "disconnected" ? "Connection lost. Reconnecting…" : online.actionError
-              }
+              onViewSeat={setHotseatView}
             />
-          ) : (
-            <Lobby
-              net={online}
-              target={netTarget}
-              onTarget={setNetTarget}
-              invite={invite}
-              serverUrl={serverUrl}
-              onBack={() => setView("menu")}
-              onSettings={() => setView("settings")}
-            />
-          ))}
+          )}
 
-        {view === "guide" && <ReferenceGuide />}
-        {view === "tutorial" && <TutorialSandbox />}
-      </main>
+          {view === "play" && gameMode === "local" && (
+            <GameTable
+              gameState={state}
+              onPlayerAction={dispatch}
+              dice={dice}
+              onDiceAction={dispatchDice}
+              coachOn={coachOn}
+              botLevel={botLevel}
+              peek={peekOn}
+              emojis={emojis}
+              onEmojiDone={clearEmoji}
+            />
+          )}
+
+          {view === "play" &&
+            gameMode === "online" &&
+            (online.gameState !== null && online.mySeat !== null ? (
+              <GameTable
+                gameState={online.gameState}
+                onPlayerAction={online.sendAction}
+                isMultiplayer
+                mySeat={online.mySeat}
+                clockOffsetMs={online.clockOffsetMs}
+                emojis={emojis}
+                onEmojiDone={clearEmoji}
+                notice={online.status === "disconnected" ? "Connection lost. Reconnecting…" : online.actionError}
+              />
+            ) : (
+              <Lobby
+                net={online}
+                target={netTarget}
+                onTarget={setNetTarget}
+                invite={invite}
+                serverUrl={onlineServer(serverUrl)}
+                onBack={() => setView("menu")}
+                onSettings={() => setView("settings")}
+              />
+            ))}
+
+          {view === "guide" && <ReferenceGuide />}
+          {view === "tutorial" && <TutorialSandbox />}
+        </main>
       </ErrorBoundary>
     </div>
   );
@@ -541,25 +546,13 @@ function CornerMenu({
               Back to game
             </button>
           )}
-          <button
-            type="button"
-            role="menuitem"
-            className="oj-item"
-            style={view === "guide" ? { ...styles.item, ...styles.itemOn } : styles.item}
-            onClick={() => go("guide")}
-          >
+          <button type="button" role="menuitem" className="oj-item" style={view === "guide" ? { ...styles.item, ...styles.itemOn } : styles.item} onClick={() => go("guide")}>
             <span style={styles.switchIcon}>
               <BookIcon />
             </span>
             Reference Guide
           </button>
-          <button
-            type="button"
-            role="menuitem"
-            className="oj-item"
-            style={view === "tutorial" ? { ...styles.item, ...styles.itemOn } : styles.item}
-            onClick={() => go("tutorial")}
-          >
+          <button type="button" role="menuitem" className="oj-item" style={view === "tutorial" ? { ...styles.item, ...styles.itemOn } : styles.item} onClick={() => go("tutorial")}>
             <span style={styles.switchIcon}>
               <PuzzleIcon />
             </span>
@@ -674,15 +667,7 @@ function SocialMenu({ onEmoji }: { onEmoji: (emoji: string) => void }) {
         <div className="oj-dropdown oj-dropdown-right" style={styles.socialDropdown} role="menu" aria-label="Quick chat">
           <div style={styles.emojiGrid}>
             {QUICK_EMOJIS.map((emoji) => (
-              <button
-                key={emoji}
-                type="button"
-                role="menuitem"
-                className="oj-emoji"
-                style={styles.emojiButton}
-                onClick={() => handleEmojiClick(emoji)}
-                aria-label={`Send ${emoji}`}
-              >
+              <button key={emoji} type="button" role="menuitem" className="oj-emoji" style={styles.emojiButton} onClick={() => handleEmojiClick(emoji)} aria-label={`Send ${emoji}`}>
                 {emoji}
               </button>
             ))}
@@ -699,26 +684,14 @@ function SocialMenu({ onEmoji }: { onEmoji: (emoji: string) => void }) {
  * Novice / Intermediate / Expert as a segmented control. On the main menu it sits under the game
  * mode; in the in-game menu (`compact`) it is a labelled row that fits the dropdown.
  */
-function DifficultyPicker({
-  value,
-  onChange,
-  compact = false,
-}: {
-  value: BotLevel;
-  onChange: (level: BotLevel) => void;
-  compact?: boolean;
-}) {
+function DifficultyPicker({ value, onChange, compact = false }: { value: BotLevel; onChange: (level: BotLevel) => void; compact?: boolean }) {
   const current = DIFFICULTIES.find((d) => d.level === value) ?? DIFFICULTIES[0];
   return (
     <div style={compact ? styles.diffCompact : styles.diffWrap}>
       <span style={styles.diffLabel} id={compact ? "oj-diff-label-in" : "oj-diff-label"}>
         AI difficulty
       </span>
-      <div
-        style={compact ? { ...styles.menuModes, ...styles.diffTrack } : { ...styles.menuModes, marginTop: 0 }}
-        role="radiogroup"
-        aria-labelledby={compact ? "oj-diff-label-in" : "oj-diff-label"}
-      >
+      <div style={compact ? { ...styles.menuModes, ...styles.diffTrack } : { ...styles.menuModes, marginTop: 0 }} role="radiogroup" aria-labelledby={compact ? "oj-diff-label-in" : "oj-diff-label"}>
         {DIFFICULTIES.map((item) => (
           <button
             key={item.level}
@@ -780,82 +753,75 @@ function MainMenu({
       </div>
       <div className="oj-menu-body" style={styles.menuBody}>
         <div className="oj-head">
-        <div className="oj-menu-coin" style={styles.menuCoin} aria-hidden="true">
-          麻
-        </div>
-        <h1 style={styles.menuTitle}>Mahjong</h1>
-        <p style={styles.menuTagline}>{ruleChoice.tagline}</p>
+          <div className="oj-menu-coin" style={styles.menuCoin} aria-hidden="true">
+            麻
+          </div>
+          <h1 style={styles.menuTitle}>Mahjong</h1>
+          <p style={styles.menuTagline}>{ruleChoice.tagline}</p>
 
-        <div style={styles.menuRules} role="radiogroup" aria-label="Rules">
-          {RULES_CHOICES.map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              role="radio"
-              aria-checked={rules === item.id}
-              title={item.hint}
-              onClick={() => onRules(item.id)}
-              style={rules === item.id ? styles.menuModeOn : styles.menuMode}
-            >
-              <span lang={item.id === "hk" ? "zh-HK" : item.id === "jp" ? "ja" : "zh-TW"} style={styles.menuRuleNative}>
-                {item.native}
-              </span>{" "}
-              {item.label}
-            </button>
-          ))}
-        </div>
+          <div style={styles.menuRules} role="radiogroup" aria-label="Rules">
+            {RULES_CHOICES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                role="radio"
+                aria-checked={rules === item.id}
+                title={item.hint}
+                onClick={() => onRules(item.id)}
+                style={rules === item.id ? styles.menuModeOn : styles.menuMode}
+              >
+                <span lang={item.id === "hk" ? "zh-HK" : item.id === "jp" ? "ja" : "zh-TW"} style={styles.menuRuleNative}>
+                  {item.native}
+                </span>{" "}
+                {item.label}
+              </button>
+            ))}
+          </div>
 
-        <button type="button" className="oj-start" style={styles.menuStart} onClick={onStart}>
-          Start Game
-        </button>
-        {onResume && (
-          <button type="button" className="oj-link" style={styles.menuResume} onClick={onResume}>
-            Resume game
+          <button type="button" className="oj-start" style={styles.menuStart} onClick={onStart}>
+            Start Game
           </button>
-        )}
+          {onResume && (
+            <button type="button" className="oj-link" style={styles.menuResume} onClick={onResume}>
+              Resume game
+            </button>
+          )}
         </div>
 
         <div className="oj-rest">
-        <div style={styles.menuModes} role="group" aria-label="Game mode">
-          {MODES.filter((item) => item.id !== "online" || playTogetherAvailable()).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => onMode(item.id)}
-              aria-pressed={mode === item.id}
-              title={item.hint}
-              style={mode === item.id ? styles.menuModeOn : styles.menuMode}
-            >
-              {item.label}
+          <div style={styles.menuModes} role="group" aria-label="Game mode">
+            {MODES.filter((item) => item.id !== "online" || playTogetherAvailable()).map((item) => (
+              <button key={item.id} type="button" onClick={() => onMode(item.id)} aria-pressed={mode === item.id} title={item.hint} style={mode === item.id ? styles.menuModeOn : styles.menuMode}>
+                {item.label}
+              </button>
+            ))}
+          </div>
+
+          {mode !== "online" && <DifficultyPicker value={botLevel} onChange={onBotLevel} />}
+
+          <div style={styles.menuLinks}>
+            <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("guide")}>
+              Reference Guide
             </button>
-          ))}
-        </div>
-
-        {mode !== "online" && <DifficultyPicker value={botLevel} onChange={onBotLevel} />}
-
-        <div style={styles.menuLinks}>
-          <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("guide")}>
-            Reference Guide
-          </button>
-          <span style={styles.menuDot} aria-hidden="true">
-            ·
-          </span>
-          <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("tutorial")}>
-            Tutorial Puzzles
-          </button>
-          <span style={styles.menuDot} aria-hidden="true">
-            ·
-          </span>
-          <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("players")}>
-            Players
-          </button>
-          <span style={styles.menuDot} aria-hidden="true">
-            ·
-          </span>
-          <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("settings")}>
-            Settings
-          </button>
-        </div>
+            <span style={styles.menuDot} aria-hidden="true">
+              ·
+            </span>
+            <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("tutorial")}>
+              Tutorial Puzzles
+            </button>
+            <span style={styles.menuDot} aria-hidden="true">
+              ·
+            </span>
+            <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("players")}>
+              Players
+            </button>
+            <span style={styles.menuDot} aria-hidden="true">
+              ·
+            </span>
+            <button type="button" className="oj-link" style={styles.menuLink} onClick={() => onOpen("settings")}>
+              Settings
+            </button>
+          </div>
         </div>
       </div>
     </main>
@@ -920,10 +886,7 @@ button { font-family: inherit; }
 }
 `;
 
-const SERIF =
-  '"Noto Serif TC", "Noto Serif CJK TC", "PingFang TC", "Hiragino Mincho ProN", serif';
-
-
+const SERIF = '"Noto Serif TC", "Noto Serif CJK TC", "PingFang TC", "Hiragino Mincho ProN", serif';
 
 const styles: Record<string, CSSProperties> = {
   app: {
@@ -1089,8 +1052,7 @@ const styles: Record<string, CSSProperties> = {
     overflowX: "clip", // the decorative rings are wider than a portrait tablet: clip them, never scroll
     overflowY: "auto",
     padding: "clamp(16px, 4vmin, 48px)",
-    background:
-      "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%))",
+    background: "var(--th-room, radial-gradient(ellipse at 50% 38%, #1f6b53 0%, #134a39 42%, #0b2a21 100%))",
   },
   // The rings are bigger than a portrait tablet. This box clips them, and clipped overflow cannot be scrolled to.
   menuRingsClip: { position: "absolute", inset: 0, overflow: "clip", pointerEvents: "none" },
@@ -1103,8 +1065,7 @@ const styles: Record<string, CSSProperties> = {
     transform: "translate(-50%, -50%)",
     borderRadius: "50%",
     border: "1px solid rgba(242,177,52,0.14)",
-    boxShadow:
-      "inset 0 0 0 clamp(40px, 9vmin, 110px) rgba(var(--th-lo-rgb, 0,0,0), 0.04), 0 0 0 clamp(40px, 9vmin, 110px) rgba(242,177,52,0.04)",
+    boxShadow: "inset 0 0 0 clamp(40px, 9vmin, 110px) rgba(var(--th-lo-rgb, 0,0,0), 0.04), 0 0 0 clamp(40px, 9vmin, 110px) rgba(242,177,52,0.04)",
     pointerEvents: "none",
   },
   menuBody: {

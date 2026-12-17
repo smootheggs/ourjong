@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { loopbackLink, socketIoLink, webSocketLink } from "./links";
+import { loopbackLink, webSocketLink } from "./links";
+import { roomSocketUrl } from "./server";
 import type { RoomLink } from "./links";
 import { lanHost } from "./lanHost";
 import type { DrawAction, GameAction, GameState, KongAction, Meld, Player, SeatIndex, Tile, Wall } from "@ourjong/engine";
@@ -27,7 +28,7 @@ const SESSION_KEY = "ourjong.session";
 const sessionKeyOf = (target: NetTarget) => `${SESSION_KEY}.${target.kind}`;
 
 function linkTo(target: NetTarget): RoomLink {
-  if (target.kind === "online") return socketIoLink(target.url);
+  if (target.kind === "online") return webSocketLink(roomSocketUrl(target.url));
   if (target.kind === "lan-guest") return webSocketLink(target.url);
   return loopbackLink(lanHost);
 }

@@ -37,7 +37,40 @@ test("online: a room through the game server, started with three bots", async ({
   await expect(page.locator(".ourjong-stage")).toHaveAttribute("data-hand", "16", { timeout: 15_000 });
 });
 
+test("online: two devices at one table, with two bots", async ({ browser }) => {
+  const seat = async (name: string) => {
+    const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => {
+      throw error;
+    });
+    await page.addInitScript((url) => localStorage.setItem("ourjong.settings.v1", JSON.stringify({ sound: false, serverUrl: url })), SERVER);
+    await page.goto("/");
+    await openPlayTogether(page);
+    await page.getByRole("textbox", { name: "Your name" }).fill(name);
+    return page;
+  };
+  const code = `Q${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}Z`;
+  const host = await seat("Ana");
+  await host.getByRole("textbox", { name: "Room code" }).fill(code);
+  await host.getByRole("button", { name: "Join room" }).click();
+  await expect(host.getByRole("region", { name: "Seats" })).toContainText("Ana (you)");
+
+  const guest = await seat("Ben");
+  await guest.getByRole("textbox", { name: "Room code" }).fill(code);
+  await guest.getByRole("button", { name: "Join room" }).click();
+  await expect(guest.getByRole("region", { name: "Seats" })).toContainText("Ben (you)");
+  await expect(host.getByRole("region", { name: "Seats" })).toContainText("Ben");
+
+  await host.getByRole("button", { name: "Start with 2 bots" }).click();
+  for (const page of [host, guest]) await expect(page.locator(".ourjong-stage")).toHaveAttribute("data-hand", "13", { timeout: 15_000 });
+  await host.context().close();
+  await guest.context().close();
+});
+
 test("online: without a server set, the lobby points to Settings", async ({ page }) => {
+  // A build made with its own server (SLOTHLYNX_ONLINE_URL) always has one.
+  test.skip(!!process.env.SLOTHLYNX_ONLINE_URL, "this build comes with an online server");
   await page.goto("/");
   await openPlayTogether(page);
   await expect(page.getByText("Playing over the internet needs a game server")).toBeVisible();

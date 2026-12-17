@@ -28,9 +28,10 @@ name on purpose: changing them would break updates through Obtainium and saved s
 | `packages/cards` | Playing cards for the card games: decks (jokers, doubles, short decks), seeded shuffles, dealing round the table, sorting and names. The faces and backs are drawn in `apps/client/src/ui/cards` (`?preview=cards` shows the deck). |
 | `packages/go` | Go: 9×9, 13×13 and 19×19, captures, ko, area scoring with komi, dead-stone estimates, SGF, and its own Monte Carlo tree search bot at three strengths with a coach. Pure TypeScript. |
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
-| `packages/rooms` | Mahjong rooms for play over a network: seats, bots in empty seats, the rules the host picks, the authoritative game, what each player may see, and the message protocol. Runs in Node (the online server) and in a browser (a tablet hosting on the Wi-Fi). |
-| `apps/server` | The online game server: Socket.io in front of `@ourjong/rooms`. |
-| `android` | A small WebView shell that carries the built game in its APK, with no permissions. |
+| `packages/rooms` | Mahjong rooms for play over a network: seats, bots in empty seats, the rules the host picks, the authoritative game, what each player may see, the message protocol and the plain-WebSocket wire (one JSON frame per event). Runs in Cloudflare, in Node and in a browser (a tablet hosting on the Wi-Fi). |
+| `apps/worker` | SlothLynx on Cloudflare: one Worker serves the website and runs every online table in a Durable Object, at `/room`. Free plan. |
+| `apps/server` | The same online game server for Node (WebSockets at `/room`), for hosting it yourself. |
+| `android` | A small WebView shell that carries the built game in its APK. Its one permission, INTERNET, is for Play Together: the online room socket and the Wi-Fi table's small server (`LanServer.kt`). |
 | `e2e` | Browser smoke tests: the built game driven in Chromium at tablet and phone sizes. |
 
 ## Working on it
@@ -48,17 +49,27 @@ The version lives in `apps/client/package.json`; the About screen, the PWA and t
 
 ## Play Together
 
-Mahjong at one table from several devices (Settings → About → Game server; the mahjong menu's
-"Play Together"):
+Mahjong at one table from several devices: the mahjong menu's "Play Together". Every host speaks
+the same wire (plain WebSockets at `/room`), so phones, tablets and browsers mix freely.
 
-- **Online**: run the game server anywhere with Node 22 and HTTPS in front of it, then enter its
-  address in Settings. `npm ci && PORT=3001 npm start -w @ourjong/server`, or the
-  `Dockerfile.server` image. Rooms are four-letter codes; the host can start with bots in any
-  empty seat and picks the rules (HK, TW, Riichi) and the turn clock.
-- **On this Wi-Fi**: a tablet hosts and the others scan its QR code with their phone camera; the
-  game is served to them from the tablet, so they need no app. Hosting needs the app's local
-  server (Android), which needs the INTERNET permission. The browser side is tested end to end
-  with `e2e/tools/lan-relay.mjs` standing in for the app.
+- **Online**: through the Cloudflare Worker (`apps/worker`), which is also the website. To set it
+  up once:
+  1. On Cloudflare (free account): note the Account ID, and make an API token from the
+     "Edit Cloudflare Workers" template.
+  2. On GitHub, Settings → Secrets and variables → Actions: add the secrets
+     `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`.
+  3. Push to `main`: the `site` job deploys and prints the address
+     (`https://slothlynx.<subdomain>.workers.dev`). Add it as the repository *variable*
+     `SLOTHLYNX_ONLINE_URL` so the APK plays through it, and push again (or rerun the workflow).
+
+  Rooms are four-letter codes; the host can start with bots in any empty seat and picks the rules
+  (HK, TW, Riichi) and the turn clock. Settings → Game server can point a device at another
+  server, such as `apps/server` on your own machine (`npm ci && PORT=3001 npm start -w
+  @ourjong/server`, or the `Dockerfile.server` image, behind HTTPS).
+- **On this Wi-Fi**: a tablet with the app hosts and the others scan its QR code with their phone
+  camera; the game is served to them from the tablet (`LanServer.kt`, port 8765), so they need no
+  app, and nothing goes over the internet. The browser side is tested end to end with
+  `e2e/tools/lan-relay.mjs` standing in for the app.
 
 ## Releases
 

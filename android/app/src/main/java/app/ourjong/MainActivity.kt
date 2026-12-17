@@ -15,6 +15,8 @@ import android.webkit.WebViewClient
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import android.widget.FrameLayout
+import org.json.JSONArray
+import org.json.JSONObject
 import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
@@ -25,8 +27,10 @@ import androidx.webkit.WebViewAssetLoader
  * SlothLynx (formerly Ourjong): the web game (apps/client) carried inside the APK and shown full screen.
  *
  * Pages are served from the APK's assets at https://appassets.androidplatform.net/, a name only
- * this WebView answers, so nothing is ever fetched from the internet (the app has no internet
- * permission in any case). Links that would leave the game are ignored.
+ * this WebView answers; any other page or file request gets an empty answer, and links that would
+ * leave the game are ignored. The one use of the INTERNET permission is Play Together: the room
+ * socket to the online server (wss://…/room, which the page opens itself), and the small server a
+ * tablet runs while it hosts a table on the Wi-Fi (LanServer, through the SlothLynxLan bridge).
  */
 class MainActivity : ComponentActivity() {
 
@@ -75,6 +79,8 @@ class MainActivity : ComponentActivity() {
             // theme it shows, so the window behind it and the bar icons match. Only the game's
             // own pages from the APK are ever loaded here (see shouldInterceptRequest).
             addJavascriptInterface(this@MainActivity.RoomBridge(), "SlothLynxRoom")
+            // Hosting a table on the Wi-Fi (see LanBridge and apps/client/src/network/lanHost.ts).
+            addJavascriptInterface(this@MainActivity.LanBridge(), "SlothLynxLan")
         }
         // Full screen, edge to edge: the system bars hide (a swipe from the edge shows them for a
         // moment) and the page's own felt runs right up to the screen's edges, camera cut-out
@@ -169,6 +175,60 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    /** The Wi-Fi table's server, while this tablet hosts one. */
+    private var lan: LanServer? = null
+
+    /**
+     * Called from the page (lanHost.ts) on a background thread: open the table to the Wi-Fi,
+     * carry guests' messages, close it. Guests' connections, messages and goodbyes go back to the
+     * page as window.__slothLynxLan.event(kind, id, text), in order, on the UI thread.
+     */
+    inner class LanBridge {
+        @JavascriptInterface
+        fun start(): String = synchronized(this@MainActivity) {
+            try {
+                val server = lan ?: LanServer(files = this@MainActivity::guestFile, events = this@MainActivity::toPage).also { lan = it }
+                val port = server.start()
+                val addresses = JSONArray(LanServer.addresses())
+                JSONObject().put("ok", true).put("addresses", addresses).put("port", port).toString()
+            } catch (e: Exception) {
+                lan?.stop()
+                lan = null
+                JSONObject().put("ok", false).put("error", "This tablet couldn't open the table to the Wi-Fi.").toString()
+            }
+        }
+
+        @JavascriptInterface
+        fun stop() = synchronized(this@MainActivity) {
+            lan?.stop()
+            lan = null
+        }
+
+        @JavascriptInterface
+        fun send(id: Int, text: String) {
+            lan?.send(id, text)
+        }
+
+        @JavascriptInterface
+        fun close(id: Int) {
+            lan?.close(id)
+        }
+    }
+
+    /** A guest's event, handed to the page. */
+    private fun toPage(kind: String, id: Int, text: String?) {
+        val script = "window.__slothLynxLan&&window.__slothLynxLan.event(${JSONObject.quote(kind)},$id,${if (text == null) "null" else JSONObject.quote(text)})"
+        runOnUiThread { if (::web.isInitialized) web.evaluateJavascript(script, null) }
+    }
+
+    /** The game's files for guests' browsers, as GameFiles serves them to this WebView. */
+    private fun guestFile(path: String): Pair<ByteArray, String>? {
+        val clean = path.trimStart('/').ifEmpty { "index.html" }
+        if (clean.contains("..") || clean.contains('\\')) return null
+        val name = if (GameFiles.exists(assets, clean)) clean else if ('.' !in clean.substringAfterLast('/')) "index.html" else return null
+        return runCatching { assets.open("www/$name").use { it.readBytes() } to GameFiles.mimeOf(name) }.getOrNull()
+    }
+
     override fun onResume() {
         super.onResume()
         web.onResume()
@@ -205,6 +265,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        lan?.stop()
+        lan = null
         web.destroy()
         super.onDestroy()
     }
@@ -225,37 +287,39 @@ class MainActivity : ComponentActivity() {
 }
 
 /** Serves files from assets/www, with "/" as index.html and unknown paths falling back to it. */
-private class GameFiles(private val assets: android.content.res.AssetManager) : WebViewAssetLoader.PathHandler {
+class GameFiles(private val assets: android.content.res.AssetManager) : WebViewAssetLoader.PathHandler {
     override fun handle(path: String): WebResourceResponse? {
         val clean = path.trimStart('/').ifEmpty { "index.html" }
         if (clean.contains("..") || clean.contains('\\')) return null
-        val name = clean.takeIf { exists(it) } ?: if ('.' !in clean.substringAfterLast('/')) "index.html" else return null
+        val name = clean.takeIf { exists(assets, it) } ?: if ('.' !in clean.substringAfterLast('/')) "index.html" else return null
         return runCatching {
             WebResourceResponse(mimeOf(name), if (isText(name)) "utf-8" else null, assets.open("www/$name"))
         }.getOrNull()
     }
 
-    private fun exists(name: String): Boolean = runCatching { assets.open("www/$name").close(); true }.getOrDefault(false)
-
     private fun isText(name: String) = name.substringAfterLast('.') in setOf("html", "js", "css", "json", "svg", "webmanifest", "txt")
 
-    private fun mimeOf(name: String): String = when (name.substringAfterLast('.').lowercase()) {
-        "html" -> "text/html"
-        "js", "mjs" -> "text/javascript"
-        "css" -> "text/css"
-        "json", "webmanifest" -> "application/json"
-        "svg" -> "image/svg+xml"
-        "png" -> "image/png"
-        "jpg", "jpeg" -> "image/jpeg"
-        "webp" -> "image/webp"
-        "ico" -> "image/x-icon"
-        "mp3" -> "audio/mpeg"
-        "wav" -> "audio/wav"
-        "ogg" -> "audio/ogg"
-        "woff2" -> "font/woff2"
-        "woff" -> "font/woff"
-        "ttf" -> "font/ttf"
-        "wasm" -> "application/wasm"
-        else -> "application/octet-stream"
+    companion object {
+        fun exists(assets: android.content.res.AssetManager, name: String): Boolean = runCatching { assets.open("www/$name").close(); true }.getOrDefault(false)
+
+        fun mimeOf(name: String): String = when (name.substringAfterLast('.').lowercase()) {
+            "html" -> "text/html"
+            "js", "mjs" -> "text/javascript"
+            "css" -> "text/css"
+            "json", "webmanifest" -> "application/json"
+            "svg" -> "image/svg+xml"
+            "png" -> "image/png"
+            "jpg", "jpeg" -> "image/jpeg"
+            "webp" -> "image/webp"
+            "ico" -> "image/x-icon"
+            "mp3" -> "audio/mpeg"
+            "wav" -> "audio/wav"
+            "ogg" -> "audio/ogg"
+            "woff2" -> "font/woff2"
+            "woff" -> "font/woff"
+            "ttf" -> "font/ttf"
+            "wasm" -> "application/wasm"
+            else -> "application/octet-stream"
+        }
     }
 }

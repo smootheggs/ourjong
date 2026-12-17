@@ -1,85 +1,79 @@
-import type { Server, Socket } from "socket.io";
-import { CLIENT_EVENTS, RoomHub } from "@ourjong/rooms";
-import type { ClientToServerEvents, Room, RoomManager, ServerToClientEvents } from "@ourjong/rooms";
+import type { IncomingMessage, Server as HttpServer } from "node:http";
+import type { Duplex } from "node:stream";
+import { WebSocketServer } from "ws";
+import type { WebSocket } from "ws";
+import { BUSY, MAX_FRAME_BYTES, WireGateway } from "@ourjong/rooms";
+import type { RoomManager } from "@ourjong/rooms";
 
 /**
- * Socket.io in front of the shared room hub (@ourjong/rooms): every event a client sends goes to
- * the hub, which checks it, runs it and answers each player with their own view. The same hub
- * runs on a tablet hosting on the local network; only the transport differs.
+ * Plain WebSockets at /room in front of the shared room host (@ourjong/rooms WireGateway): one
+ * JSON frame per event, the same wire the Cloudflare deploy (apps/worker) and a tablet hosting on
+ * the local network speak, so one client talks to all three.
  */
 
 // The protocol lives in @ourjong/rooms; re-exported here for the server's tests and tools.
-export {
-  EMOJI_COOLDOWN_MS,
-  LIMITS,
-  QUICK_EMOJIS,
-  RateLimiter,
-  parseActionPayload,
-  parseJoinPayload,
-  parseSettingsPayload,
-} from "@ourjong/rooms";
+export { EMOJI_COOLDOWN_MS, LIMITS, QUICK_EMOJIS, RateLimiter, parseActionPayload, parseJoinPayload, parseSettingsPayload } from "@ourjong/rooms";
 export type { ClientToServerEvents, GameStateMessage, RoomSummary, ServerToClientEvents } from "@ourjong/rooms";
-
-export type OurjongServer = Server<ClientToServerEvents, ServerToClientEvents>;
-type OurjongSocket = Socket<ClientToServerEvents, ServerToClientEvents>;
 
 export interface SocketOptions {
   /** Most simultaneous connections from one address; 0 turns the cap off. */
   maxConnectionsPerIp?: number;
   /** Read the address from X-Forwarded-For. Only turn this on behind a proxy you control. */
   trustProxy?: boolean;
+  /**
+   * Pages allowed to connect, as origins. Empty: any. Connections with no Origin header (native
+   * tools, tests) are always allowed; a browser always sends one.
+   */
+  allowedOrigins?: readonly string[];
 }
 
-export interface SocketHandlers {
-  /** Sends every connected player in the room their own, freshly sanitized copy of the state. */
-  broadcastState: (room: Room) => void;
-  /** Plays what the clocks and the bots have due, and tells each table. */
-  tick: () => void;
+/** The address a request came from. */
+export function addressOf(req: IncomingMessage, trustProxy = false): string {
+  if (trustProxy) {
+    const forwarded = req.headers["x-forwarded-for"];
+    const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
+    if (first) return first.slice(0, 64);
+  }
+  return req.socket.remoteAddress ?? "";
 }
 
-/** Wires the room manager to Socket.io through the hub: join, play, leave, disconnect. */
-export function registerSocketHandlers(io: OurjongServer, rooms: RoomManager, options: SocketOptions = {}): SocketHandlers {
-  const maxPerIp = options.maxConnectionsPerIp ?? 20;
-  const hub = new RoomHub(rooms, {
-    send: (id, event, data) => {
-      (io.to(id) as unknown as { emit: (e: string, d?: unknown) => void }).emit(event, data);
-    },
-    close: (id) => io.sockets.sockets.get(id)?.disconnect(true),
-  });
+/** The room host and its WebSocket endpoint on `http`. Call `tick` a few times a second. */
+export function attachRoomSockets(http: HttpServer, rooms: RoomManager, options: SocketOptions = {}): WireGateway {
+  const gateway = new WireGateway(rooms, { maxPerAddress: options.maxConnectionsPerIp ?? 20 });
+  const allowed = options.allowedOrigins ?? [];
+  const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
 
-  /* Connection cap per address. */
-  const perIp = new Map<string, number>();
-  const addressOf = (socket: OurjongSocket): string => {
-    if (options.trustProxy) {
-      const forwarded = socket.handshake.headers["x-forwarded-for"];
-      const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
-      if (first) return first.slice(0, 64);
+  http.on("upgrade", (req: IncomingMessage, socket: Duplex, head: Buffer) => {
+    const path = new URL(req.url ?? "/", "http://x").pathname;
+    const origin = req.headers.origin;
+    if (path !== "/room" || (origin !== undefined && allowed.length > 0 && !allowed.includes(origin))) {
+      socket.write("HTTP/1.1 403 Forbidden\r\nConnection: close\r\n\r\n");
+      socket.destroy();
+      return;
     }
-    return socket.handshake.address;
-  };
-
-  io.use((socket, next) => {
-    if (maxPerIp <= 0) return next();
-    const ip = addressOf(socket);
-    const open = perIp.get(ip) ?? 0;
-    if (open >= maxPerIp) return next(new Error("too_many_connections"));
-    perIp.set(ip, open + 1);
-    socket.once("disconnect", () => {
-      const left = (perIp.get(ip) ?? 1) - 1;
-      if (left <= 0) perIp.delete(ip);
-      else perIp.set(ip, left);
+    wss.handleUpgrade(req, socket, head, (ws: WebSocket) => {
+      const id = gateway.open({ send: (text) => ws.send(text), close: (code, reason) => ws.close(code, reason) }, addressOf(req, options.trustProxy));
+      if (id === null) {
+        ws.close(BUSY.code, BUSY.reason);
+        return;
+      }
+      // A connection that stops answering is dropped; its seat is kept for a return.
+      let alive = true;
+      ws.on("pong", () => (alive = true));
+      const beat = setInterval(() => {
+        if (!alive) return ws.terminate();
+        alive = false;
+        ws.ping();
+      }, 15_000);
+      ws.on("message", (data, isBinary) => {
+        if (!isBinary) gateway.message(id, data.toString());
+      });
+      ws.on("close", () => {
+        clearInterval(beat);
+        gateway.closed(id);
+      });
+      ws.on("error", () => ws.terminate());
     });
-    return next();
   });
-
-  io.on("connection", (socket) => {
-    hub.open(socket.id);
-    for (const event of CLIENT_EVENTS) {
-      (socket as unknown as { on: (e: string, fn: (payload?: unknown) => void) => void }).on(event, (payload?: unknown) => hub.message(socket.id, event, payload));
-    }
-    // Cleanup is never rate limited or skipped.
-    socket.on("disconnect", () => hub.closed(socket.id));
-  });
-
-  return { broadcastState: (room) => hub.broadcastState(room), tick: () => hub.tick() };
+  return gateway;
 }

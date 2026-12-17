@@ -1,5 +1,6 @@
 import { DIFFICULTIES } from "../difficulty";
 import type { ThemeId } from "../settings";
+import { onlineServer } from "../network/server";
 import { cleanServerUrl, resetSettings, updateSettings, useSettings } from "../settings";
 import { Glass, GlassButton, Row, Screen, ScreenHeader, SectionLabel, Segmented, Title, Toggle } from "../ui/kit";
 import { COIN_GRADIENT, GOLD_DEEP, GOLD_GRADIENT, INK, INK_DIM, LINE } from "../ui/theme";
@@ -243,10 +244,12 @@ function ThemeChoice({ theme, selected, onPick }: { theme: (typeof THEMES)[numbe
 }
 
 /**
- * The online game server's address (apps/server, run wherever you like). Saved when you leave
- * the field or press Enter; anything that isn't an http(s) address is refused with a note.
+ * The online game server's address, when it isn't the one this build comes with (apps/worker on
+ * Cloudflare, or apps/server run wherever you like). Saved when you leave the field or press
+ * Enter; anything that isn't an http(s) address is refused with a note.
  */
 function ServerField({ value }: { value: string }) {
+  const builtIn = onlineServer("");
   const [text, setText] = useState(value);
   const [bad, setBad] = useState(false);
   useEffect(() => setText(value), [value]);
@@ -266,7 +269,7 @@ function ServerField({ value }: { value: string }) {
           type="url"
           inputMode="url"
           value={text}
-          placeholder="https://your-server.example"
+          placeholder={builtIn ? new URL(builtIn).host : "https://your-server.example"}
           autoComplete="off"
           spellCheck={false}
           onChange={(e) => {
@@ -290,7 +293,11 @@ function ServerField({ value }: { value: string }) {
         />
       </label>
       <span role={bad ? "alert" : undefined} style={{ fontSize: 13, lineHeight: 1.4, color: bad ? "var(--th-danger, #fecaca)" : INK_DIM }}>
-        {bad ? "That isn't a web address (https://…)." : "Only needed to play over the internet. Tables on the same Wi-Fi need no server."}
+        {bad
+          ? "That isn't a web address (https://…)."
+          : builtIn
+            ? "Online play uses SlothLynx's own server. Put another address here only to use your own; leave it empty for the usual one."
+            : "Only needed to play over the internet. Tables on the same Wi-Fi need no server."}
       </span>
     </Glass>
   );

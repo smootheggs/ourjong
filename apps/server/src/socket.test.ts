@@ -76,9 +76,12 @@ describe("parseActionPayload", () => {
       seat: 1,
       method: "self-draw",
     });
-    expect(
-      parseActionPayload({ type: "claim", seq: 3, seat: 1, payload: { kind: "pung", usingTiles: [{ id: 1, x: 1 }, { id: 2 }] } }),
-    ).toEqual({ type: "claim", seq: 3, seat: 1, payload: { kind: "pung", usingTiles: [{ id: 1 }, { id: 2 }] } });
+    expect(parseActionPayload({ type: "claim", seq: 3, seat: 1, payload: { kind: "pung", usingTiles: [{ id: 1, x: 1 }, { id: 2 }] } })).toEqual({
+      type: "claim",
+      seq: 3,
+      seat: 1,
+      payload: { kind: "pung", usingTiles: [{ id: 1 }, { id: 2 }] },
+    });
     expect(parseActionPayload({ type: "claim", seq: 3, seat: 1, payload: { kind: "win" } })).toEqual({
       type: "claim",
       seq: 3,

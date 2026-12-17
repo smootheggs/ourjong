@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No permissions at all: the game runs from inside the APK and never goes online. -->
+<!-- One permission, INTERNET, for playing online: the game itself still runs from inside the APK.
+     It is a normal permission (granted at install, no prompt); CI fails the build if any other appears. -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.INTERNET" />
 
     <application
         android:allowBackup="false"

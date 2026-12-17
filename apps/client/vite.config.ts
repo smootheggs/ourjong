@@ -11,9 +11,14 @@ const { version } = JSON.parse(readFileSync(new URL("./package.json", import.met
 const THEME = "#0a241c"; // the browser / status bar colour
 const BACKGROUND = "#12382d"; // the splash screen behind the icon while the app starts
 
+// The online game server the build plays through by default: an https origin, or "self" when
+// the site itself is the server (the Cloudflare deploy). Empty: no default; Settings can add one.
+const ONLINE_SERVER = (process.env.SLOTHLYNX_ONLINE_URL ?? "").trim();
+
 export default defineConfig({
   define: {
     __APP_VERSION__: JSON.stringify(version),
+    __ONLINE_SERVER__: JSON.stringify(ONLINE_SERVER),
   },
   plugins: [
     react(),

@@ -3,8 +3,11 @@
 #            game and drives the built game in a real browser (e2e/).
 #            No secrets here, so nothing an npm package does can reach the signing key.
 #   android: packs that build into the APK and signs it with your key (SLOTH_KEYSTORE_* secrets;
-#            without them, the debug build). Fails if the APK asks for any permission.
+#            without them, the debug build). Fails if the APK asks for any permission but INTERNET.
 #   release: publishes each signed build of main as a GitHub release, for Obtainium.
+#   site:    deploys the website and the online game server (apps/worker) to Cloudflare, when the
+#            CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are set (skipped otherwise).
+#            The APK plays online through the server named in the SLOTHLYNX_ONLINE_URL variable.
 name: Build SlothLynx APK
 
 on:
@@ -12,6 +15,8 @@ on:
     branches: [main]
     paths:
       - "apps/client/**"
+      - "apps/server/**"
+      - "apps/worker/**"
       - "packages/**"
       - "android/**"
       - "e2e/**"
@@ -33,6 +38,10 @@ jobs:
   web:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      # The online server the APK plays through (Settings › Variables › Actions on GitHub), e.g.
+      # https://slothlynx.<your-subdomain>.workers.dev. Empty: online play asks for one in Settings.
+      SLOTHLYNX_ONLINE_URL: ${{ vars.SLOTHLYNX_ONLINE_URL }}
     steps:
       - name: Check out code
         uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
@@ -146,18 +155,19 @@ jobs:
             cp app/build/outputs/apk/debug/app-debug.apk "$RUNNER_TEMP/out/SlothLynx.apk"
           fi
 
-      # The game never goes online and needs nothing from the tablet: no system permissions at all.
-      - name: Check the APK asks for no permissions
+      # Online play needs INTERNET and nothing else: any other permission fails the build.
+      - name: Check the APK asks for INTERNET and nothing else
         run: |
           PERMS=$("$ANDROID_HOME"/build-tools/35.0.0/aapt2 dump permissions "$RUNNER_TEMP/out/SlothLynx.apk")
           echo "$PERMS"
           # (AndroidX adds its own app-private DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION; that one is fine.)
-          if echo "$PERMS" | grep "uses-permission" | grep -qv "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION"; then
-            echo "::error::The APK asks for a permission. SlothLynx should need none."
+          OTHER=$(echo "$PERMS" | grep "uses-permission" | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" | grep -v "name='android.permission.INTERNET'" || true)
+          if [ -n "$OTHER" ]; then
+            echo "::error::The APK asks for a permission besides INTERNET: $OTHER"
             exit 1
           fi
           unzip -l "$RUNNER_TEMP/out/SlothLynx.apk" | grep -q "assets/www/index.html" || { echo "::error::The game is missing from the APK"; exit 1; }
-          echo "No permissions, game inside: as intended."
+          echo "INTERNET only, game inside: as intended."
 
       - name: Read the version
         id: version
@@ -213,3 +223,58 @@ jobs:
             while read -r OLD; do
               [ -n "$OLD" ] && gh release delete "$OLD" --cleanup-tag --yes
             done
+
+  # The website and the online rooms on Cloudflare (free plan): one Worker serves the web build and
+  # runs every table in a Durable Object. Its own job, with only the Cloudflare token: the signing
+  # key never comes near it. Without the secrets it does nothing.
+  site:
+    needs: web
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      WRANGLER_SEND_METRICS: "false"
+    steps:
+      - name: Check for Cloudflare
+        id: gate
+        run: |
+          if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID secrets, so the website and online server were not deployed."
+          fi
+
+      - name: Check out code
+        if: steps.gate.outputs.go == 'true'
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
+
+      - name: Set up Node
+        if: steps.gate.outputs.go == 'true'
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
+        with:
+          node-version: "22"
+
+      - name: Install packages
+        if: steps.gate.outputs.go == 'true'
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
+      # The website build keeps its offline service worker, and plays online through itself.
+      - name: Build the website
+        if: steps.gate.outputs.go == 'true'
+        env:
+          SLOTHLYNX_ONLINE_URL: self
+        run: npm run build -w client
+
+      - name: Deploy to Cloudflare
+        if: steps.gate.outputs.go == 'true'
+        working-directory: apps/worker
+        run: |
+          npx --yes wrangler@4.176.0 deploy 2>&1 | tee deploy.log
+          URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
+          echo "### 🌐 SlothLynx is live${URL:+ at $URL}" >> "$GITHUB_STEP_SUMMARY"
+          if [ -n "$URL" ] && [ "$URL" != "${{ vars.SLOTHLYNX_ONLINE_URL }}" ]; then
+            echo "Set the repository variable SLOTHLYNX_ONLINE_URL to $URL so the APK plays online through it." >> "$GITHUB_STEP_SUMMARY"
+          fi
