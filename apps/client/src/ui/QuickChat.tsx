@@ -43,7 +43,7 @@ export function QuickChat({ onEmoji, size = 48 }: { onEmoji: (emoji: string) => 
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Quick chat"
-        style={{ ...button, width: size, height: size, ...(open ? { borderColor: "rgba(242,177,52,0.6)", color: "var(--th-gold-soft, #ffe3a1)" } : {}) }}
+        style={{ ...ROUND_BUTTON, width: size, height: size, ...(open ? { borderColor: "rgba(242,177,52,0.6)", color: "var(--th-gold-soft, #ffe3a1)" } : {}) }}
       >
         <svg viewBox="0 0 24 24" width="54%" height="54%" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M4 5h16v11H9l-5 4z" />
@@ -74,7 +74,8 @@ export function QuickChat({ onEmoji, size = 48 }: { onEmoji: (emoji: string) => 
   );
 }
 
-const button: CSSProperties = {
+/** The round glass button of the table bars (quick chat, the bubble). */
+export const ROUND_BUTTON: CSSProperties = {
   display: "flex",
   alignItems: "center",
   justifyContent: "center",

@@ -87,7 +87,8 @@ at `/room`), so phones, tablets and browsers mix freely.
 Inside the app (Android 11 and later), every table's links have "Bubble" (mahjong: in its menu): the
 game floats in a bubble over other apps, the same game as on the full screen. Android needs the
 notification permission (asked the first time) and bubbles switched on for SlothLynx; the app
-offers the settings page when they are off.
+offers the settings page when they are off. Rummy Tiles also has a bubble button on the table,
+beside quick chat.
 
 ## Releases
 

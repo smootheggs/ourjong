@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { botTurn, commitTurn, drawTile, moveTiles, newGame, nextRound, rackPenalty, splitIfPossible, startDraft, tidyTable } from "@ourjong/rummy";
 import type { Destination, Draft, RummyState } from "@ourjong/rummy";
 import { getSettings } from "../settings";
@@ -15,6 +15,7 @@ import { botReaction, defaultSetup, peopleIn, seatConfigs } from "./model";
 import type { RummySetup } from "./model";
 import { RummyCoin } from "./RummyTile";
 import { useSeatPlay } from "../ui/seats/together";
+import { useBubble } from "../ui/bubble";
 import { encodeTurn, rummySeats } from "@ourjong/seats";
 
 /** How long a bot "thinks" before its move shows, so people can follow the table. */
@@ -44,7 +45,10 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   const online = table.online;
   const sharedView = table.together.view;
   // Across devices: the room's names, you first (the other seats are marked bots: players to watch).
-  const game: RummyState | null = online && sharedView ? { ...sharedView, seats: sharedView.seats.map((s, i) => ({ ...s, name: table.together.names[i] ?? s.name })) } : localGame;
+  // Seated at a table across devices, only the host's game is ever shown: never this device's own
+  // game, which would let you play on alone while the table waits (and the bots play "them").
+  const atTable = table.together.target !== null;
+  const game: RummyState | null = online && sharedView ? { ...sharedView, seats: sharedView.seats.map((s, i) => ({ ...s, name: table.together.names[i] ?? s.name })) } : atTable ? null : localGame;
   const linked = !online || table.together.connected;
   const [draft, setDraft] = useState<Draft | null>(null);
   /** The seat whose rack is on screen, once its player has said it's them. */
@@ -67,6 +71,8 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   const [deadline, setDeadline] = useState<number | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const [menu, setMenu] = useState(false);
+  // Inside the app on Android: the table floats in a bubble over other apps.
+  const bubble = useBubble("Rummy Tiles");
   const [confirmEnd, setConfirmEnd] = useState(false);
 
   const people = useMemo(() => (game ? peopleIn(game.seats) : []), [game]);
@@ -86,8 +92,32 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
     if (online) {
       setDraft(null);
       setDeadline(null);
+      setSending(null);
+      awaiting.current = null;
     }
   }, [online, onlineTurn]);
+  // A turn sent to the host: "Sending…" until the table moves on. If the host turns it down, or
+  // nothing comes back, the sets stay where they are and the player hears why.
+  const [sending, setSending] = useState<number | null>(null);
+  const refused = table.together.net.refused;
+  /** A draw or a turn went to the host and the table hasn't moved on yet. */
+  const awaiting = useRef<"turn" | "draw" | null>(null);
+  useEffect(() => {
+    const what = awaiting.current;
+    if (!refused || !online || !what) return;
+    awaiting.current = null;
+    setSending(null);
+    setNotice(what === "turn" ? `Not taken by the table: ${refused.message}. Your sets are still out: tap Done again, or Undo.` : `Not taken by the table: ${refused.message}. Tap Draw again.`);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [refused]);
+  useEffect(() => {
+    if (sending === null) return undefined;
+    const id = setTimeout(() => {
+      setSending(null);
+      setNotice("Your turn hasn't reached the table yet. Check the Wi-Fi, then tap Done again.");
+    }, 6_000);
+    return () => clearTimeout(id);
+  }, [sending]);
 
   /* ---------- Starting ---------- */
 
@@ -150,7 +180,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
 
   // Bots move on their own, one at a time, while the table is on screen.
   useEffect(() => {
-    if (online || !active || view !== "table" || !game || game.end || menu) return;
+    if (online || atTable || !active || view !== "table" || !game || game.end || menu) return;
     const seat = game.seats[game.turn]!;
     if (!seat.bot) return;
     const id = setTimeout(() => {
@@ -171,18 +201,24 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
     if (!game || !draft || !linked) return;
     haptic(15);
     clack("soft");
-    if (online) return table.act("draw");
+    if (online) {
+      awaiting.current = "draw";
+      return table.act("draw");
+    }
     finishTurn(game, drawTile(game), []);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game, draft, finishTurn, online, linked]);
 
   const done = () => {
-    if (!game || !draft || !linked) return;
+    if (!linked) return setNotice("Reconnecting to the table… your sets stay out until it's back.");
+    if (!game || !draft || sending !== null) return;
     try {
       const after = commitTurn(game, draft);
       if (online) {
         haptic([10, 40, 10]);
         clack("double");
+        setSending(Date.now());
+        awaiting.current = "turn";
         return table.act(encodeTurn(draft.table));
       }
       const played = game.seats[game.turn]!.rack.filter((t) => !draft.rack.some((u) => u.id === t.id)).map((t) => t.id);
@@ -196,19 +232,19 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
 
   // The turn clock: time up undoes the turn and draws a tile.
   useEffect(() => {
-    if (deadline === null || !active) return;
+    if (deadline === null || !active || atTable) return;
     const id = setInterval(() => setNow(Date.now()), 250);
     return () => clearInterval(id);
   }, [deadline, active]);
   useEffect(() => {
-    if (deadline !== null && now >= deadline && draft && game && !game.end) {
+    if (deadline !== null && now >= deadline && draft && game && !game.end && !atTable) {
       finishTurn(game, drawTile(game), []);
       setLastMove((m) => (m ? { ...m, text: `Time's up: ${game.seats[game.turn]!.name}'s turn was undone and a tile drawn.` } : m));
     }
   }, [now, deadline, draft, game, finishTurn]);
   // Away in the hall, the clock stops: coming back starts the turn's clock again.
   useEffect(() => {
-    if (active && draft && setup.timer > 0) setDeadline(Date.now() + setup.timer * 1000);
+    if (active && draft && setup.timer > 0 && !atTable) setDeadline(Date.now() + setup.timer * 1000);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);
 
@@ -226,7 +262,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   const [notice, setNotice] = useState<string | null>(null);
   useEffect(() => {
     if (!notice) return undefined;
-    const id = setTimeout(() => setNotice(null), 3500);
+    const id = setTimeout(() => setNotice(null), notice.length > 60 ? 8000 : 3500);
     return () => clearTimeout(id);
   }, [notice]);
   const tidy = () => {
@@ -296,13 +332,15 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
           onSort={sort}
           onUndo={() => game && setDraft(startDraft(game))}
           onTidy={tidy}
-          notice={notice}
+          notice={notice ?? (sending !== null ? "Sending your turn to the table…" : null)}
           onDraw={draw}
           onDone={done}
           onMenu={() => setMenu(true)}
+          onBubble={bubble.link?.onClick}
         />
       )}
 
+      {bubble.card}
       {game.end && <RoundEnd game={game} onNext={nextRoundNow} onSetup={online ? leaveTable : () => setView("setup")} onHall={online ? leaveTable : onExit} />}
 
       {menu && (
@@ -324,6 +362,17 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
             >
               Back to the Game Hall
             </PanelButton>
+            {bubble.link && (
+              <PanelButton
+                variant="pass"
+                onClick={() => {
+                  setMenu(false);
+                  bubble.link!.onClick();
+                }}
+              >
+                Float in a bubble
+              </PanelButton>
+            )}
             {!online && (
               <PanelButton
                 variant="pass"

@@ -64,5 +64,13 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
+    // A fourth for Rummy Tiles on the Wi-Fi (one host per relay, so each Wi-Fi test has its own).
+    {
+      command: "node e2e/tools/lan-relay.mjs 4183",
+      cwd: "..",
+      url: "http://127.0.0.1:4183/address",
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
   ],
 });

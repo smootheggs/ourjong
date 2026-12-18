@@ -20,6 +20,8 @@ export interface SeatNet<G> {
   readonly room: SeatStateMessage | null;
   /** The game as this seat sees it (null before the start). */
   readonly view: G | null;
+  /** The last move the host turned down during the game, and why (a new object each time). */
+  readonly refused: { readonly code: string; readonly message: string; readonly at: number } | null;
   join(code: string, name: string): void;
   leave(): void;
   settle(patch: { options?: Record<string, number>; players?: number }): void;
@@ -41,6 +43,7 @@ export function useSeatRoom<G>(adapter: SeatAdapter<G>, target: NetTarget | null
   const [joining, setJoining] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [room, setRoom] = useState<SeatStateMessage | null>(null);
+  const [refused, setRefused] = useState<SeatNet<G>["refused"]>(null);
   joiningRef.current = joining;
 
   useEffect(() => {
@@ -92,7 +95,11 @@ export function useSeatRoom<G>(adapter: SeatAdapter<G>, target: NetTarget | null
     });
     link.on("seat_error", (raw) => {
       const e = raw as { code: string; message: string };
-      if (e.code === "stale_action") return;
+      // A move the host turned down mid-game: the table says so, instead of the move vanishing.
+      if (!joiningRef.current && e.code !== "replaced") {
+        setRefused({ code: e.code, message: e.code === "stale_action" ? "The table moved on before your move arrived" : e.message, at: Date.now() });
+        if (e.code === "stale_action" || e.code === "illegal_action" || e.code === "game_not_started") return;
+      }
       if (joiningRef.current || e.code === "replaced") {
         sessionRef.current = null;
         saveSeat(key, null);
@@ -138,6 +145,7 @@ export function useSeatRoom<G>(adapter: SeatAdapter<G>, target: NetTarget | null
     error,
     room,
     view: room && room.started ? (room.view as G) : null,
+    refused,
     join,
     leave,
     settle: (patch) => emit("seat_settings", patch),

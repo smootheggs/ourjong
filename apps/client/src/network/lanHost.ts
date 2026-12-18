@@ -59,9 +59,13 @@ export const insideApp = (): boolean => typeof window !== "undefined" && window.
  */
 export const playTogetherAvailable = (): boolean => !insideApp() || canHostOnLan();
 
-/** The best address for guests: a home or office network first. */
+/**
+ * The best address for guests. The app lists the Wi-Fi's own address first (LanServer.addresses),
+ * so the order is kept among private addresses; Wi-Fi Direct's 192.168.49.x and anything public
+ * come last.
+ */
 export function pickAddress(addresses: readonly string[]): string | null {
-  const rank = (a: string) => (a.startsWith("192.168.") ? 0 : /^10\./.test(a) ? 1 : /^172\.(1[6-9]|2\d|3[01])\./.test(a) ? 2 : 3);
+  const rank = (a: string) => (a.startsWith("192.168.49.") ? 1 : /^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)/.test(a) ? 0 : 2);
   const usable = addresses.filter((a) => /^\d{1,3}(\.\d{1,3}){3}$/.test(a) && !a.startsWith("127."));
   return usable.sort((a, b) => rank(a) - rank(b))[0] ?? null;
 }

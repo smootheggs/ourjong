@@ -3,7 +3,7 @@ import type { CSSProperties, PointerEvent as ReactPointerEvent, ReactNode } from
 import { INITIAL_MELD, checkTurn, isOwnTile, locate, planRack } from "@ourjong/rummy";
 import type { Destination, Draft, RummyState, Tile } from "@ourjong/rummy";
 import { GLASS_BG, GOLD_DEEP, GOLD_GRADIENT, INK, INK_DIM, LINE, SANS } from "../ui/theme";
-import { QuickChat } from "../ui/QuickChat";
+import { QuickChat, ROUND_BUTTON } from "../ui/QuickChat";
 import type { FloatingEmoji } from "../ui/QuickChat";
 import { RummyCoin, RummyTile } from "./RummyTile";
 import type { TileMark } from "./RummyTile";
@@ -52,6 +52,7 @@ export function RummyTable({
   onDraw,
   onDone,
   onMenu,
+  onBubble,
   onEmoji,
   onEmojiDone,
 }: {
@@ -82,6 +83,8 @@ export function RummyTable({
   onDraw: () => void;
   onDone: () => void;
   onMenu: () => void;
+  /** Inside the app on Android: float the table in a bubble over other apps (absent elsewhere). */
+  onBubble?: () => void;
   onEmoji: (emoji: string) => void;
   onEmojiDone: (seat: number) => void;
 }) {
@@ -685,6 +688,21 @@ export function RummyTable({
           Pool {game.pool.length}
         </span>
         {remainingMs !== null && myTurn && <TimerRing remainingMs={remainingMs} totalMs={timerMs} />}
+        {onBubble && (
+          <button
+            type="button"
+            className="ojk-btn"
+            onClick={onBubble}
+            aria-label="Float the table in a bubble"
+            title="Bubble"
+            style={{ ...ROUND_BUTTON, flex: "none", width: layout === "side" ? 38 : 48, height: layout === "side" ? 38 : 48 }}
+          >
+            <svg viewBox="0 0 24 24" width="54%" height="54%" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+              <circle cx="10" cy="13" r="7" />
+              <circle cx="19" cy="5" r="2.5" />
+            </svg>
+          </button>
+        )}
         <QuickChat onEmoji={onEmoji} size={layout === "side" ? 38 : 48} />
       </div>
 

@@ -323,10 +323,21 @@ class LanServer(
         fun addresses(): List<String> = runCatching {
             NetworkInterface.getNetworkInterfaces().toList()
                 .filter { it.isUp && !it.isLoopback }
+                // The Wi-Fi itself first: a phone also has Wi-Fi Direct (p2p), mobile data and VPN
+                // addresses, and a guest given one of those waits for a connection that never comes.
+                .sortedBy { interfaceRank(it.name ?: "") }
                 .flatMap { it.inetAddresses.toList() }
                 .filterIsInstance<Inet4Address>()
                 .filter { !it.isLoopbackAddress && !it.isLinkLocalAddress }
                 .mapNotNull { it.hostAddress }
-        }.getOrDefault(emptyList())
+                }.getOrDefault(emptyList())
+
+        /** wlan0 before a hotspot or Ethernet, and those before p2p, mobile data and VPN tunnels. */
+        fun interfaceRank(name: String): Int = when {
+            name.startsWith("wlan") -> 0
+            name.startsWith("swlan") || name.startsWith("ap") || name.startsWith("eth") -> 1
+            name.startsWith("p2p") || name.startsWith("rmnet") || name.startsWith("ccmni") || name.startsWith("tun") || name.startsWith("ppp") -> 3
+            else -> 2
+        }
     }
 }
