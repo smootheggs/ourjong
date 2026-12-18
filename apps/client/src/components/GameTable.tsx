@@ -3061,6 +3061,12 @@ ${OVERLAY_CSS}
 .ourjong-stage[data-hand="16"] {
   --t: max(16px, min(calc(100cqw / 19.5), calc(100cqh / 18.5)));
 }
+/* Tall, narrow screens (a phone upright, a foldable's cover screen): fourteen tiles in one row
+   would be tiny, so YOUR hand takes two rows of tiles about twice as big. */
+@container (max-aspect-ratio: 3/5) and (max-width: 640px) {
+  .ourjong-stage { --tm: max(18px, min(calc(100cqw / 8.8), calc(100cqh / 16))); }
+  .ourjong-stage[data-hand="16"] { --tm: max(18px, min(calc(100cqw / 9.8), calc(100cqh / 16))); }
+}
 /* Five melds and up to eight flowers can outgrow one line: let the track wrap and grow. */
 .ourjong-stage[data-hand="16"] .ourjong-melds {
   flex-wrap: wrap !important;

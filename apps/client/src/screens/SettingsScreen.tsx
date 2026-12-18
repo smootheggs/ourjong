@@ -6,6 +6,9 @@ import { Glass, GlassButton, Row, Screen, ScreenHeader, SectionLabel, Segmented,
 import { COIN_GRADIENT, GOLD_DEEP, GOLD_GRADIENT, INK, INK_DIM, LINE } from "../ui/theme";
 import { COMPACT_QUERY, useMedia } from "../ui/useMedia";
 import { useEffect, useState } from "react";
+import { DOWNLOAD_URL, checkForUpdate, inApp, useUpdate } from "../update";
+import type { UpdateInfo } from "../update";
+import { QrCode } from "../ui/QrCode";
 
 /**
  * Settings and About (mockup: "Out of dev · phone: Settings and About"). Everything here is
@@ -39,10 +42,12 @@ export function SettingsScreen({ onBack }: { onBack: () => void }) {
           </span>
         </div>
         <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM }}>
-          Plays with no connection. Play Together uses your Wi-Fi (or a game server you set up), so the app may use the network; it asks for nothing else. Updates arrive through Obtainium from the
-          project's GitHub releases.
+          Plays with no connection. Play Together uses your Wi-Fi (or a game server you set up), so the app may use the network; it asks for nothing else. In the app, SlothLynx looks for a newer
+          version once a day on the project's GitHub releases.
         </span>
       </Glass>
+      <UpdateCard />
+      <ShareCard />
     </>
   );
   const look = (
@@ -302,3 +307,75 @@ function ServerField({ value }: { value: string }) {
     </Glass>
   );
 }
+
+/** Is there a newer version? The app checks once a day by itself; this checks now. */
+function UpdateCard() {
+  const daily = useUpdate();
+  const [now, setNow] = useState<UpdateInfo | null | "checking" | "failed">(null);
+  const info = now && typeof now === "object" ? now : daily;
+  if (!inApp())
+    return (
+      <Glass label="Updates" style={{ padding: "12px 16px" }}>
+        <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM }}>This website is always the newest version. For the Android app, scan the code below.</span>
+      </Glass>
+    );
+  const check = () => {
+    setNow("checking");
+    void checkForUpdate().then((r) => setNow(r ?? "failed"));
+  };
+  return (
+    <Glass label="Updates" style={{ padding: "12px 16px", display: "flex", flexDirection: "column", gap: 10 }}>
+      <span role="status" style={{ fontSize: 14, lineHeight: 1.45 }}>
+        {now === "checking"
+          ? "Checking GitHub for a newer version…"
+          : now === "failed"
+            ? "Couldn't reach GitHub. Check the connection and try again."
+            : info?.newer
+              ? `SlothLynx ${info.latest} is out (you have ${__APP_VERSION__}).`
+              : info
+                ? `You have the newest version (${__APP_VERSION__}).`
+                : `You have ${__APP_VERSION__}.`}
+      </span>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+        {info?.newer && (
+          <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" style={{ ...linkButton, background: GOLD_GRADIENT, color: "#2a1a08" }}>
+            Download {info.latest}
+          </a>
+        )}
+        <GlassButton onClick={check} disabled={now === "checking"}>
+          Check now
+        </GlassButton>
+      </div>
+      {info?.newer && <span style={{ fontSize: 12, lineHeight: 1.45, color: INK_DIM }}>The browser downloads it; open the file to install it over this one. Your games and settings stay.</span>}
+    </Glass>
+  );
+}
+
+/** A QR code for the newest Android app, for someone at the table who wants it too. */
+function ShareCard() {
+  return (
+    <Glass label="Share SlothLynx" style={{ padding: 14, display: "flex", alignItems: "center", gap: 14 }}>
+      <div style={{ background: "#fff", padding: 8, borderRadius: 12, flex: "none", lineHeight: 0 }}>
+        <QrCode text={DOWNLOAD_URL} size={132} label="QR code to download the SlothLynx Android app" />
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 6, minWidth: 0 }}>
+        <span style={{ fontSize: 15, fontWeight: 700 }}>Get the Android app</span>
+        <span style={{ fontSize: 13, lineHeight: 1.45, color: INK_DIM }}>Scan with a phone camera to download the newest version. Android asks once to allow installing from the browser.</span>
+        <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: "var(--th-gold-soft, #ffe3a1)", overflowWrap: "anywhere" }}>
+          {DOWNLOAD_URL.replace(/^https:\/\//, "")}
+        </a>
+      </div>
+    </Glass>
+  );
+}
+
+const linkButton = {
+  minHeight: 40,
+  padding: "0 16px",
+  borderRadius: 999,
+  display: "inline-flex",
+  alignItems: "center",
+  fontSize: 14,
+  fontWeight: 700,
+  textDecoration: "none",
+} as const;

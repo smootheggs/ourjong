@@ -95,3 +95,19 @@ Every push to `main` builds the APK on GitHub Actions (`.github/workflows/androi
 the `SLOTH_KEYSTORE_B64` and `SLOTH_KEYSTORE_PASSWORD` secrets set, the build is signed with your
 key and published as a release (`ourjong-v<version>`) for Obtainium; without them CI makes the
 debug build (SlothLynx Dev) and publishes nothing.
+
+## Getting the app and updates
+
+Anyone can install the newest signed APK from
+`https://github.com/smootheggs/ourjong/releases/latest/download/SlothLynx.apk` (the repo must be
+public). Settings › About shows a QR code to that link, so someone at the table can scan it from
+your screen. The app asks GitHub's releases once a day (and on "Check now" in About) whether a
+newer version is out; if so, the hall shows "Update to …" and About a download link, which opens
+in the browser, so Obtainium is optional. The web version is always the newest and doesn't check.
+
+## Foldables
+
+The Galaxy Z Fold screens are tested: the cover screen (about 360×840 CSS px) and the inner screen
+both ways (984×1092 and 1092×984), in `e2e/tests/fold.spec.ts`. On the cover, your mahjong hand
+takes two rows of bigger tiles. The app ignores the phone's font-size setting, since the tables
+size their text to the screen themselves.

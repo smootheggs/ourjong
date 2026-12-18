@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { DOWNLOAD_URL, useUpdate } from "../update";
 import type { CSSProperties, ReactNode } from "react";
 import { planGrid } from "../hall/layout";
 import type { TileStyle } from "../hall/layout";
@@ -30,6 +31,7 @@ export function HallScreen({
   resumes: readonly { id: AreaId; title: string; detail: string; onResume: () => void; onEnd?: () => void }[];
 }) {
   const compact = useMedia(COMPACT_QUERY);
+  const update = useUpdate();
   // A phone on its side: the header, rooms and Settings share one line.
   const short = useMedia("(max-height: 599px) and (min-width: 560px)");
   // A small phone: the shelf and Game Night's door slim down to leave the tables room.
@@ -182,6 +184,11 @@ export function HallScreen({
           <nav aria-label="More" style={{ display: "flex", justifyContent: "center", alignItems: "center", gap: 14, flex: "none" }}>
             <TextButton onClick={onSettings}>Settings</TextButton>
             <span style={{ fontSize: 12, color: "rgba(var(--th-ink-rgb, 244,239,224), 0.55)" }}>SlothLynx {__APP_VERSION__}</span>
+            {update?.newer && (
+              <a href={DOWNLOAD_URL} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, fontWeight: 700, color: "var(--th-gold-soft, #ffe3a1)", textDecoration: "none" }}>
+                Update to {update.latest} ▸
+              </a>
+            )}
           </nav>
         )}
       </div>
@@ -394,9 +401,27 @@ const glass: CSSProperties = {
 
 /** One table's tile, in the style the planner chose. */
 function GameCard({ game, onOpen, style, coin }: { game: HallGame; onOpen: () => void; style: TileStyle; coin: number }) {
-  const name = (size: number, align: "center" | "left") => (
-    <span style={{ fontSize: size, fontWeight: 700, lineHeight: 1.15, maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textAlign: align }}>{game.name}</span>
-  );
+  // A centred name shrinks to its tile's width (a narrow cover screen) rather than being cut off.
+  const name = (size: number, align: "center" | "left") =>
+    align === "center" ? (
+      <span style={{ containerType: "inline-size", width: "100%", display: "block", textAlign: "center" }}>
+        <span
+          style={{
+            display: "block",
+            fontSize: `min(${size}px, ${Math.floor(170 / Math.max(6, game.name.length))}cqi)`,
+            fontWeight: 700,
+            lineHeight: 1.15,
+            whiteSpace: "nowrap",
+            overflow: "hidden",
+            textOverflow: "ellipsis",
+          }}
+        >
+          {game.name}
+        </span>
+      </span>
+    ) : (
+      <span style={{ fontSize: size, fontWeight: 700, lineHeight: 1.15, maxWidth: "100%", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", textAlign: align }}>{game.name}</span>
+    );
   const native = (size: number) => (
     <span style={{ fontFamily: SERIF, fontSize: size, color: GOLD_DEEP, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: "100%" }}>{game.native}</span>
   );

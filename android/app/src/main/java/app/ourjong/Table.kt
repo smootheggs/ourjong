@@ -1,10 +1,13 @@
 package app.ourjong
 
 import android.annotation.SuppressLint
+import android.content.ActivityNotFoundException
 import android.content.Context
+import android.content.Intent
 import android.content.MutableContextWrapper
 import android.content.res.Configuration
 import android.graphics.Color
+import android.net.Uri
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Handler
@@ -152,12 +155,27 @@ object Table {
                 allowContentAccess = false
                 setSupportMultipleWindows(false)
                 setGeolocationEnabled(false)
+                // The game sizes its tiles, cards and text to the screen itself. Left to follow the
+                // phone's font size, a large setting would blow up the text inside boxes measured
+                // for it, which breaks layouts on both screens of a foldable.
+                textZoom = 100
             }
             webViewClient = object : WebViewClient() {
-                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                    if (request.url.host == HOST) loader.shouldInterceptRequest(request.url) else blocked()
+                // The game's own files come from the APK. One outside address is let through: the
+                // project's GitHub releases, asked once a day whether a newer version is out.
+                override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = when {
+                    request.url.host == HOST -> loader.shouldInterceptRequest(request.url)
+                    isReleaseCheck(request) -> null
+                    else -> blocked()
+                }
 
-                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean = request.url.host != HOST
+                // The page never leaves the APK. A download link (the newest SlothLynx on GitHub)
+                // opens in the phone's browser, which downloads it; other links go nowhere.
+                override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                    if (request.url.host == HOST) return false
+                    if (isDownload(request.url)) openInBrowser(request.url)
+                    return true
+                }
 
                 // A fresh page doesn't know the safe areas yet: tell it again.
                 override fun onPageFinished(view: WebView, url: String) = pushSafeArea()
@@ -188,6 +206,23 @@ object Table {
     }
 
     /** Anything outside the game gets an empty answer instead of a network request. */
+    private const val REPO = "/repos/smootheggs/ourjong/releases/latest"
+
+    private fun isReleaseCheck(request: WebResourceRequest) =
+        request.method == "GET" && request.url.scheme == "https" && request.url.host == "api.github.com" && request.url.path == REPO
+
+    private fun isDownload(url: Uri) =
+        url.scheme == "https" && url.host == "github.com" && (url.path ?: "").startsWith("/smootheggs/ourjong/releases")
+
+    private fun openInBrowser(url: Uri) {
+        val host = host ?: return
+        try {
+            host.activity.startActivity(Intent(Intent.ACTION_VIEW, url).addCategory(Intent.CATEGORY_BROWSABLE))
+        } catch (_: ActivityNotFoundException) {
+            // No browser on the phone: nothing to open it with.
+        }
+    }
+
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 
     /** Calls window.<target>.event(kind, id, text) in the page, in order, on the UI thread. */

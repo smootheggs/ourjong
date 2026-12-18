@@ -375,9 +375,10 @@ const MENU_CSS = `
 /* On a narrow phone a long track (four clocks, three sizes) shrinks its pills rather than overflow. */
 @media (max-width: 420px) { .ojm-menu [role="radiogroup"] > button { padding: 0 10px !important; font-size: 0.8rem !important; } }
 @media (prefers-reduced-motion: reduce) { .ojm-head > *, .ojm-rest > *, .ojm-rings { animation: none; } }
-/* Phones (and short landscape screens): the same menu, packed tighter so it fits without
-   scrolling. Hints step aside first (each choice still carries its hint as a tooltip). */
-@media (max-width: 599px), (max-height: 820px) {
+/* Phones, short landscape screens and a foldable's inner screen (about 1000 × 1100, either way
+   up): the same menu, packed tighter so it fits without scrolling. Hints step aside first (each
+   choice still carries its hint as a tooltip). */
+@media (max-width: 599px), (max-height: 1120px) {
   .ojm-body { gap: 6px !important; }
   .ojm-menu .ojm-coin, .ojm-menu .rt-coin-menu { width: 56px !important; height: 56px !important; font-size: 1.8rem !important; }
   .ojm-title { margin-top: 0 !important; font-size: clamp(1.7rem, 7.2vmin, 2.6rem) !important; }
