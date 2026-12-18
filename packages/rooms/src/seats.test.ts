@@ -1,0 +1,89 @@
+import { describe, expect, it } from "vitest";
+import { ALL_SEATS, big2Seats } from "@ourjong/seats";
+import type { Big2Game } from "@ourjong/seats";
+import { RoomError, RoomManager } from "./room.ts";
+import { SeatRooms, seatView } from "./seats.ts";
+import { WireGateway } from "./gateway.ts";
+import { decodeFrame, encodeFrame } from "./frames.ts";
+
+const codeOf = (fn: () => unknown) => {
+  try {
+    fn();
+  } catch (e) {
+    return e instanceof RoomError ? e.code : "other";
+  }
+  return "ok";
+};
+
+describe("SeatRooms", () => {
+  it("seats people, fills the rest with bots on Start, and only the host starts", () => {
+    let now = 0;
+    const rooms = new SeatRooms(ALL_SEATS, { now: () => now, botDelayMs: 0 });
+    rooms.join("CARD", "big2", { socketId: "h", name: "Ana" });
+    rooms.join("CARD", "big2", { socketId: "g", name: "Ben" });
+    expect(codeOf(() => rooms.start("g"))).toBe("forbidden_action");
+    rooms.settle("h", { options: { deals: 4, level: 1 } });
+    rooms.start("h");
+    const room = rooms.getRoom("CARD")!;
+    expect(room.seats.map((s) => !!s.bot)).toEqual([false, false, true, true]);
+    expect(codeOf(() => rooms.join("CARD", "big2", { socketId: "x" }))).toBe("room_full");
+    // Each player's view: own hand first, the others face down.
+    const g = room.game as Big2Game;
+    const v = seatView(room, big2Seats as never, 1, now);
+    expect((v.view as Big2Game).deal.hands[0]).toEqual(g.deal.hands[1]);
+    expect(v.seats[0]!.name).toBe("Ben");
+  });
+
+  it("people and bots play a whole deal; moves out of turn and stale moves are refused", () => {
+    let now = 0;
+    const rooms = new SeatRooms(ALL_SEATS, { now: () => now, botDelayMs: 0 });
+    rooms.join("CARD", "big2", { socketId: "h" });
+    rooms.settle("h", { options: { deals: 4, level: 1 } });
+    rooms.start("h");
+    const room = rooms.getRoom("CARD")!;
+    expect(codeOf(() => rooms.act("h", room.seq + 1, "pass"))).toBe("stale_action");
+    expect(codeOf(() => rooms.act("h", room.seq, "~next"))).toBe("bad_payload");
+    for (let i = 0; i < 500 && (room.game as Big2Game).deal.winner === null; i++) {
+      const g = room.game as Big2Game;
+      if (g.deal.turn === 0) {
+        const action = big2Seats.bot(g, 0, 1, Math.random)!;
+        rooms.act("h", room.seq, action);
+      } else {
+        now += 1;
+        rooms.tick();
+      }
+    }
+    expect((room.game as Big2Game).deal.winner).not.toBeNull();
+    rooms.act("h", room.seq, "next");
+    expect((room.game as Big2Game).dealNo).toBe(2);
+  });
+
+  it("leaving mid-game hands the seat to a bot; snapshots carry the game over", () => {
+    const rooms = new SeatRooms(ALL_SEATS, { botDelayMs: 0 });
+    rooms.join("CARD", "big2", { socketId: "h" });
+    rooms.join("CARD", "big2", { socketId: "g" });
+    rooms.start("h");
+    rooms.detach("g", true);
+    expect(rooms.getRoom("CARD")!.seats[1]!.bot).toBe(true);
+    const saved = JSON.parse(JSON.stringify(rooms.snapshot()));
+    const again = new SeatRooms(ALL_SEATS);
+    expect(again.restore(saved)).toBe(1);
+    expect(again.getRoom("CARD")!.game).toEqual(rooms.getRoom("CARD")!.game);
+  });
+});
+
+describe("seat rooms through the wire", () => {
+  it("a player joins and starts with three bots over frames", () => {
+    const gw = new WireGateway(new RoomManager(), { seats: ALL_SEATS, idleBeforeJoinMs: 0 });
+    const sent: string[] = [];
+    const id = gw.open({ send: (t) => sent.push(t), close: () => {} }, "a")!;
+    gw.message(id, encodeFrame("seat_join", { code: "BIGT", game: "big2", name: "Ana" }));
+    gw.message(id, encodeFrame("seat_start", {}));
+    const states = sent.map((t) => decodeFrame(t)).filter((f) => f?.e === "seat_state");
+    const last = states.at(-1)!.d as { started: boolean; seats: { bot: boolean }[]; view: Big2Game };
+    expect(last.started).toBe(true);
+    expect(last.seats.filter((s) => s.bot)).toHaveLength(3);
+    expect(last.view.deal.hands[0]!.every((c) => c.id >= 0)).toBe(true);
+    expect(last.view.deal.hands[1]!.every((c) => c.id < 0)).toBe(true);
+  });
+});

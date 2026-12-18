@@ -1,0 +1,16 @@
+{
+  "name": "@ourjong/seats",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "main": "src/index.ts",
+  "sideEffects": false,
+  "description": "The tables with hidden hands over a network (card games, tiles, dice): one adapter per game that the room host runs, with what each seat may see (its own hand, others' as backs), turned so each player sits at the bottom, and bots for empty seats.",
+  "scripts": {
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@ourjong/cards": "*",
+    "@ourjong/cardgames": "*"
+  }
+}

@@ -11,9 +11,12 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { CardFan } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { BIG2_DEALS, big2Seats } from "@ourjong/seats";
+import { useSeatPlay } from "../ui/seats/together";
+import { RECONNECTING } from "../ui/duel/together";
 
 const GLYPH = "鋤";
-const NAMES = ["You", "West", "North", "East"];
+const LOCAL_NAMES = ["You", "West", "North", "East"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 
 interface Game {
@@ -33,7 +36,17 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<big2.Big2Level>(() => getSettings().botLevel as big2.Big2Level);
   const [deals, setDeals] = useState(8);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const play = useSeatPlay(big2Seats, {
+    title: "Big 2",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Deals" value={o.deals ?? 8} onChange={(n) => set({ deals: n })} options={BIG2_DEALS.map((n) => ({ value: n, label: `${n} deals` }))} />,
+    summary: (o) => `${o.deals ?? 8} deals`,
+  });
+  const online = play.online;
+  const game: Game | null = online ? play.together.view : localGame;
+  const NAMES = online ? play.together.names : LOCAL_NAMES;
+  const linked = !online || play.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [rules, setRules] = useState(false);
@@ -41,13 +54,18 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
   const over = game ? game.dealNo >= game.deals && game.deal.winner !== null : false;
-  useEffect(() => onResumable?.(game !== null && !over), [game, over, onResumable]);
+  const localOver = localGame ? localGame.dealNo >= localGame.deals && localGame.deal.winner !== null : false;
+  useEffect(() => onResumable?.((localGame !== null && !localOver) || online), [localGame, localOver, online, onResumable]);
+  // A table across devices opens straight on the cards; leaving goes back to the menu.
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   // The bots play in turn, a moment apart.
   const turn = game?.deal.turn ?? 0;
   const winner = game?.deal.winner ?? null;
   useEffect(() => {
-    if (!active || view !== "table" || !game || winner !== null || turn === 0) return;
+    if (online || !active || view !== "table" || !game || winner !== null || turn === 0) return;
     const id = setTimeout(() => {
       setGame((g) => {
         if (!g || g.deal.winner !== null || g.deal.turn === 0) return g;
@@ -66,7 +84,13 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
   }, [winner]);
 
   if (!active) return null;
+  if (play.lobby) return play.lobby;
 
+  const leaveTable = () => {
+    play.leave();
+    setPicked(new Set());
+    setView("setup");
+  };
   const start = () => {
     setGame({ deal: big2.dealBig2(rng), totals: [0, 0, 0, 0], dealNo: 1, deals, level, lastScores: null });
     setPicked(new Set());
@@ -74,25 +98,30 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
     setView("table");
   };
 
-  if (view === "setup" || !game) {
+  if ((view === "setup" && !online) || !game) {
     return (
       <>
         <GameMenu
           label="Big 2"
           glyph={GLYPH}
           title="Big 2"
-          tagline={`${deals} deals against three bots`}
-          primary={<MenuChoice<number> label="Deals" showLabel={false} value={deals} onChange={setDeals} options={[4, 8, 12].map((n) => ({ value: n, label: `${n} deals` }))} />}
+          tagline={play.mode === "together" ? "Four seats across devices; bots fill the rest" : `${deals} deals against three bots`}
+          primary={play.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !over ? () => setView("table") : null}
+          onStart={play.mode === "together" ? play.openLobby : start}
+          onResume={localGame && !localOver && play.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<big2.Big2Level> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {play.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Deals" value={deals} onChange={setDeals} options={BIG2_DEALS.map((n) => ({ value: n, label: `${n} deals` }))} />
+              <MenuChoice<big2.Big2Level> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How Big 2 plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -117,7 +146,7 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
   const mine = d.hands[0]!;
   const chosen = mine.filter((c) => picked.has(c.id));
   const legal = d.turn === 0 && d.winner === null ? big2.canPlay(d, chosen) : null;
-  const yourTurn = d.turn === 0 && d.winner === null;
+  const yourTurn = d.turn === 0 && d.winner === null && linked;
   const toggle = (c: SuitCard) => {
     if (d.winner !== null) return;
     setPicked((now) => {
@@ -128,15 +157,17 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
     clack("soft");
   };
   const playNow = () => {
-    if (!legal) return;
-    setGame((g) => (g ? finish({ ...g, deal: big2.playCards(g.deal, chosen) }) : g));
+    if (!legal || !linked) return;
+    if (online) play.act(`play ${chosen.map((c) => c.id).join(" ")}`);
+    else setGame((g) => (g ? finish({ ...g, deal: big2.playCards(g.deal, chosen) }) : g));
     setPicked(new Set());
     setNote(null);
     clack("place");
     haptic(8);
   };
   const passNow = () => {
-    setGame((g) => (g ? finish({ ...g, deal: big2.pass(g.deal) }) : g));
+    if (online) play.act("pass");
+    else setGame((g) => (g ? finish({ ...g, deal: big2.pass(g.deal) }) : g));
     setPicked(new Set());
     setNote(null);
   };
@@ -160,6 +191,7 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
     return null;
   };
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (d.winner !== null) return `${NAMES[d.winner]} ${d.winner === 0 ? "go" : "goes"} out!`;
     if (d.firstPlay && yourTurn) return "Lead with the 3♦ in your play.";
     if (!d.current) return `${NAMES[d.turn]} ${d.turn === 0 ? "lead" : "leads"}: anything goes.`;
@@ -197,26 +229,36 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
                 <TableButton onClick={passNow} disabled={!yourTurn || !big2.canPass(d)}>
                   Pass
                 </TableButton>
-                <TableButton onClick={hint} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!online && (
+                  <TableButton onClick={hint} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 <TableButton gold onClick={playNow} disabled={!legal}>
                   Play
                 </TableButton>
               </ButtonRow>
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Big 2"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Big 2 menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Big 2 menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[1, 2, 3].map((s) => (
                 <OppChip
                   key={s}
@@ -234,7 +276,7 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
               you={
                 <SeatBar
                   icon={<CardSeatIcon back={cardBack} />}
-                  name="You"
+                  name={online ? (play.together.net.room?.seats[0]?.name ?? "You") : "You"}
                   sub={`${mine.length} cards · ${game.totals[0]! >= 0 ? "+" : ""}${game.totals[0]} · deal ${game.dealNo} of ${game.deals}`}
                   active={yourTurn}
                 />
@@ -247,15 +289,22 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
         <Panel
           label={over ? "Game over" : "Deal over"}
           glyph={GLYPH}
-          title={over ? finalTitle(game.totals) : `${NAMES[d.winner]} ${d.winner === 0 ? "go" : "goes"} out`}
+          title={over ? finalTitle(game.totals, NAMES) : `${NAMES[d.winner]} ${d.winner === 0 ? "go" : "goes"} out`}
           subtitle={game.lastScores.map((s, i) => `${NAMES[i]} ${s >= 0 ? "+" : ""}${s}`).join(" · ")}
           actions={
             over ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={play.together.net.again} disabled={!play.together.isHost}>
+                  {play.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, deal: big2.dealBig2(rng), dealNo: g.dealNo + 1, lastScores: null } : g));
+                  if (online) play.act("next");
+                  else setGame((g) => (g ? { ...g, deal: big2.dealBig2(rng), dealNo: g.dealNo + 1, lastScores: null } : g));
                   setPicked(new Set());
                 }}
               >
@@ -266,8 +315,14 @@ export function Big2App({ active, onExit, onResumable }: { active: boolean; onEx
         >
           <p style={{ margin: "0 0 8px", textAlign: "center" }}>Totals: {game.totals.map((s, i) => `${NAMES[i]} ${s >= 0 ? "+" : ""}${s}`).join(" · ")}</p>
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}
@@ -283,8 +338,8 @@ function finish(g: Game): Game {
   return { ...g, totals: g.totals.map((t, i) => t + scores[i]!), lastScores: scores };
 }
 
-function finalTitle(totals: readonly number[]): string {
+function finalTitle(totals: readonly number[], names: readonly string[]): string {
   const best = Math.max(...totals);
-  const winners = totals.map((t, i) => (t === best ? NAMES[i] : null)).filter(Boolean);
+  const winners = totals.map((t, i) => (t === best ? names[i] : null)).filter(Boolean);
   return winners.length > 1 ? `A tie: ${winners.join(" and ")}` : winners[0] === "You" ? "You win!" : `${winners[0]} wins`;
 }

@@ -16,7 +16,8 @@
     "@ourjong/rooms": "*",
     "express": "^4.21.2",
     "ws": "^8.23.3",
-    "@ourjong/duels": "*"
+    "@ourjong/duels": "*",
+    "@ourjong/seats": "*"
   },
   "devDependencies": {
     "@types/express": "^4.17.21",

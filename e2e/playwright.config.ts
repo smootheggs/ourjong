@@ -56,5 +56,13 @@ export default defineConfig({
       reuseExistingServer: !process.env.CI,
       timeout: 60_000,
     },
+    // A third for the card tables' Wi-Fi test.
+    {
+      command: "node e2e/tools/lan-relay.mjs 4182",
+      cwd: "..",
+      url: "http://127.0.0.1:4182/address",
+      reuseExistingServer: !process.env.CI,
+      timeout: 60_000,
+    },
   ],
 });

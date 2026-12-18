@@ -1,0 +1,158 @@
+import { expect, test } from "@playwright/test";
+import type { Browser, Page } from "@playwright/test";
+import { openTable } from "./hall";
+
+// Play Together for the tables with hidden hands (2.13): each device sees its own cards, the
+// others face down; empty seats get the host's bots. Online through the game server (port 3101)
+// and on the Wi-Fi through the stand-in for the app (tools/lan-relay.mjs, port 4182).
+
+test.describe.configure({ mode: "serial" });
+
+const SERVER = "http://127.0.0.1:3101";
+const RELAY = 4182;
+const randomCode = () => `${"QRSTUVWXYZ"[Math.floor(Math.random() * 10)]}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}C`;
+
+async function player(browser: Browser, name: string, table: string, size = { width: 1280, height: 800 }): Promise<Page> {
+  const context = await browser.newContext({ viewport: size, hasTouch: true });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  await page.addInitScript((url) => localStorage.setItem("ourjong.settings.v1", JSON.stringify({ sound: false, serverUrl: url })), SERVER);
+  await page.goto("/");
+  await openTable(page, table);
+  await page.getByRole("radio", { name: "Play Together" }).click();
+  await page.getByRole("button", { name: "Start Game" }).click();
+  await expect(page.getByRole("heading", { name: "Play together" })).toBeVisible();
+  await page.getByRole("textbox", { name: "Your name" }).fill(name);
+  return page;
+}
+
+async function sitOnline(page: Page, code: string): Promise<void> {
+  await page.getByRole("textbox", { name: "Room code" }).fill(code);
+  await page.getByRole("button", { name: "Join room" }).click();
+  await expect(page.getByRole("region", { name: "Seats" })).toContainText("(you)");
+}
+
+const hand = (page: Page) => page.getByRole("group", { name: "Your hand" }).getByRole("button");
+const status = (page: Page) => page.getByRole("region", { name: "Table" });
+
+/** One move by whoever of `pages` is to act in Big 2: lead the 3♦, or pass. Returns who moved. */
+async function big2Step(pages: Page[]): Promise<number> {
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i]!;
+    const text = (await status(page).textContent()) ?? "";
+    if (/Lead with the 3♦/.test(text)) {
+      await hand(page)
+        .and(page.getByRole("button", { name: /Three of Diamonds/i }))
+        .click({ position: { x: 6, y: 30 } });
+      await page.getByRole("button", { name: "Play", exact: true }).click();
+      return i;
+    }
+    if (/Beat it or pass/.test(text) && (await page.getByRole("button", { name: "Pass" }).isEnabled())) {
+      await page.getByRole("button", { name: "Pass" }).click();
+      return i;
+    }
+  }
+  return -1;
+}
+
+test("big 2 online: two people and two bots; each sees only their own cards, and moves cross", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  test.setTimeout(90_000);
+  const code = randomCode();
+  const ana = await player(browser, "Ana", "Big 2");
+  await sitOnline(ana, code);
+  const ben = await player(browser, "Ben", "Big 2", { width: 412, height: 915 });
+  await sitOnline(ben, code);
+  await expect(ana.getByRole("region", { name: "Seats" })).toContainText("Ben");
+  await expect(ana.getByRole("region", { name: "Seats" })).toContainText("Open · a bot plays if no one sits");
+  await ana.getByRole("radiogroup", { name: "Deals" }).getByRole("radio", { name: "4 deals" }).click();
+  await expect(ben.getByText("4 deals")).toBeVisible();
+  await ana.getByRole("button", { name: "Start · 2 bots" }).click();
+
+  await expect(hand(ana)).toHaveCount(13);
+  await expect(hand(ben)).toHaveCount(13);
+  // Each sees the other by name, with thirteen cards face down; no coach across devices.
+  await expect(ana.getByText("Ben", { exact: true })).toBeVisible();
+  await expect(ben.getByText("Ana", { exact: true })).toBeVisible();
+  await expect(ana.getByRole("button", { name: "Coach" })).toHaveCount(0);
+  const anaCards = await hand(ana).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  const benCards = await hand(ben).evaluateAll((els) => els.map((e) => e.getAttribute("aria-label")));
+  expect(anaCards.filter((c) => benCards.includes(c))).toEqual([]);
+
+  // Play on until both people have moved; every move shows on the other device.
+  const moved = new Set<number>();
+  for (let k = 0; k < 80 && moved.size < 2; k++) {
+    const who = await big2Step([ana, ben]);
+    if (who >= 0) {
+      moved.add(who);
+      const other = who === 0 ? ben : ana;
+      await expect(other.getByText(new RegExp(`${who === 0 ? "Ana" : "Ben"} played|${who === 0 ? "Ana" : "Ben"} · single|passed`)).first()).toBeVisible();
+    }
+    await ana.waitForTimeout(300);
+  }
+  expect(moved.size).toBe(2);
+
+  // Ben leaves: a bot plays his seat, and Ana's table goes on.
+  await ben.getByRole("button", { name: "Leave table" }).click();
+  await expect(ben.getByRole("button", { name: "Start Game" })).toBeVisible();
+  await expect(status(ana)).not.toContainText("Reconnecting");
+  await ana.context().close();
+  await ben.context().close();
+});
+
+test("big 2 on the Wi-Fi: the tablet hosts, a phone scans in, the cards are dealt to both", async ({ browser, baseURL }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  const { address } = (await (await fetch(`http://127.0.0.1:${RELAY}/address`)).json()) as { address: string };
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 } });
+  await context.addInitScript(
+    ({ port, address }) => {
+      const ws = new WebSocket(`ws://127.0.0.1:${port}/host`);
+      const queue: string[] = [];
+      const send = (frame: unknown) => (ws.readyState === 1 ? ws.send(JSON.stringify(frame)) : queue.push(JSON.stringify(frame)));
+      ws.onopen = () => queue.splice(0).forEach((f) => ws.send(f));
+      ws.onmessage = (e) => {
+        const f = JSON.parse(String(e.data)) as { t: string; id: number; text?: string };
+        (window as unknown as { __slothLynxLan?: { event: (k: string, id: number, t?: string) => void } }).__slothLynxLan?.event(f.t, f.id, f.text);
+      };
+      (window as unknown as Record<string, unknown>).SlothLynxLan = {
+        start: () => JSON.stringify({ ok: true, addresses: [address], port }),
+        stop: () => send({ t: "stop" }),
+        send: (id: number, text: string) => send({ t: "send", id, text }),
+        close: (id: number) => send({ t: "close", id }),
+        announceGame: (code: string, name: string, game: string) => ((window as unknown as Record<string, unknown>).__announced = { code, name, game }),
+      };
+      localStorage.setItem("ourjong.settings.v1", JSON.stringify({ sound: false }));
+    },
+    { port: RELAY, address },
+  );
+  const host = await context.newPage();
+  host.on("pageerror", (error) => {
+    throw error;
+  });
+  await host.goto(baseURL!);
+  await openTable(host, "Big 2");
+  await host.getByRole("radio", { name: "Play Together" }).click();
+  await host.getByRole("button", { name: "Start Game" }).click();
+  await host.getByRole("textbox", { name: "Your name" }).fill("Mei");
+  await host.getByRole("button", { name: "Host a table" }).click();
+  const qr = host.getByRole("img", { name: /QR code to join table [A-Z]{4}/ });
+  await expect(qr).toBeVisible();
+  const code = /table ([A-Z]{4})/.exec((await qr.getAttribute("aria-label")) ?? "")![1]!;
+  await expect(host.getByText(`${address}:${RELAY}/?table=${code}&game=big2`)).toBeVisible();
+  await expect.poll(() => host.evaluate(() => (window as unknown as { __announced?: { game: string } }).__announced?.game)).toBe("big2");
+
+  const phone = await (await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true })).newPage();
+  phone.on("pageerror", (error) => {
+    throw error;
+  });
+  await phone.goto(`http://127.0.0.1:${RELAY}/?table=${code}&game=big2`);
+  await phone.getByRole("textbox", { name: "Your name" }).fill("Kai");
+  await phone.getByRole("button", { name: `Join table ${code}` }).click();
+  await expect(phone.getByRole("region", { name: "Seats" })).toContainText("Kai (you)");
+  await host.getByRole("button", { name: "Start · 2 bots" }).click();
+  await expect(hand(host)).toHaveCount(13);
+  await expect(hand(phone)).toHaveCount(13);
+  await expect(phone.getByText("Mei", { exact: true })).toBeVisible();
+});

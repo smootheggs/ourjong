@@ -1,6 +1,7 @@
 import type { HubTransport, ServerEvent } from "./hub.ts";
 import { TableHub } from "./tables.ts";
 import type { DuelAdapter, DuelKind } from "@ourjong/duels";
+import type { SeatAdapter, SeatKind } from "@ourjong/seats";
 import type { Room, RoomManager } from "./room.ts";
 import { decodeFrame, encodeFrame } from "./frames.ts";
 
@@ -26,6 +27,8 @@ export interface GatewayOptions {
   idleBeforeJoinMs?: number;
   /** The board games this host runs (all of them online: ALL_DUELS from @ourjong/duels). */
   duels?: Readonly<Partial<Record<DuelKind, DuelAdapter<unknown>>>>;
+  /** The hidden-hand tables this host runs (all of them online: ALL_SEATS from @ourjong/seats). */
+  seats?: Readonly<Partial<Record<SeatKind, SeatAdapter<unknown>>>>;
   now?: () => number;
 }
 
@@ -51,6 +54,7 @@ export class WireGateway {
       ...(options.idleBeforeJoinMs !== undefined ? { idleBeforeJoinMs: options.idleBeforeJoinMs } : {}),
       ...(options.now ? { now: options.now } : {}),
       ...(options.duels ? { duels: options.duels } : {}),
+      ...(options.seats ? { seats: options.seats } : {}),
     });
   }
 

@@ -1,5 +1,10 @@
 import { RoomManager, TableHub } from "@ourjong/rooms";
 import type { DuelAdapter, DuelKind } from "@ourjong/duels";
+import type { SeatAdapter, SeatKind } from "@ourjong/seats";
+
+/** The game a hosting tablet runs besides mahjong: a board duel, or a hidden-hand table. */
+export type HostedGame = DuelAdapter<unknown> | SeatAdapter<unknown>;
+const isSeatGame = (g: HostedGame): g is SeatAdapter<unknown> => "seats" in g;
 import { decodeFrame, encodeFrame } from "./links";
 import type { LoopbackHost } from "./links";
 
@@ -89,8 +94,8 @@ class LanHost implements LoopbackHost {
    * Opens the table to the Wi-Fi. Throws an Error with a message for the player on failure.
    * `duel`: a board game's adapter, to host that game (otherwise the table is mahjong).
    */
-  start(duel?: DuelAdapter<unknown>, restore?: unknown): LanAddress {
-    const game = duel?.kind ?? "";
+  start(hosted?: HostedGame, restore?: unknown): LanAddress {
+    const game = hosted?.kind ?? "";
     if (this.current && this.hub && this.game === game) return this.current;
     if (this.current) this.stop();
     const bridge = lanBridge();
@@ -119,7 +124,8 @@ class LanHost implements LoopbackHost {
     }
 
     const rooms = new RoomManager({ maxRooms: 4 });
-    const duels: Partial<Record<DuelKind, DuelAdapter<unknown>>> | undefined = duel ? { [duel.kind]: duel } : undefined;
+    const duels: Partial<Record<DuelKind, DuelAdapter<unknown>>> | undefined = hosted && !isSeatGame(hosted) ? { [hosted.kind]: hosted } : undefined;
+    const seats: Partial<Record<SeatKind, SeatAdapter<unknown>>> | undefined = hosted && isSeatGame(hosted) ? { [hosted.kind]: hosted } : undefined;
     const hub = new TableHub(
       rooms,
       {
@@ -133,7 +139,7 @@ class LanHost implements LoopbackHost {
           if (id.startsWith("g")) bridge.close(Number(id.slice(1)));
         },
       },
-      duels ? { duels } : {},
+      { ...(duels ? { duels } : {}), ...(seats ? { seats } : {}) },
     );
     this.hub = hub;
     this.game = game;
@@ -189,12 +195,12 @@ class LanHost implements LoopbackHost {
    * After Android closed the app in the background: opens the table again with the rooms as they
    * were, so the host and the guests take their seats back. False if there is nothing to resume.
    */
-  resume(duel?: DuelAdapter<unknown>): boolean {
-    if (this.current && this.hub) return this.game === (duel?.kind ?? "");
+  resume(hosted?: HostedGame): boolean {
+    if (this.current && this.hub) return this.game === (hosted?.kind ?? "");
     try {
       const saved = JSON.parse(window.localStorage.getItem(HOST_KEY) ?? "null") as { game?: unknown; savedAt?: unknown; snapshot?: unknown } | null;
-      if (!saved || saved.game !== (duel?.kind ?? "") || typeof saved.savedAt !== "number" || Date.now() - saved.savedAt > RESUME_MS) return false;
-      this.start(duel, saved.snapshot);
+      if (!saved || saved.game !== (hosted?.kind ?? "") || typeof saved.savedAt !== "number" || Date.now() - saved.savedAt > RESUME_MS) return false;
+      this.start(hosted, saved.snapshot);
       return true;
     } catch {
       return false;

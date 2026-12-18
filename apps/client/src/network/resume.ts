@@ -1,4 +1,4 @@
-import type { DuelAdapter } from "@ourjong/duels";
+import type { HostedGame } from "./lanHost";
 import type { NetTarget } from "./useMultiplayer";
 import { insideApp, lanHost } from "./lanHost";
 
@@ -121,10 +121,10 @@ export function saveSeat(key: string, session: SeatSession | null, now = Date.no
  * Where `game`'s table should reconnect when the page starts, if this device was seated there a
  * moment ago: the same link (a host tablet first brings its rooms back). Null otherwise.
  */
-export function resumeTarget(game: string, duel?: DuelAdapter<unknown>): NetTarget | null {
+export function resumeTarget(game: string, hosted?: HostedGame): NetTarget | null {
   const mark = pendingTable();
   if (!mark || mark.game !== game) return null;
-  if (mark.target.kind === "lan-host" && !lanHost.resume(duel)) {
+  if (mark.target.kind === "lan-host" && !lanHost.resume(hosted)) {
     clearTable(game);
     return null;
   }

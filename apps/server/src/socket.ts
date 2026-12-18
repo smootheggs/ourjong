@@ -5,6 +5,7 @@ import type { WebSocket } from "ws";
 import { BUSY, MAX_FRAME_BYTES, WireGateway } from "@ourjong/rooms";
 import type { RoomManager } from "@ourjong/rooms";
 import { ALL_DUELS } from "@ourjong/duels";
+import { ALL_SEATS } from "@ourjong/seats";
 
 /**
  * Plain WebSockets at /room in front of the shared room host (@ourjong/rooms WireGateway): one
@@ -40,7 +41,7 @@ export function addressOf(req: IncomingMessage, trustProxy = false): string {
 
 /** The room host and its WebSocket endpoint on `http`. Call `tick` a few times a second. */
 export function attachRoomSockets(http: HttpServer, rooms: RoomManager, options: SocketOptions = {}): WireGateway {
-  const gateway = new WireGateway(rooms, { maxPerAddress: options.maxConnectionsPerIp ?? 20, duels: ALL_DUELS });
+  const gateway = new WireGateway(rooms, { maxPerAddress: options.maxConnectionsPerIp ?? 20, duels: ALL_DUELS, seats: ALL_SEATS });
   const allowed = options.allowedOrigins ?? [];
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_FRAME_BYTES });
 

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import type { ReactNode } from "react";
 import type { FormEvent } from "react";
 import { GO_SIZES } from "@ourjong/duels";
 import type { DuelAdapter, Side } from "@ourjong/duels";
@@ -6,7 +7,8 @@ import type { DuelStateMessage } from "@ourjong/rooms";
 import type { NetTarget } from "../network/useMultiplayer";
 import type { DuelNet } from "../network/useDuelRoom";
 import { canHostOnLan, lanHost } from "../network/lanHost";
-import type { LanAddress } from "../network/lanHost";
+import type { HostedGame, LanAddress } from "../network/lanHost";
+import type { ConnectionStatus } from "../network/useMultiplayer";
 import { appCanJoin, parseTableAddress } from "../network/appSocket";
 import { useNearbyTables } from "../network/nearby";
 import { cleanCode, randomCode, rememberName, savedName } from "../network/names";
@@ -44,7 +46,50 @@ const CLOCKS = [
   { value: "15+10", label: "15 + 10" },
 ] as const;
 
-export function DuelLobby({ adapter, net, target, onTarget, title, glyph, invite, serverUrl, onBack }: DuelLobbyProps) {
+export function DuelLobby(props: DuelLobbyProps) {
+  const { adapter, net } = props;
+  return (
+    <TableLobby
+      {...props}
+      hosted={adapter}
+      players="two devices"
+      waiting={(address, compact, leave) => <DuelWaitingRoom adapter={adapter} room={net.room!} address={address} compact={compact} net={net} onLeave={leave} />}
+    />
+  );
+}
+
+/** What the lobby needs from any table's network hook (duels, hidden-hand tables). */
+export interface LobbyNet {
+  readonly status: ConnectionStatus;
+  readonly joining: boolean;
+  readonly error: string | null;
+  readonly room: { readonly code: string; readonly yourSeat: number } | null;
+  join(code: string, name: string): void;
+  leave(): void;
+}
+
+export interface TableLobbyProps {
+  readonly hosted: HostedGame;
+  readonly net: LobbyNet;
+  readonly target: NetTarget | null;
+  readonly onTarget: (target: NetTarget | null) => void;
+  readonly title: string;
+  readonly glyph: string;
+  readonly invite: { code: string; url: string } | null;
+  readonly serverUrl: string;
+  readonly onBack: () => void;
+  /** "two devices", "several devices". */
+  readonly players: string;
+  /** The waiting room, once seated: the LAN address (hosting), compact layout, and leave. */
+  readonly waiting: (address: LanAddress | null, compact: boolean, leave: () => void) => ReactNode;
+}
+
+/**
+ * Where to sit for any table played across devices: host on this Wi-Fi, a table found nearby or
+ * typed in, or a four-letter code online; then the table's own waiting room.
+ */
+export function TableLobby({ hosted, net, target, onTarget, title, glyph, invite, serverUrl, onBack, players, waiting }: TableLobbyProps) {
+  const adapter = hosted;
   const [name, setName] = useState(savedName);
   const [code, setCode] = useState("");
   const [hostError, setHostError] = useState<string | null>(null);
@@ -149,10 +194,10 @@ export function DuelLobby({ adapter, net, target, onTarget, title, glyph, invite
   return (
     <Screen felt="table" maxWidth={560} label="Play together">
       <ScreenHeader glyph={glyph} onBack={back} backLabel={`Back to the ${title} menu`} />
-      <Title sub={seated ? (net.room!.yourSeat === 0 ? "You're the host" : "Waiting for the host to start") : `${title} on two devices`}>Play together</Title>
+      <Title sub={seated ? (net.room!.yourSeat === 0 ? "You're the host" : "Waiting for the host to start") : `${title} on ${players}`}>Play together</Title>
 
       {seated ? (
-        <DuelWaitingRoom adapter={adapter} room={net.room!} address={target?.kind === "lan-host" ? address : null} compact={compact} net={net} onLeave={leave} />
+        waiting(target?.kind === "lan-host" ? address : null, compact, leave)
       ) : (
         <>
           <label style={{ display: "flex", flexDirection: "column", gap: 6, margin: "4px 0 12px" }}>
@@ -439,3 +484,4 @@ const input = {
   outline: "none",
   boxSizing: "border-box" as const,
 };
+export const lobbyStyles = { card, note, label, errorText };

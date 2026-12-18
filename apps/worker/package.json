@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@ourjong/rooms": "*",
-    "@ourjong/duels": "*"
+    "@ourjong/duels": "*",
+    "@ourjong/seats": "*"
   }
 }
