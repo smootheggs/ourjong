@@ -5,7 +5,11 @@ import type { SeatAdapter } from "./index.ts";
 
 /** Every card id a view shows a seat, by where it sits in the view (hands only). */
 function handIds(view: unknown): number[][] {
+  const dom = view as { round?: { hands: { id: number }[][] } };
+  if (typeof dom.round === "object" && dom.round?.hands) return dom.round.hands.map((h) => h.map((c) => c.id));
   const v = view as { deal?: { hands?: { id: number }[][] }; hand?: { hands?: { id: number }[][] }; t?: { hand?: { seats: { hole: { id: number }[] }[] } } };
+  const r = view as { seats?: { rack?: { id: number }[] }[] };
+  if (r.seats?.[0]?.rack) return r.seats.map((s) => (s.rack ?? []).map((c) => c.id));
   if (v.t) return (v.t.hand?.seats ?? []).map((s) => s.hole.map((c) => c.id));
   const deal = v.deal ?? v.hand ?? (view as { hands?: { id: number }[][] });
   return (deal?.hands ?? []).map((h) => h.map((c) => c.id));
@@ -23,8 +27,8 @@ describe.each(Object.entries(ALL_SEATS) as [string, SeatAdapter<unknown>][])("%s
     let g = adapter.newGame(adapter.options({ level: 1 }), players, rng);
     let steps = 0;
     // Tables without an end of their own (baccarat) just play a good while.
-    const cap = kind === "baccarat" ? 400 : 6000;
-    const open = kind === "baccarat" || kind === "yacht";
+    const cap = kind === "baccarat" || kind === "rummy" ? 400 : 6000;
+    const open = kind === "baccarat" || kind === "yacht" || kind === "offiziers";
     let hiddenChecked = 0;
     for (; steps < cap && !adapter.over(g); steps++) {
       const waiting = adapter.toAct(g);

@@ -14,6 +14,8 @@ import type { LastMove, RackSort } from "./RummyTable";
 import { botReaction, defaultSetup, peopleIn, seatConfigs } from "./model";
 import type { RummySetup } from "./model";
 import { RummyCoin } from "./RummyTile";
+import { useSeatPlay } from "../ui/seats/together";
+import { encodeTurn, rummySeats } from "@ourjong/seats";
 
 /** How long a bot "thinks" before its move shows, so people can follow the table. */
 const BOT_PAUSE_MS = 900;
@@ -37,7 +39,13 @@ function freshSeed(): string {
 export function RummyApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
   const [setup, setSetup] = useState<RummySetup>(() => defaultSetup(getSettings().botLevel));
   const [view, setView] = useState<"setup" | "table">("setup");
-  const [game, setGame] = useState<RummyState | null>(null);
+  const [localGame, setGame] = useState<RummyState | null>(null);
+  const table = useSeatPlay(rummySeats, { title: "Rummy Tiles", glyph: "牌", hint: "Two to four devices, bots in empty seats", summary: () => `Runs and groups · first meld 30` });
+  const online = table.online;
+  const sharedView = table.together.view;
+  // Across devices: the room's names, you first (the other seats are marked bots: players to watch).
+  const game: RummyState | null = online && sharedView ? { ...sharedView, seats: sharedView.seats.map((s, i) => ({ ...s, name: table.together.names[i] ?? s.name })) } : localGame;
+  const linked = !online || table.together.connected;
   const [draft, setDraft] = useState<Draft | null>(null);
   /** The seat whose rack is on screen, once its player has said it's them. */
   const [shown, setShown] = useState<number | null>(null);
@@ -68,7 +76,18 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   // The rack on screen: the person on turn once revealed; with one person, always theirs.
   const me = !shared ? (people[0] ?? 0) : (shown ?? people[0] ?? 0);
 
-  useEffect(() => onResumable?.(game !== null && game.end === null), [game, onResumable]);
+  useEffect(() => onResumable?.((localGame !== null && localGame.end === null) || online), [localGame, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
+  // Across devices a turn ends when the host says so: the draft goes once the turn has moved on.
+  const onlineTurn = online && game ? `${game.round}|${game.turnCount}|${game.turn}` : "";
+  useEffect(() => {
+    if (online) {
+      setDraft(null);
+      setDeadline(null);
+    }
+  }, [online, onlineTurn]);
 
   /* ---------- Starting ---------- */
 
@@ -84,6 +103,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   };
   const nextRoundNow = () => {
     if (!game) return;
+    if (online) return table.act("next");
     setGame(nextRound(game, freshSeed()));
     setOrders({});
     setLastMove(null);
@@ -99,7 +119,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
     if (shared && shown !== game.turn) return;
     if (draft === null) {
       setDraft(startDraft(game));
-      setDeadline(setup.timer > 0 ? Date.now() + setup.timer * 1000 : null);
+      setDeadline(setup.timer > 0 && !online ? Date.now() + setup.timer * 1000 : null);
     }
   }, [active, game, personOnTurn, shared, shown, draft, setup.timer]);
 
@@ -130,7 +150,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
 
   // Bots move on their own, one at a time, while the table is on screen.
   useEffect(() => {
-    if (!active || view !== "table" || !game || game.end || menu) return;
+    if (online || !active || view !== "table" || !game || game.end || menu) return;
     const seat = game.seats[game.turn]!;
     if (!seat.bot) return;
     const id = setTimeout(() => {
@@ -148,16 +168,23 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   }, [active, view, game, menu, finishTurn]);
 
   const draw = useCallback(() => {
-    if (!game || !draft) return;
+    if (!game || !draft || !linked) return;
     haptic(15);
     clack("soft");
+    if (online) return table.act("draw");
     finishTurn(game, drawTile(game), []);
-  }, [game, draft, finishTurn]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [game, draft, finishTurn, online, linked]);
 
   const done = () => {
-    if (!game || !draft) return;
+    if (!game || !draft || !linked) return;
     try {
       const after = commitTurn(game, draft);
+      if (online) {
+        haptic([10, 40, 10]);
+        clack("double");
+        return table.act(encodeTurn(draft.table));
+      }
       const played = game.seats[game.turn]!.rack.filter((t) => !draft.rack.some((u) => u.id === t.id)).map((t) => t.id);
       haptic([10, 40, 10]);
       clack("double");
@@ -225,15 +252,32 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
     setSorts((s) => ({ ...s, [me]: by }));
   };
 
+  const leaveTable = () => {
+    table.leave();
+    setDraft(null);
+    setMenu(false);
+    setView("setup");
+  };
   const closeMenu = () => {
     setMenu(false);
     setConfirmEnd(false);
   };
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
-  if (view === "setup" || !game) {
-    return <RummySetupScreen setup={setup} onSetup={setSetup} onDeal={deal} onHall={onExit} onResume={game && !game.end ? () => setView("table") : null} />;
+  if ((view === "setup" && !online) || !game) {
+    return (
+      <RummySetupScreen
+        setup={setup}
+        onSetup={setSetup}
+        onDeal={table.mode === "together" ? table.openLobby : deal}
+        onHall={onExit}
+        onResume={localGame && !localGame.end && table.mode === "local" ? () => setView("table") : null}
+        modeChoice={table.modeChoice}
+        together={table.mode === "together"}
+      />
+    );
   }
 
   // Pass & Play: a person's turn, but their rack isn't up yet.
@@ -269,7 +313,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
         />
       )}
 
-      {game.end && <RoundEnd game={game} onNext={nextRoundNow} onSetup={() => setView("setup")} onHall={onExit} />}
+      {game.end && <RoundEnd game={game} onNext={nextRoundNow} onSetup={online ? leaveTable : () => setView("setup")} onHall={online ? leaveTable : onExit} />}
 
       {menu && (
         <Panel
@@ -290,28 +334,43 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
             >
               Back to the Game Hall
             </PanelButton>
-            <PanelButton
-              variant="pass"
-              onClick={() => {
-                setMenu(false);
-                setView("setup");
-              }}
-            >
-              Setup and how it plays
-            </PanelButton>
-            <PanelButton
-              variant="pass"
-              onClick={() => {
-                if (!confirmEnd) return setConfirmEnd(true);
-                setMenu(false);
-                setConfirmEnd(false);
-                setGame(null);
-                setDraft(null);
-                setView("setup");
-              }}
-            >
-              <span style={confirmEnd ? { color: "var(--th-danger, #fecaca)" } : undefined}>{confirmEnd ? "Tap again to end the game" : "End this game"}</span>
-            </PanelButton>
+            {!online && (
+              <PanelButton
+                variant="pass"
+                onClick={() => {
+                  setMenu(false);
+                  setView("setup");
+                }}
+              >
+                Setup and how it plays
+              </PanelButton>
+            )}
+            {online && (
+              <PanelButton
+                variant="pass"
+                onClick={() => {
+                  setMenu(false);
+                  leaveTable();
+                }}
+              >
+                Leave the table
+              </PanelButton>
+            )}
+            {!online && (
+              <PanelButton
+                variant="pass"
+                onClick={() => {
+                  if (!confirmEnd) return setConfirmEnd(true);
+                  setMenu(false);
+                  setConfirmEnd(false);
+                  setGame(null);
+                  setDraft(null);
+                  setView("setup");
+                }}
+              >
+                <span style={confirmEnd ? { color: "var(--th-danger, #fecaca)" } : undefined}>{confirmEnd ? "Tap again to end the game" : "End this game"}</span>
+              </PanelButton>
+            )}
           </div>
         </Panel>
       )}

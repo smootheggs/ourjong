@@ -6,6 +6,10 @@ import { FIVES_GLYPH, FivesTable, fivesWinner, newFivesGame } from "./FivesTable
 import type { FivesGame } from "./FivesTable";
 import { TrainTable, newTrainGame, trainFinished } from "./TrainTable";
 import type { TrainGame } from "./TrainTable";
+import { FIVES_TARGETS, TRAIN_ROUNDS, fivesSeats, trainSeats } from "@ourjong/seats";
+import { useSeatPlay } from "../ui/seats/together";
+import type { SeatPlay } from "../ui/seats/together";
+import type { DominoNet } from "./net";
 
 type Variant = "train" | "fives";
 type Level = 1 | 2 | 3;
@@ -46,10 +50,32 @@ export function DominoesApp({ active, onExit, onResumable }: { active: boolean; 
   const [fivesGame, setFivesGame] = useState<FivesGame | null>(null);
   const [view, setView] = useState<"setup" | Variant>("setup");
   const [rules, setRules] = useState(false);
+  const [mode, setMode] = useState<"local" | "together">("local");
+  const trainNet = useSeatPlay(trainSeats, {
+    title: "Mexican Train",
+    glyph: GLYPH,
+    hint: "Two to four devices",
+    choices: (o, set) => <MenuChoice<number> label="Rounds" value={o.rounds ?? 13} onChange={(n) => set({ rounds: n })} options={TRAIN_ROUNDS.map((n) => ({ value: n, label: `${n}` }))} />,
+    summary: (o) => `Double-twelve · ${o.rounds ?? 13} rounds, low score wins`,
+  });
+  const fivesNet = useSeatPlay(fivesSeats, {
+    title: "All Fives",
+    glyph: FIVES_GLYPH,
+    hint: "Two to four devices",
+    choices: (o, set) => <MenuChoice<number> label="Game to" value={o.target ?? 150} onChange={(n) => set({ target: n })} options={FIVES_TARGETS.map((n) => ({ value: n, label: `${n}` }))} />,
+    summary: (o) => `Double-six · first to ${o.target ?? 150}`,
+  });
+  // A table across devices: the host's game as this seat sees it, named by the room.
+  const netOf = (p: SeatPlay<unknown>): DominoNet => ({ act: p.act, linked: p.together.connected, isHost: p.together.isHost, again: p.together.net.again });
+  const named = <G extends { names: readonly string[] }>(p: SeatPlay<G>): G | null => (p.together.view ? { ...p.together.view, names: p.together.names } : null);
+  const leaveNet = (p: SeatPlay<unknown>) => {
+    p.leave();
+    setView("setup");
+  };
 
   const trainLive = !!trainGame && !trainFinished(trainGame);
   const fivesLive = !!fivesGame && fivesWinner(fivesGame) === null;
-  useEffect(() => onResumable?.(trainLive || fivesLive), [trainLive, fivesLive, onResumable]);
+  useEffect(() => onResumable?.(trainLive || fivesLive || trainNet.online || fivesNet.online), [trainLive, fivesLive, trainNet.online, fivesNet.online, onResumable]);
 
   const names = (n: number) => ["You", ...BOTS.slice(0, n - 1)];
   const start = useCallback(() => {
@@ -61,6 +87,34 @@ export function DominoesApp({ active, onExit, onResumable }: { active: boolean; 
   const updateFives = useCallback((f: (g: FivesGame | null) => FivesGame | null) => setFivesGame(f), []);
 
   if (!active) return null;
+  if (trainNet.lobby) return trainNet.lobby;
+  if (fivesNet.lobby) return fivesNet.lobby;
+  const trainOnline = trainNet.online ? named(trainNet) : null;
+  if (trainOnline)
+    return (
+      <TrainTable
+        game={trainOnline}
+        setGame={() => {}}
+        active={active}
+        onMenu={() => leaveNet(trainNet as SeatPlay<unknown>)}
+        onExit={onExit}
+        onAgain={() => {}}
+        net={netOf(trainNet as SeatPlay<unknown>)}
+      />
+    );
+  const fivesOnline = fivesNet.online ? named(fivesNet) : null;
+  if (fivesOnline)
+    return (
+      <FivesTable
+        game={fivesOnline}
+        setGame={() => {}}
+        active={active}
+        onMenu={() => leaveNet(fivesNet as SeatPlay<unknown>)}
+        onExit={onExit}
+        onAgain={() => {}}
+        net={netOf(fivesNet as SeatPlay<unknown>)}
+      />
+    );
 
   if (view === "train" && trainGame)
     return (
@@ -106,32 +160,46 @@ export function DominoesApp({ active, onExit, onResumable }: { active: boolean; 
           />
         }
         startLabel="Start Game"
-        onStart={start}
+        onStart={mode === "together" ? (variant === "train" ? trainNet.openLobby : fivesNet.openLobby) : start}
         onResume={resumable ? () => setView(variant) : null}
         onHall={onExit}
         links={[{ label: "How it plays", onClick: () => setRules(true) }]}
       >
-        <MenuChoice<number>
-          label="Players"
-          value={players}
-          onChange={setPlayers}
-          options={[2, 3, 4].map((n) => ({ value: n, label: `${n}`, hint: n === 2 ? "You and a bot" : `You and ${n - 1} bots` }))}
+        <MenuChoice<"local" | "together">
+          label="Table"
+          showLabel={false}
+          value={mode}
+          onChange={setMode}
+          options={[
+            { value: "local", label: "Local Play", hint: "You and the bots" },
+            { value: "together", label: "Play Together", hint: "Two to four devices" },
+          ]}
         />
-        {variant === "train" ? (
-          <MenuChoice<number>
-            label="Rounds"
-            value={rounds}
-            onChange={setRounds}
-            options={[
-              { value: 13, label: "13", hint: "12-12 down to 0-0" },
-              { value: 7, label: "7", hint: "12-12 down to 6-6" },
-              { value: 3, label: "3", hint: "A quick game" },
-            ]}
-          />
-        ) : (
-          <MenuChoice<number> label="Game to" value={target} onChange={setTarget} options={[100, 150, 250].map((n) => ({ value: n, label: `${n}` }))} />
+        {mode === "local" && (
+          <>
+            <MenuChoice<number>
+              label="Players"
+              value={players}
+              onChange={setPlayers}
+              options={[2, 3, 4].map((n) => ({ value: n, label: `${n}`, hint: n === 2 ? "You and a bot" : `You and ${n - 1} bots` }))}
+            />
+            {variant === "train" ? (
+              <MenuChoice<number>
+                label="Rounds"
+                value={rounds}
+                onChange={setRounds}
+                options={[
+                  { value: 13, label: "13", hint: "12-12 down to 0-0" },
+                  { value: 7, label: "7", hint: "12-12 down to 6-6" },
+                  { value: 3, label: "3", hint: "A quick game" },
+                ]}
+              />
+            ) : (
+              <MenuChoice<number> label="Game to" value={target} onChange={setTarget} options={[100, 150, 250].map((n) => ({ value: n, label: `${n}` }))} />
+            )}
+            <MenuChoice<Level> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          </>
         )}
-        <MenuChoice<Level> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
       </GameMenu>
       {rules && (
         <Panel

@@ -9,6 +9,8 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DominoHand, MeasureBox } from "../ui/dominoes/DominoHand";
 import { DominoSeatIcon, DominoTile } from "../ui/dominoes/DominoTile";
+import { RECONNECTING } from "../ui/duel/together";
+import type { DominoNet } from "./net";
 
 export const FIVES_GLYPH = "⁙";
 
@@ -49,6 +51,7 @@ const ARM_NAME: Record<f.Arm, string> = { left: "left end", right: "right end", 
 export function FivesTable({
   game,
   setGame,
+  net,
   active,
   onMenu,
   onExit,
@@ -56,6 +59,7 @@ export function FivesTable({
 }: {
   game: FivesGame;
   setGame: (f: (g: FivesGame | null) => FivesGame | null) => void;
+  net?: DominoNet;
   active: boolean;
   onMenu: () => void;
   onExit: () => void;
@@ -68,7 +72,7 @@ export function FivesTable({
   const stopped = !!h.over || winner !== null;
 
   useEffect(() => {
-    if (!active || stopped || h.turn === 0) return;
+    if (net || !active || stopped || h.turn === 0) return;
     const id = setTimeout(() => {
       setGame((g) => {
         if (!g || g.hand.over || fivesWinner(g) !== null || g.hand.turn === 0) return g;
@@ -88,13 +92,14 @@ export function FivesTable({
   }, [stopped]);
 
   const mine = h.hands[0]!;
-  const yourTurn = h.turn === 0 && !stopped;
+  const yourTurn = h.turn === 0 && !stopped && (!net || net.linked);
   const moves = yourTurn ? f.fivesMoves(h) : [];
   const playable = new Set(moves.map((m) => m.tile.id));
   const chosenMoves = chosen === null ? [] : moves.filter((m) => m.tile.id === chosen);
 
   const play = (m: f.FivesMove) => {
-    setGame((g) => (g ? { ...g, hand: f.playFives(g.hand, m) } : g));
+    if (net) net.act(`play ${m.tile.id} ${m.arm ?? "first"}`);
+    else setGame((g) => (g ? { ...g, hand: f.playFives(g.hand, m) } : g));
     setChosen(null);
     setNote(null);
     clack("place");
@@ -112,7 +117,8 @@ export function FivesTable({
     setNote(yourTurn && !playable.has(tile.id) ? `The ${tile.a}-${tile.b} doesn't fit an end.` : null);
   };
   const drawOrPass = () => {
-    setGame((g) => (g ? { ...g, hand: g.hand.boneyard.length ? f.drawFives(g.hand) : f.passFives(g.hand) } : g));
+    if (net) net.act(h.boneyard.length ? "draw" : "pass");
+    else setGame((g) => (g ? { ...g, hand: g.hand.boneyard.length ? f.drawFives(g.hand) : f.passFives(g.hand) } : g));
     setChosen(null);
     setNote(null);
     clack("soft");
@@ -127,6 +133,7 @@ export function FivesTable({
 
   const count = f.endCount(h.line);
   const status = (() => {
+    if (net && !net.linked) return RECONNECTING;
     if (winner !== null) return `${winner === 0 ? "You reach" : `${game.names[winner]} reaches`} ${game.target}.`;
     if (h.over) return h.over.blocked ? "Nobody can play: the hand is blocked." : `${h.over.winner === 0 ? "You go" : `${game.names[h.over.winner]} goes`} out.`;
     if (h.turn !== 0) return `${game.names[h.turn]} to play…`;
@@ -249,16 +256,18 @@ export function FivesTable({
                 {(note || lastLine) && <p style={{ margin: "6px 0 0", color: note ? "var(--th-gold-soft, #ffe3a1)" : "rgba(var(--th-ink-rgb,244,239,224),0.75)", fontSize: 14 }}>{note ?? lastLine}</p>}
               </InfoCard>
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={coach} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!net && (
+                  <TableButton onClick={coach} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 <TableButton gold={yourTurn && !moves.length} onClick={drawOrPass} disabled={!yourTurn || !!moves.length}>
                   {h.boneyard.length || !yourTurn || moves.length ? "Draw" : "Pass"}
                 </TableButton>
               </ButtonRow>
               <TableLinks
                 links={[
-                  { label: "Menu", onClick: onMenu },
+                  { label: net ? "Leave table" : "Menu", onClick: onMenu },
                   { label: "Game Hall", onClick: onExit },
                 ]}
               />
@@ -324,11 +333,14 @@ export function FivesTable({
           subtitle={game.names.map((n, i) => `${n} ${h.scores[i]}`).join(" · ")}
           actions={
             winner !== null ? (
-              <PanelButton onClick={onAgain}>Play again</PanelButton>
+              <PanelButton onClick={net ? net.again : onAgain} disabled={!!net && !net.isHost}>
+                {net && !net.isHost ? "The host starts again" : "Play again"}
+              </PanelButton>
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, handNo: g.handNo + 1, hand: f.dealFives(g.names.length, g.hand.scores, g.hand.over!.winner, Math.random) } : g));
+                  if (net) net.act("next");
+                  else setGame((g) => (g ? { ...g, handNo: g.handNo + 1, hand: f.dealFives(g.names.length, g.hand.scores, g.hand.over!.winner, Math.random) } : g));
                   setChosen(null);
                   setNote(null);
                 }}

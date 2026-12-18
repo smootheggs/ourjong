@@ -8,6 +8,8 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DominoHand, MeasureBox } from "../ui/dominoes/DominoHand";
 import { DominoSeatIcon, DominoTile } from "../ui/dominoes/DominoTile";
+import { RECONNECTING } from "../ui/duel/together";
+import type { DominoNet } from "./net";
 
 export const TRAIN_GLYPH = "⁙";
 
@@ -42,7 +44,9 @@ export function TrainTable({
   onMenu,
   onExit,
   onAgain,
+  net,
 }: {
+  net?: DominoNet;
   game: TrainGame;
   setGame: (f: (g: TrainGame | null) => TrainGame | null) => void;
   active: boolean;
@@ -59,7 +63,7 @@ export function TrainTable({
 
   // Bots move one step at a time: draw, then play or pass.
   useEffect(() => {
-    if (!active || done || r.turn === 0) return;
+    if (net || !active || done || r.turn === 0) return;
     const id = setTimeout(
       () => {
         setGame((g) => {
@@ -84,6 +88,7 @@ export function TrainTable({
   useEffect(() => {
     if (!done || settled) return;
     chime();
+    if (net) return;
     setGame((g) => {
       if (!g || g.history.length > g.index) return g;
       const scores = g.round.hands.map(t.handScore);
@@ -92,14 +97,15 @@ export function TrainTable({
   }, [done, settled, setGame]);
 
   const mine = r.hands[0]!;
-  const yourTurn = r.turn === 0 && !done;
+  const yourTurn = r.turn === 0 && !done && (!net || net.linked);
   const moves = yourTurn ? t.trainMoves(r) : [];
   const playable = new Set(moves.map((m) => m.tile.id));
   const chosenMoves = chosen === null ? [] : moves.filter((m) => m.tile.id === chosen);
   const trainName = (i: number) => (r.trains[i]!.owner < 0 ? "Mexican train" : i === 0 ? "your train" : `${game.names[i]}'s train`);
 
   const play = (m: t.TrainMove) => {
-    setGame((g) => (g ? { ...g, round: t.playTrain(g.round, m) } : g));
+    if (net) net.act(`play ${m.tile.id} ${m.train}`);
+    else setGame((g) => (g ? { ...g, round: t.playTrain(g.round, m) } : g));
     setChosen(null);
     setNote(null);
     clack("place");
@@ -122,7 +128,8 @@ export function TrainTable({
     if (m) play(m);
   };
   const drawOrPass = () => {
-    if (t.canDraw(r)) setGame((g) => (g ? { ...g, round: t.drawTrain(g.round) } : g));
+    if (net) net.act(t.canDraw(r) ? "draw" : "pass");
+    else if (t.canDraw(r)) setGame((g) => (g ? { ...g, round: t.drawTrain(g.round) } : g));
     else if (t.canPass(r)) setGame((g) => (g ? { ...g, round: t.passTrain(g.round) } : g));
     setChosen(null);
     setNote(null);
@@ -136,6 +143,7 @@ export function TrainTable({
   };
 
   const status = (() => {
+    if (net && !net.linked) return RECONNECTING;
     if (done) return r.over!.out !== null ? `${r.over!.out === 0 ? "You go" : `${game.names[r.over!.out]} goes`} out.` : "Nobody can play: the round is blocked.";
     if (r.open !== null) {
       const who = r.turn === 0 ? "You must" : `${game.names[r.turn]} must`;
@@ -237,16 +245,18 @@ export function TrainTable({
                 {(note || lastLine) && <p style={{ margin: "6px 0 0", color: note ? "var(--th-gold-soft, #ffe3a1)" : "rgba(var(--th-ink-rgb,244,239,224),0.75)", fontSize: 14 }}>{note ?? lastLine}</p>}
               </InfoCard>
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={coach} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!net && (
+                  <TableButton onClick={coach} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 <TableButton gold={yourTurn && !moves.length} onClick={drawOrPass} disabled={!yourTurn || !!moves.length}>
                   {drawLabel}
                 </TableButton>
               </ButtonRow>
               <TableLinks
                 links={[
-                  { label: "Menu", onClick: onMenu },
+                  { label: net ? "Leave table" : "Menu", onClick: onMenu },
                   { label: "Game Hall", onClick: onExit },
                 ]}
               />
@@ -295,11 +305,14 @@ export function TrainTable({
           subtitle={game.names.map((n, i) => `${n} ${game.history[game.index]![i]} (total ${game.totals[i]})`).join(" · ")}
           actions={
             finished ? (
-              <PanelButton onClick={onAgain}>Play again</PanelButton>
+              <PanelButton onClick={net ? net.again : onAgain} disabled={!!net && !net.isHost}>
+                {net && !net.isHost ? "The host starts again" : "Play again"}
+              </PanelButton>
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, index: g.index + 1, round: t.dealTrain(players, g.engines[g.index + 1]!, g.index + 1, Math.random) } : g));
+                  if (net) net.act("next");
+                  else setGame((g) => (g ? { ...g, index: g.index + 1, round: t.dealTrain(players, g.engines[g.index + 1]!, g.index + 1, Math.random) } : g));
                   setChosen(null);
                   setNote(null);
                 }}

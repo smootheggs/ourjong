@@ -84,7 +84,9 @@ function Hall() {
     // Or Android closed the app mid-game a moment ago: back to that table.
     const game = invite ? invite.game : pendingTable()?.game;
     if (!invite && !game) return "hall";
-    const table = TABLES.find((t) => t.id === game);
+    // Dominoes' two games share one table in the hall, as do Skat and Offiziersskat.
+    const area = game === "train" || game === "fives" ? "dominoes" : game === "offiziers" ? "skat" : game;
+    const table = TABLES.find((t) => t.id === area);
     return table ? table.id : "mahjong";
   });
   const [mahjongInProgress, setMahjongInProgress] = useState(false);

@@ -13,7 +13,7 @@ import type { TrickSeat } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
 import { useSeatPlay } from "../ui/seats/together";
-import { SKAT_DEALS, gameAction, skatSeats } from "@ourjong/seats";
+import { OFFIZIERS_DEALS, SKAT_DEALS, gameAction, offiziersSeats, skatSeats } from "@ourjong/seats";
 import { RECONNECTING } from "../ui/duel/together";
 import { OffiziersTable, newOffiziersGame, offiziersFinished } from "./OffiziersTable";
 import type { OffiziersGame } from "./OffiziersTable";
@@ -59,6 +59,12 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
     choices: (o, set) => <MenuChoice<number> label="Deals" value={o.deals ?? 9} onChange={(n) => set({ deals: n })} options={SKAT_DEALS.map((n) => ({ value: n, label: `${n}` }))} />,
     summary: (o) => `${o.deals ?? 9} deals for three`,
   });
+  const offNet = useSeatPlay(offiziersSeats, {
+    title: "Offiziersskat",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Deals" value={o.deals ?? 8} onChange={(n) => set({ deals: n })} options={OFFIZIERS_DEALS.map((n) => ({ value: n, label: `${n}` }))} />,
+    summary: (o) => `${o.deals ?? 8} deals for two · eight piles each`,
+  });
   const online = table.online;
   const game: Game | null = online ? table.together.view : localGame;
   const NAMES = online ? table.together.names : LOCAL_NAMES;
@@ -75,7 +81,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   const finished = game ? game.dealNo >= game.deals && (game.deal.phase === "done" || game.deal.phase === "passed") : false;
   const localFinished = localGame ? localGame.dealNo >= localGame.deals && (localGame.deal.phase === "done" || localGame.deal.phase === "passed") : false;
   const duelLive = !!duel && !offiziersFinished(duel);
-  useEffect(() => onResumable?.((localGame !== null && !localFinished) || duelLive || online), [localGame, localFinished, duelLive, online, onResumable]);
+  useEffect(() => onResumable?.((localGame !== null && !localFinished) || duelLive || online || offNet.online), [localGame, localFinished, duelLive, online, offNet.online, onResumable]);
   useEffect(() => {
     if (online) setView("table");
   }, [online]);
@@ -127,6 +133,23 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
 
   if (!active) return null;
   if (table.lobby) return table.lobby;
+  if (offNet.lobby) return offNet.lobby;
+  if (offNet.online && offNet.together.view)
+    return (
+      <OffiziersTable
+        game={offNet.together.view}
+        setGame={() => {}}
+        active={active}
+        onMenu={() => {
+          offNet.leave();
+          setView("setup");
+        }}
+        onExit={onExit}
+        onAgain={() => {}}
+        net={{ act: offNet.act, linked: offNet.together.connected, isHost: offNet.together.isHost, again: offNet.together.net.again }}
+        rival={offNet.together.names[1]}
+      />
+    );
 
   const leaveTable = () => {
     table.leave();
@@ -172,7 +195,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
             />
           }
           startLabel="Start Game"
-          onStart={players === 3 && table.mode === "together" ? table.openLobby : start}
+          onStart={table.mode === "together" ? (players === 3 ? table.openLobby : offNet.openLobby) : start}
           onResume={players === 2 ? (duelLive ? () => setView("duel") : null) : localGame && !localFinished && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
@@ -180,8 +203,8 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          {players === 3 && table.modeChoice}
-          {(players === 2 || table.mode === "local") && (
+          {table.modeChoice}
+          {table.mode === "local" && (
             <>
               <MenuChoice<number> label="Deals" value={deals} onChange={setDeals} options={(players === 2 ? [4, 8, 16] : [3, 9, 18]).map((n) => ({ value: n, label: `${n}` }))} />
               <MenuChoice<sk.SkatLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />

@@ -22,7 +22,7 @@ async function player(browser: Browser, name: string, table: string, size = { wi
   await page.goto("/");
   await openTable(page, table);
   await page.getByRole("radio", { name: "Play Together" }).click();
-  await page.getByRole("button", { name: /^(Start Game|Sit down)$/ }).click();
+  await page.getByRole("button", { name: /^(Start Game|Sit down|Deal)$/ }).click();
   await expect(page.getByRole("heading", { name: "Play together" })).toBeVisible();
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   return page;
@@ -178,6 +178,16 @@ const FIRST: Record<string, (page: Page) => Promise<void>> = {
     await tile.click();
     await page.getByRole("button", { name: "Play", exact: true }).click();
   },
+  Dominoes: async (page) => {
+    const fits = page.getByRole("group", { name: "Your tiles" }).getByRole("button", { name: /can play/ });
+    if (await fits.count()) {
+      await fits.first().click();
+      await page
+        .getByRole("button", { name: /Play here$/ })
+        .first()
+        .click();
+    } else await page.getByRole("button", { name: /^(Draw|Pass)$/ }).click();
+  },
   "Gin Rummy": (page) => page.getByRole("button", { name: /^Stock/ }).click(),
   Poker: (page) => page.getByRole("button", { name: /^(Check|Call)/ }).click(),
 };
@@ -195,6 +205,7 @@ for (const [table, bots] of [
   ["Gin Rummy", 1],
   ["Poker", 5],
   ["Tien Gow", 3],
+  ["Dominoes", 3],
 ] as const) {
   test(`${table.toLowerCase()} online with bots: the cards are dealt and the bots play`, async ({ browser }) => {
     test.skip(test.info().project.name !== "tablet", "one run covers every device");
@@ -205,7 +216,8 @@ for (const [table, bots] of [
     await expect(page.getByRole("button", { name: "Coach" })).toHaveCount(0);
     await page.waitForTimeout(1_000);
     const before = await live(page).textContent();
-    if (/Your (bid|call|lead|card)|be the landlord|Order it up|order|name trump|Hold it|bid\?|take a card|to call|check or bet|Your lead/i.test(before ?? "") && FIRST[table]) await FIRST[table](page);
+    if (/Your (bid|call|lead|card)|be the landlord|Order it up|order|name trump|Hold it|bid\?|take a card|to call|check or bet|Your lead|Your turn|Nothing fits/i.test(before ?? "") && FIRST[table])
+      await FIRST[table](page);
     await expect.poll(async () => (await live(page).textContent()) !== before, { timeout: 15_000 }).toBe(true);
     await page.getByRole("button", { name: "Leave table" }).click();
     await expect(page.getByRole("button", { name: "Start Game" })).toBeVisible();
@@ -267,4 +279,101 @@ test("yacht online: two players take turns, and the dice the host rolls show on 
   await expect(second.getByRole("button", { name: "Roll" })).toBeEnabled();
   await ana.context().close();
   await ben.context().close();
+});
+
+test("rummy tiles online: two players and two bots; each sees only their own rack, and draws cross", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  test.setTimeout(90_000);
+  const code = randomCode();
+  const ana = await player(browser, "Ana", "Rummy Tiles");
+  await sitOnline(ana, code);
+  const ben = await player(browser, "Ben", "Rummy Tiles", { width: 412, height: 915 });
+  await sitOnline(ben, code);
+  await ana.getByRole("button", { name: "Start · 2 bots" }).click();
+  const rack = (page: Page) => page.getByRole("region", { name: "Your rack" }).locator("[data-tile]");
+  await expect(rack(ana)).toHaveCount(14);
+  await expect(rack(ben)).toHaveCount(14);
+  // Seat 0 (Ana) starts round 1: she draws; then the bots and Ben go round to her again.
+  await ana.getByRole("button", { name: /^Draw/ }).click();
+  await expect(rack(ana)).toHaveCount(15);
+  await expect(ben.getByRole("button", { name: /^Draw/ })).toBeEnabled({ timeout: 20_000 });
+  await ben.getByRole("button", { name: /^Draw/ }).click();
+  await expect(rack(ben)).toHaveCount(15);
+  await ana.context().close();
+  await ben.context().close();
+});
+
+test("all fives online: two players, the first tile crosses and the turn moves on", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  const code = randomCode();
+  const open = async (name: string, size?: { width: number; height: number }) => {
+    const context = await browser.newContext({ viewport: size ?? { width: 1280, height: 800 }, hasTouch: true });
+    const page = await context.newPage();
+    page.on("pageerror", (error) => {
+      throw error;
+    });
+    await page.addInitScript((url) => localStorage.setItem("ourjong.settings.v1", JSON.stringify({ sound: false, serverUrl: url })), SERVER);
+    await page.goto("/");
+    await openTable(page, "Dominoes");
+    await page.getByRole("radio", { name: /All Fives/ }).click();
+    await page.getByRole("radio", { name: "Play Together" }).click();
+    await page.getByRole("button", { name: "Start Game" }).click();
+    await page.getByRole("textbox", { name: "Your name" }).fill(name);
+    await sitOnline(page, code);
+    return page;
+  };
+  const ana = await open("Ana");
+  const ben = await open("Ben", { width: 412, height: 915 });
+  await ana.getByRole("radiogroup", { name: "Players" }).getByRole("radio", { name: "2" }).click();
+  await ana.getByRole("button", { name: "Start", exact: true }).click();
+  const tiles = (page: Page) => page.getByRole("group", { name: "Your tiles" }).getByRole("button");
+  await expect(tiles(ana)).toHaveCount(7);
+  await expect(tiles(ben)).toHaveCount(7);
+  // Whoever holds the heaviest tile leads: they play it, and it shows on the other device.
+  const first = (await tiles(ana)
+    .filter({ hasText: "" })
+    .and(ana.getByRole("button", { name: /can play/ }))
+    .count())
+    ? ana
+    : ben;
+  const other = first === ana ? ben : ana;
+  await first
+    .getByRole("button", { name: /can play/ })
+    .first()
+    .click();
+  const target = first.getByRole("button", { name: /Play here$/ });
+  if (await target.count()) await target.first().click();
+  else
+    await first
+      .getByRole("button", { name: /can play/ })
+      .first()
+      .click();
+  await expect(tiles(first)).toHaveCount(6);
+  await expect(other.getByText(/played|to play/).first()).toBeVisible();
+  await ana.context().close();
+  await ben.context().close();
+});
+
+test("offiziersskat online with a bot: the piles are dealt and the cards under them stay hidden", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, hasTouch: true });
+  const page = await context.newPage();
+  page.on("pageerror", (error) => {
+    throw error;
+  });
+  await page.addInitScript((url) => localStorage.setItem("ourjong.settings.v1", JSON.stringify({ sound: false, serverUrl: url })), SERVER);
+  await page.goto("/");
+  await openTable(page, "Skat");
+  await page.getByRole("radio", { name: /Offiziersskat/ }).click();
+  await page.getByRole("radio", { name: "Play Together" }).click();
+  await page.getByRole("button", { name: "Start Game" }).click();
+  await page.getByRole("textbox", { name: "Your name" }).fill("Ana");
+  await sitOnline(page, randomCode());
+  await page.getByRole("button", { name: "Start · 1 bot" }).click();
+  await expect(page.getByRole("button", { name: /^Pile 1: / }).first()).toBeVisible();
+  // Nobody sees a card under a pile: no face-down card's name is ever on the page.
+  await expect(page.getByRole("button", { name: /a card under it/ }).first()).toBeVisible();
+  await page.getByRole("button", { name: "Leave table" }).click();
+  await expect(page.getByRole("button", { name: "Start Game" })).toBeVisible();
+  await context.close();
 });

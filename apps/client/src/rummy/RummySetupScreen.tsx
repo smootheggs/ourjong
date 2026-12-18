@@ -1,4 +1,5 @@
 import { useState } from "react";
+import type { ReactNode } from "react";
 import { INITIAL_MELD, MAX_PLAYERS, MIN_PLAYERS } from "@ourjong/rummy";
 import type { BotLevel } from "@ourjong/rummy";
 import { GameMenu, MenuChoice, MenuGroup } from "../ui/GameMenu";
@@ -25,6 +26,8 @@ export function RummySetupScreen({
   onDeal,
   onHall,
   onResume,
+  modeChoice,
+  together = false,
 }: {
   setup: RummySetup;
   onSetup: (setup: RummySetup) => void;
@@ -32,6 +35,10 @@ export function RummySetupScreen({
   onHall: () => void;
   /** Back to a game in progress, when there is one. */
   onResume: (() => void) | null;
+  /** Local Play / Play Together. */
+  modeChoice?: ReactNode;
+  /** Play Together is chosen: the seats are set in the waiting room instead. */
+  together?: boolean;
 }) {
   const [rules, setRules] = useState(false);
   const compact = useMedia(COMPACT_QUERY);
@@ -61,48 +68,51 @@ export function RummySetupScreen({
         onHall={onHall}
         links={[{ label: "How it plays", onClick: () => setRules(true) }]}
       >
-        <MenuGroup label="Seats">
-          <div className="rs-seats">
-            {setup.seats.map((seat, i) => (
-              <div key={i} className="rs-seat">
-                {seat.kind === "person" ? (
-                  <>
-                    <label htmlFor={`rummy-seat-${i}`} className="ojk-sr">
-                      Seat {i + 1} name
-                    </label>
-                    <input
-                      id={`rummy-seat-${i}`}
-                      className="rs-input"
-                      value={seat.name}
-                      maxLength={NAME_MAX}
-                      autoComplete="off"
-                      placeholder={i === 0 ? "Your name (optional)" : `Player ${i + 1}`}
-                      onChange={(e) => onSetup(withSeat(setup, i, { name: e.target.value }))}
+        {modeChoice}
+        {!together && (
+          <MenuGroup label="Seats">
+            <div className="rs-seats">
+              {setup.seats.map((seat, i) => (
+                <div key={i} className="rs-seat">
+                  {seat.kind === "person" ? (
+                    <>
+                      <label htmlFor={`rummy-seat-${i}`} className="ojk-sr">
+                        Seat {i + 1} name
+                      </label>
+                      <input
+                        id={`rummy-seat-${i}`}
+                        className="rs-input"
+                        value={seat.name}
+                        maxLength={NAME_MAX}
+                        autoComplete="off"
+                        placeholder={i === 0 ? "Your name (optional)" : `Player ${i + 1}`}
+                        onChange={(e) => onSetup(withSeat(setup, i, { name: e.target.value }))}
+                      />
+                    </>
+                  ) : (
+                    <span className="rs-bot">Bot · {LEVEL_NAMES[setup.botLevel]}</span>
+                  )}
+                  {i === 0 ? (
+                    <span className="rs-note">Holds the tablet</span>
+                  ) : (
+                    <MenuChoice<SeatKind>
+                      label={`Seat ${i + 1}`}
+                      showLabel={false}
+                      value={seat.kind}
+                      onChange={(kind) => onSetup(withSeat(setup, i, { kind }))}
+                      options={[
+                        { value: "person", label: "Person" },
+                        { value: "bot", label: "Bot" },
+                      ]}
                     />
-                  </>
-                ) : (
-                  <span className="rs-bot">Bot · {LEVEL_NAMES[setup.botLevel]}</span>
-                )}
-                {i === 0 ? (
-                  <span className="rs-note">Holds the tablet</span>
-                ) : (
-                  <MenuChoice<SeatKind>
-                    label={`Seat ${i + 1}`}
-                    showLabel={false}
-                    value={seat.kind}
-                    onChange={(kind) => onSetup(withSeat(setup, i, { kind }))}
-                    options={[
-                      { value: "person", label: "Person" },
-                      { value: "bot", label: "Bot" },
-                    ]}
-                  />
-                )}
-              </div>
-            ))}
-          </div>
-        </MenuGroup>
-        {people > 1 && <p className="rs-pass">The rack hides between turns until the next player taps to see theirs.</p>}
-        {bots > 0 && (
+                  )}
+                </div>
+              ))}
+            </div>
+          </MenuGroup>
+        )}
+        {!together && people > 1 && <p className="rs-pass">The rack hides between turns until the next player taps to see theirs.</p>}
+        {!together && bots > 0 && (
           <MenuChoice<BotLevel>
             label="AI difficulty"
             value={setup.botLevel}
@@ -111,13 +121,15 @@ export function RummySetupScreen({
             showHint
           />
         )}
-        <MenuChoice
-          label="Turn clock"
-          value={setup.timer}
-          onChange={(timer) => onSetup({ ...setup, timer })}
-          showHint
-          options={TIMER_CHOICES.map((t) => ({ value: t, label: t === 0 ? "Off" : `${t / 60} min`, hint: t === 0 ? "No clock" : "When time runs out, the turn is undone and a tile drawn" }))}
-        />
+        {!together && (
+          <MenuChoice
+            label="Turn clock"
+            value={setup.timer}
+            onChange={(timer) => onSetup({ ...setup, timer })}
+            showHint
+            options={TIMER_CHOICES.map((t) => ({ value: t, label: t === 0 ? "Off" : `${t / 60} min`, hint: t === 0 ? "No clock" : "When time runs out, the turn is undone and a tile drawn" }))}
+          />
+        )}
       </GameMenu>
       <style>{SETUP_CSS}</style>
       {rules && (

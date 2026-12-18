@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import type { DominoNet } from "../dominoes/net";
+import { RECONNECTING } from "../ui/duel/together";
 import { offiziers as of, skat as sk } from "@ourjong/cardgames";
 import type { Suit } from "@ourjong/cards";
 import { cardName } from "@ourjong/cards";
@@ -45,7 +47,13 @@ export function OffiziersTable({
   onMenu,
   onExit,
   onAgain,
+  net,
+  rival = "Rival",
 }: {
+  /** Across devices: moves go to the room's host. */
+  net?: DominoNet;
+  /** The other player's name. */
+  rival?: string;
   game: OffiziersGame;
   setGame: (f: (g: OffiziersGame | null) => OffiziersGame | null) => void;
   active: boolean;
@@ -63,7 +71,7 @@ export function OffiziersTable({
   const finished = offiziersFinished(game);
 
   useEffect(() => {
-    if (!active || pause || d.phase === "done" || actor === 0) return;
+    if (net || !active || pause || d.phase === "done" || actor === 0) return;
     const id = setTimeout(() => {
       setGame((g) => {
         if (!g) return g;
@@ -85,17 +93,18 @@ export function OffiziersTable({
     if (d.phase === "done") chime();
   }, [d.phase]);
 
-  const yourTurn = !pause && actor === 0 && d.phase !== "done";
+  const yourTurn = !pause && actor === 0 && d.phase !== "done" && (!net || net.linked);
   const playable = yourTurn && d.phase === "play" ? of.playablePiles(d) : [];
-  const act = (f: (x: of.OffiziersDeal) => of.OffiziersDeal) => {
-    setGame((g) => (g ? settle({ ...g, deal: f(g.deal) }) : g));
+  const act = (f: (x: of.OffiziersDeal) => of.OffiziersDeal, action: string) => {
+    if (net) net.act(action);
+    else setGame((g) => (g ? settle({ ...g, deal: f(g.deal) }) : g));
     setLifted(null);
     setNote(null);
   };
   const tapPile = (i: number) => {
     if (!playable.includes(i)) return;
     if (lifted === i) {
-      act((x) => of.playOffiziers(x, i));
+      act((x) => of.playOffiziers(x, i), `play ${i}`);
       clack("place");
       haptic(8);
     } else setLifted(i);
@@ -114,6 +123,7 @@ export function OffiziersTable({
   const shownTrick = d.trick.length === 0 && pause && d.lastTrick ? d.lastTrick : d.trick;
   const cardPts = (s: number) => d.won[s]!.reduce((n, c) => n + sk.cardPoints(c), 0);
   const status = (() => {
+    if (net && !net.linked) return RECONNECTING;
     if (d.phase === "done") return "All sixteen tricks are played.";
     if (pause && d.lastTrick) return `${d.turn === 0 ? "You take" : "Your rival takes"} the trick.`;
     if (d.phase === "declare") return actor === 0 ? "You're forehand: name trump from your first four cards." : "Your rival is choosing trump…";
@@ -184,16 +194,16 @@ export function OffiziersTable({
             yourTurn && d.phase === "declare" ? (
               <ChoiceRow label="Name the game" columns={5}>
                 {SUITS.map((s) => (
-                  <ChoiceButton key={s} onClick={() => act((x) => of.declareOffiziers(x, { kind: "suit", suit: s }))} label={`${s} trump`}>
+                  <ChoiceButton key={s} onClick={() => act((x) => of.declareOffiziers(x, { kind: "suit", suit: s }), `declare suit ${s}`)} label={`${s} trump`}>
                     <span style={{ color: suitColor(s), fontSize: 22 }}>{SUIT_GLYPH[s]}</span>
                   </ChoiceButton>
                 ))}
-                <ChoiceButton onClick={() => act((x) => of.declareOffiziers(x, { kind: "grand" }))}>Grand</ChoiceButton>
+                <ChoiceButton onClick={() => act((x) => of.declareOffiziers(x, { kind: "grand" }), "declare grand")}>Grand</ChoiceButton>
               </ChoiceRow>
             ) : yourTurn && d.phase === "kontra" ? (
               <ChoiceRow label="Kontra" columns={2}>
-                <ChoiceButton onClick={() => act((x) => of.answerKontra(x, false))}>Play on</ChoiceButton>
-                <ChoiceButton gold onClick={() => act((x) => of.answerKontra(x, true))}>
+                <ChoiceButton onClick={() => act((x) => of.answerKontra(x, false), "kontra no")}>Play on</ChoiceButton>
+                <ChoiceButton gold onClick={() => act((x) => of.answerKontra(x, true), "kontra yes")}>
                   Kontra!
                 </ChoiceButton>
               </ChoiceRow>
@@ -206,9 +216,11 @@ export function OffiziersTable({
               </InfoCard>
               {choices}
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={coach} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!net && (
+                  <TableButton onClick={coach} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 {d.phase === "play" && (
                   <TableButton gold onClick={() => lifted !== null && tapPile(lifted)} disabled={lifted === null || !yourTurn}>
                     Play
@@ -217,7 +229,7 @@ export function OffiziersTable({
               </ButtonRow>
               <TableLinks
                 links={[
-                  { label: "Menu", onClick: onMenu },
+                  { label: net ? "Leave table" : "Menu", onClick: onMenu },
                   { label: "Deck", onClick: () => setDeck(true) },
                   { label: "Game Hall", onClick: onExit },
                 ]}
@@ -231,7 +243,7 @@ export function OffiziersTable({
               coin={<MenuCoin glyph={GLYPH} label="Offiziersskat menu" onClick={onMenu} compact={L.compact} />}
               top={
                 <OppChip
-                  name={`${NAMES[1]}${declarer === 1 ? " · declarer" : " · deals"}`}
+                  name={`${net ? rival : NAMES[1]}${declarer === 1 ? " · declarer" : " · deals"}`}
                   sub={`${cardPts(1)} pts · ${game.totals[1]} total`}
                   cards={0}
                   back={cardBack}
@@ -263,11 +275,14 @@ export function OffiziersTable({
           subtitle={`Declarer ${game.result.points} points${game.result.schneider ? " · schneider" : ""}${game.result.schwarz ? " · schwarz" : ""}${d.kontra ? " · Kontra" : ""} — You ${game.totals[0]} · Rival ${game.totals[1]}`}
           actions={
             finished ? (
-              <PanelButton onClick={onAgain}>Play again</PanelButton>
+              <PanelButton onClick={net ? net.again : onAgain} disabled={!!net && !net.isHost}>
+                {net && !net.isHost ? "The host deals again" : "Play again"}
+              </PanelButton>
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, dealNo: g.dealNo + 1, result: null, deal: of.dealOffiziers(1 - g.deal.dealer, Math.random) } : g));
+                  if (net) net.act("next");
+                  else setGame((g) => (g ? { ...g, dealNo: g.dealNo + 1, result: null, deal: of.dealOffiziers(1 - g.deal.dealer, Math.random) } : g));
                   setLifted(null);
                   setNote(null);
                 }}

@@ -33,7 +33,7 @@ export interface SeatRoom {
 export const SEAT_BOT_DELAY_MS = 750;
 const MAX_ROOMS = 500;
 const ROOM_TTL_MS = 30 * 60 * 1000;
-const ACTION = /^[a-z0-9~ ,.+-]{1,120}$/i;
+const ACTION = /^[a-z0-9~ ,;.+-]{1,800}$/i;
 
 const randomHex = (bytes: number): string => Array.from(globalThis.crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
 const cleanName = (name: unknown, fallback: string): string => {
