@@ -73,6 +73,17 @@ export class TableHub {
     this.mahjong.broadcastState(room);
   }
 
+  /** Every room this host runs, as plain JSON (see RoomManager.snapshot). */
+  snapshot(): { mahjong: unknown; duels: unknown } {
+    return { mahjong: this.rooms.snapshot(), duels: this.duels?.rooms.snapshot() ?? null };
+  }
+
+  /** Takes back a snapshot after the host's page restarted. Returns how many rooms came back. */
+  restore(snapshot: unknown): number {
+    const s = (snapshot ?? {}) as { mahjong?: unknown; duels?: unknown };
+    return this.rooms.restore(s.mahjong) + (this.duels?.rooms.restore(s.duels) ?? 0);
+  }
+
   /** Clears the board-game rooms everyone has left. */
   prune(): void {
     this.duels?.rooms.prune();

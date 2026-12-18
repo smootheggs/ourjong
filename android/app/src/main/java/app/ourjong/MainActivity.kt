@@ -10,6 +10,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.WindowManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebView
@@ -78,6 +79,14 @@ class MainActivity : ComponentActivity() {
 
                 // A fresh page doesn't know the safe areas yet: tell it again.
                 override fun onPageFinished(view: WebView, url: String) = pushSafeArea()
+
+                // Android may end the page's renderer in the background to free memory. Instead
+                // of closing the app, start the page again: a table in progress comes back from
+                // what the page saved (see apps/client/src/network/resume.ts).
+                override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+                    recreate()
+                    return true
+                }
             }
             // The page's only way to talk to the app: night mode for "Match the phone", and the
             // theme it shows, so the window behind it and the bar icons match. Only the game's
@@ -121,7 +130,10 @@ class MainActivity : ComponentActivity() {
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
-                if (web.canGoBack()) web.goBack() else finish()
+                // At the first page, Back sends the app to the background instead of closing it:
+                // closing would end a table in progress (the game lives in the page), and the
+                // other players would be left waiting at a table that no longer exists.
+                if (web.canGoBack()) web.goBack() else moveTaskToBack(true)
             }
         })
 

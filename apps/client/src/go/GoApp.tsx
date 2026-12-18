@@ -36,7 +36,7 @@ import { goDuel } from "@ourjong/duels";
 import type { DuelAdapter, Side } from "@ourjong/duels";
 import { DuelLobby } from "../components/DuelLobby";
 import { lanHost } from "../network/lanHost";
-import { rematchLabel, useTicking, useTogether } from "../ui/duel/together";
+import { RECONNECTING, rematchLabel, useTicking, useTogether } from "../ui/duel/together";
 import { formatClock } from "../chess/clock";
 
 const LEVEL_NAMES: Record<GoLevel, string> = { 1: "Novice", 2: "Intermediate", 3: "Expert" };
@@ -75,8 +75,8 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
   const match: Match | null = online ? onlineMatch : localMatch;
   const onlineDead = useMemo(() => new Set(shared?.dead ?? []), [shared]);
   useEffect(() => {
-    if (together.invite) setView("together");
-  }, [together.invite]);
+    if (together.invite || together.resumed) setView("together");
+  }, [together.invite, together.resumed]);
   useEffect(() => {
     if (online && view === "together") setView("board");
   }, [online, view]);
@@ -293,13 +293,16 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
       ) : undefined;
     return <SeatBar icon={<StoneIcon colour={c} />} name={name} sub={sub} active={toMove} right={timer} />;
   };
-  const message = hint ? (
-    <>
-      <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
-    </>
-  ) : (
-    note
-  );
+  const message =
+    online && !together.connected ? (
+      RECONNECTING
+    ) : hint ? (
+      <>
+        <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
+      </>
+    ) : (
+      note
+    );
   const facts = `${game.size}×${game.size} · komi ${game.komi} · move ${game.moves.length + 1}`;
   const links = (
     <TableLinks
@@ -417,7 +420,15 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
         {(L) => {
           const board = (
             <div style={{ width: L.board, height: L.board, flex: "none" }}>
-              <GoBoard pos={pos} canPlay={yourTurn || counting} lastMove={lastMove} hint={hint?.point ?? null} owner={score?.owner ?? null} dead={counting ? shownDead : undefined} onPoint={onPoint} />
+              <GoBoard
+                pos={pos}
+                canPlay={(yourTurn || counting) && (!online || together.connected)}
+                lastMove={lastMove}
+                hint={hint?.point ?? null}
+                owner={score?.owner ?? null}
+                dead={counting ? shownDead : undefined}
+                onPoint={onPoint}
+              />
             </div>
           );
           const topRow = (

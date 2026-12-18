@@ -21,6 +21,7 @@ import { useMultiplayer } from "./network/useMultiplayer";
 import type { NetTarget } from "./network/useMultiplayer";
 import { lanInvite, playTogetherAvailable } from "./network/lanHost";
 import { onlineServer } from "./network/server";
+import { resumeTarget } from "./network/resume";
 import { DEFAULT_SEAT_SETUP, PassAndPlayTable, SeatSetupScreen, humanSeatsOf } from "./components/PassAndPlay";
 import type { SeatSetup } from "./components/PassAndPlay";
 
@@ -126,7 +127,9 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
     const i = lanInvite();
     return i && !i.game ? { code: i.code, url: i.url } : null;
   });
-  const [view, setView] = useState<View>(invite ? "play" : "menu");
+  // Android closed the app mid-game a moment ago: straight back to the same table.
+  const [resumed] = useState(() => (invite ? null : resumeTarget("mahjong")));
+  const [view, setView] = useState<View>(invite || resumed ? "play" : "menu");
 
   // The opening dice. Each time a hand is dealt the engine works out the roll first; the table
   // then plays the dice onto exactly those numbers and the game waits until they settle.
@@ -135,13 +138,13 @@ function AppBody({ active, onExit, onResumable, resumeRequest = 0 }: MahjongAppP
     if (state.phase.type !== "setup" || dice.key === diceKeyOf(state)) return;
     dispatchDice(startRoll(state)); // before the first paint, so nothing flashes unrolled
   }, [state, dice.key]);
-  const [mode, setMode] = useState<Mode>(invite ? "online" : "local");
+  const [mode, setMode] = useState<Mode>(invite || resumed ? "online" : "local");
   // Whether a local or Pass & Play game has been dealt this session (the hall offers to resume it).
   const [dealt, setDealt] = useState(false);
   // The kind of game that is actually running (the menu's choice only applies to the next one).
-  const [gameMode, setGameMode] = useState<Mode>(invite ? "online" : "local");
+  const [gameMode, setGameMode] = useState<Mode>(invite || resumed ? "online" : "local");
   // Play Together: where the link goes (null until a way to play is picked in the lobby).
-  const [netTarget, setNetTarget] = useState<NetTarget | null>(null);
+  const [netTarget, setNetTarget] = useState<NetTarget | null>(resumed);
   // Pass & Play: who sits where (edited on the setup screen), and whose hand is on screen now.
   const [seatSetup, setSeatSetup] = useState<SeatSetup>(DEFAULT_SEAT_SETUP);
   const [hotseatView, setHotseatView] = useState<SeatIndex>(0);

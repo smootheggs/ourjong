@@ -266,6 +266,40 @@ export class DuelRooms {
     return changed;
   }
 
+  /** The rooms as plain JSON, for carrying on after the host's page restarts (see RoomManager). */
+  snapshot(): { rooms: Omit<DuelRoom, "game">[] } {
+    return {
+      rooms: [...this.rooms.values()].map(({ game: _game, ...room }) => ({ ...room, seats: room.seats.map((s) => ({ ...s, socketId: null })) })),
+    };
+  }
+
+  /**
+   * Takes back a snapshot: each game is replayed from its moves. A clock that was running starts
+   * again from now, so the time the host was away isn't charged to anyone.
+   */
+  restore(snapshot: unknown): number {
+    const rooms = (snapshot as { rooms?: unknown } | null)?.rooms;
+    if (!Array.isArray(rooms)) return 0;
+    let n = 0;
+    for (const raw of rooms) {
+      const room = raw as DuelRoom;
+      const adapter = typeof room?.kind === "string" ? this.adapters[room.kind] : undefined;
+      if (!adapter || typeof room.code !== "string" || this.rooms.has(room.code) || !Array.isArray(room.seats) || !Array.isArray(room.actions)) continue;
+      let game = adapter.newGame(room.options ?? {});
+      const actions: DuelAction[] = [];
+      for (const a of room.actions) {
+        const next = a && (a.side === "w" || a.side === "b") && typeof a.action === "string" ? applyAction(adapter, game, a.side, a.action) : null;
+        if (next === null) break;
+        game = next;
+        actions.push({ side: a.side, action: a.action });
+      }
+      const clock = room.clock ? { ...room.clock, remaining: { ...room.clock.remaining }, since: this.now() } : null;
+      this.rooms.set(room.code, { ...room, seats: room.seats.map((s) => ({ ...s, socketId: null })), actions, game, clock, updatedAt: this.now() });
+      n++;
+    }
+    return n;
+  }
+
   prune(ttlMs = ROOM_TTL_MS): number {
     const cutoff = this.now() - ttlMs;
     let n = 0;

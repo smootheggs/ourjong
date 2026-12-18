@@ -83,6 +83,18 @@ class LanClient(private val events: (kind: String, id: Int, text: String?) -> Un
                 }
                 if (!open) return
                 events("open", id, null)
+                // A ping of our own every 20 s, so the host hears from us even while the page's
+                // timers are slowed down in the background.
+                Thread({
+                    while (open) {
+                        try {
+                            Thread.sleep(KEEPALIVE_MS)
+                        } catch (_: InterruptedException) {
+                            break
+                        }
+                        sendFrame(0x9, ByteArray(0))
+                    }
+                }, "lan-link-$id-ping").apply { isDaemon = true }.start()
                 readFrames(input)
             } catch (_: IOException) {
             } finally {
@@ -211,7 +223,8 @@ class LanClient(private val events: (kind: String, id: Int, text: String?) -> Un
     companion object {
         const val CONNECT_TIMEOUT_MS = 6_000
         const val HANDSHAKE_TIMEOUT_MS = 6_000
-        const val IDLE_TIMEOUT_MS = 60_000
+        const val IDLE_TIMEOUT_MS = 120_000
+        const val KEEPALIVE_MS = 20_000L
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
         private val random = SecureRandom()
 

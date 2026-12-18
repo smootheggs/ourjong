@@ -14,7 +14,7 @@ import type { ChessClock, ClockChoice } from "../../chess/clock";
 import type { DuelAdapter } from "@ourjong/duels";
 import { DuelLobby } from "../../components/DuelLobby";
 import { lanHost } from "../../network/lanHost";
-import { DrawOfferPanel, rematchLabel, useTogether } from "./together";
+import { DrawOfferPanel, RECONNECTING, rematchLabel, useTogether } from "./together";
 
 /**
  * The table for a two-player board game with a bot — xiangqi and shogi (chess has its own, older
@@ -144,8 +144,8 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
   const match: Match<G> | null = online ? onlineMatch : localMatch;
   // Opened from a host's code: straight to the table. The host starts (or a rematch deals): the board.
   useEffect(() => {
-    if (together.invite) setView("together");
-  }, [together.invite]);
+    if (together.invite || together.resumed) setView("together");
+  }, [together.invite, together.resumed]);
   useEffect(() => {
     if (online && view === "together") setView("board");
   }, [online, view]);
@@ -393,13 +393,16 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
     );
   };
 
-  const message = hint ? (
-    <>
-      <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
-    </>
-  ) : (
-    note
-  );
+  const message =
+    online && !together.connected ? (
+      RECONNECTING
+    ) : hint ? (
+      <>
+        <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
+      </>
+    ) : (
+      note
+    );
 
   const names = { w: nameOf("w"), b: nameOf("b") };
 
@@ -412,7 +415,7 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
               <Board
                 pos={pos}
                 flipped={bottom === second}
-                canMove={yourTurn && !thinking}
+                canMove={yourTurn && !thinking && (!online || together.connected)}
                 lastMove={rules.lastMove(game)}
                 hint={hint?.move ?? null}
                 onMove={online ? sendMove : apply}

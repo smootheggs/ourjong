@@ -6,6 +6,7 @@ import { onlineServer } from "../../network/server";
 import { remainingOnline, useDuelRoom } from "../../network/useDuelRoom";
 import type { DuelNet } from "../../network/useDuelRoom";
 import type { NetTarget } from "../../network/useMultiplayer";
+import { resumeTarget } from "../../network/resume";
 import { Panel, PanelButton } from "../Panel";
 
 /**
@@ -18,9 +19,13 @@ export interface Together<G> {
   readonly target: NetTarget | null;
   readonly setTarget: (t: NetTarget | null) => void;
   readonly invite: { code: string; url: string } | null;
+  /** The page started at this table again (after Android closed the app): going straight back. */
+  readonly resumed: boolean;
   readonly serverUrl: string;
   /** A game is on with this device seated (the room has started). */
   readonly live: boolean;
+  /** The link is up and the seat taken: moves can go (false while reconnecting). */
+  readonly connected: boolean;
   /** "Ana (you)" or the other player's name, by side. */
   nameOf(side: Side): string;
   /** Clock time left for `side` now, or null with no clock. */
@@ -41,7 +46,9 @@ export function useTogether<G>(adapter: DuelAdapter<G>): Together<G> {
     const i = lanInvite();
     return i && i.game === adapter.kind ? { code: i.code, url: i.url } : null;
   });
-  const [target, setTarget] = useState<NetTarget | null>(null);
+  // Android closed the app mid-game a moment ago: straight back to the same table.
+  const [resumedTarget] = useState(() => resumeTarget(adapter.kind, adapter as DuelAdapter<unknown>));
+  const [target, setTarget] = useState<NetTarget | null>(resumedTarget);
   const net = useDuelRoom(adapter, target);
   const room = net.room;
   const live = !!(room && room.started && net.game !== null && net.mySide);
@@ -52,8 +59,10 @@ export function useTogether<G>(adapter: DuelAdapter<G>): Together<G> {
     target,
     setTarget,
     invite,
+    resumed: resumedTarget !== null,
     serverUrl: onlineServer(serverUrl),
     live,
+    connected: net.status === "connected" && !net.joining,
     nameOf: (side) => {
       const i = seatOf(side);
       const seat = i >= 0 ? room?.seats[i] : undefined;
@@ -106,3 +115,6 @@ export function DrawOfferPanel({ glyph, from, onAnswer }: { glyph: string; from:
 export function rematchLabel(t: Together<unknown>): string {
   return t.incoming === "rematch" ? "Accept the rematch" : t.outgoing === "rematch" ? "Waiting for a yes…" : "Rematch";
 }
+
+/** Shown on the board while the link is down: moves wait until the seat is back. */
+export const RECONNECTING = "Reconnecting to the table…";

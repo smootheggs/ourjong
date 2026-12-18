@@ -20,7 +20,7 @@ import { chessDuel } from "@ourjong/duels";
 import type { DuelAdapter } from "@ourjong/duels";
 import { DuelLobby } from "../components/DuelLobby";
 import { lanHost } from "../network/lanHost";
-import { DrawOfferPanel, rematchLabel, useTogether } from "../ui/duel/together";
+import { DrawOfferPanel, RECONNECTING, rematchLabel, useTogether } from "../ui/duel/together";
 
 const LEVEL_NAMES: Record<ChessLevel, string> = {
   1: "Novice",
@@ -69,8 +69,8 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   // Over the network the game is the room's: the moves the host accepted, replayed here.
   const match: Match | null = online ? onlineMatch : localMatch;
   useEffect(() => {
-    if (together.invite) setView("together");
-  }, [together.invite]);
+    if (together.invite || together.resumed) setView("together");
+  }, [together.invite, together.resumed]);
   useEffect(() => {
     if (online && view === "together") setView("board");
   }, [online, view]);
@@ -332,13 +332,16 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   };
 
   const corner = <Coin glyph="♞" size={52} onClick={() => setView("setup")} label="Chess menu" />;
-  const message = hint ? (
-    <>
-      <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
-    </>
-  ) : (
-    note
-  );
+  const message =
+    online && !together.connected ? (
+      RECONNECTING
+    ) : hint ? (
+      <>
+        <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
+      </>
+    ) : (
+      note
+    );
 
   const confirmCard = confirm && !game.ending && (
     <ConfirmCard
@@ -406,7 +409,14 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
         {(L) => {
           const board = (
             <div style={{ width: L.board, height: L.board, flex: "none" }}>
-              <ChessBoard pos={pos} flipped={bottom === "b"} canMove={yourTurn && !thinking} lastMove={lastMove} hint={hint?.move ?? null} onMove={online ? sendMove : apply} />
+              <ChessBoard
+                pos={pos}
+                flipped={bottom === "b"}
+                canMove={yourTurn && !thinking && (!online || together.connected)}
+                lastMove={lastMove}
+                hint={hint?.move ?? null}
+                onMove={online ? sendMove : apply}
+              />
             </div>
           );
           const c = L.compact;

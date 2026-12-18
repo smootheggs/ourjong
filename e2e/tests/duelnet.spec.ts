@@ -5,6 +5,9 @@ import { openTable } from "./hall";
 // Play Together for the board games (2.11): two devices at one board, online through the game
 // server (port 3101) and on the Wi-Fi through the stand-in for the app (tools/lan-relay.mjs).
 
+// The Wi-Fi tests share one relay (it carries one host at a time), so this file's tests take turns.
+test.describe.configure({ mode: "serial" });
+
 const SERVER = "http://127.0.0.1:3101";
 const square = (page: Page, board: string, name: string) => page.getByRole("group", { name: board }).getByRole("button", { name: new RegExp(`^${name}(,|$)`) });
 const randomCode = () => `${"QRSTUVWXYZ"[Math.floor(Math.random() * 10)]}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}B`;
@@ -87,6 +90,7 @@ async function wifiHost(browser: Browser, address: string): Promise<Page> {
       };
       (window as unknown as Record<string, unknown>).SlothLynxLan = {
         start: () => JSON.stringify({ ok: true, addresses: [address], port }),
+        // Stopping closes every guest's connection, as the app's server does.
         stop: () => send({ t: "stop" }),
         send: (id: number, text: string) => send({ t: "send", id, text }),
         close: (id: number) => send({ t: "close", id }),
@@ -183,4 +187,51 @@ test("go online: a stone, two passes, the count marked and agreed on both device
   await ben.getByRole("button", { name: "Agree (they have)" }).click();
   await expect(ana.getByRole("dialog")).toContainText("You win!");
   await expect(ben.getByRole("dialog")).toContainText("Ana wins");
+});
+
+test("chess on the Wi-Fi: the host's page restarts mid-game, and both come back to the same board", async ({ browser, baseURL }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers both devices");
+  const { address } = (await (await fetch(`http://127.0.0.1:${RELAY}/address`)).json()) as { address: string };
+  const host = await wifiHost(browser, address);
+  await host.goto(baseURL!);
+  await openTable(host, "Chess");
+  await host.getByRole("radio", { name: "Play Together" }).click();
+  await host.getByRole("button", { name: "Start Game" }).click();
+  await host.getByRole("textbox", { name: "Your name" }).fill("Mei");
+  await host.getByRole("button", { name: "Host a table" }).click();
+  const qr = host.getByRole("img", { name: /QR code to join table [A-Z]{4}/ });
+  const code = /table ([A-Z]{4})/.exec((await qr.getAttribute("aria-label")) ?? "")![1]!;
+  const phone = await (await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true })).newPage();
+  await phone.goto(`http://127.0.0.1:${RELAY}/?table=${code}&game=chess`);
+  await phone.getByRole("textbox", { name: "Your name" }).fill("Kai");
+  await phone.getByRole("button", { name: `Join table ${code}` }).click();
+  await expect(host.getByRole("region", { name: "Seats" })).toContainText("Kai");
+  await host.getByRole("button", { name: "Start" }).click();
+  await chessSquare(host, "e2").click();
+  await chessSquare(host, "e4").click();
+  await expect(chessSquare(phone, "e4")).toHaveAccessibleName("e4, white pawn");
+
+  // Android closes the host app in the background; it starts again: the same table, the same game.
+  await host.evaluate(() => document.dispatchEvent(new Event("visibilitychange")));
+  await host.reload();
+  await expect(chessSquare(host, "e4")).toHaveAccessibleName("e4, white pawn", { timeout: 15_000 });
+  await expect(host.getByRole("button", { name: "Resign" })).toBeVisible();
+  // The phone reconnects by itself (its board waits meanwhile) and plays on.
+  await expect(phone.getByText("Reconnecting to the table…")).toHaveCount(0, { timeout: 15_000 });
+  await chessSquare(phone, "e7").click();
+  await chessSquare(phone, "e5").click();
+  await expect(chessSquare(host, "e5")).toHaveAccessibleName("e5, black pawn", { timeout: 15_000 });
+
+  // Now the phone's page restarts: it comes back to its seat too.
+  await phone.reload();
+  await expect(chessSquare(phone, "e5")).toHaveAccessibleName("e5, black pawn", { timeout: 15_000 });
+  await chessSquare(host, "g1").click();
+  await chessSquare(host, "f3").click();
+  await expect(chessSquare(phone, "f3")).toHaveAccessibleName("f3, white knight");
+
+  // Leaving on purpose forgets the table: a restart then opens the hall.
+  await host.getByRole("button", { name: "Leave table" }).click();
+  await host.reload();
+  await expect(host.getByRole("tab", { name: /^Boards/ })).toBeVisible();
+  await expect(host.getByRole("region", { name: "Continue" })).toHaveCount(0);
 });

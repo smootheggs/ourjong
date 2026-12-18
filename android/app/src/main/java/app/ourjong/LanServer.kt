@@ -26,8 +26,8 @@ import java.util.concurrent.atomic.AtomicInteger
  *               ("open", "message", "close"), and the page answers through `send` and `close`.
  *
  * The room itself runs in the host page (@ourjong/rooms); this only carries text. Guests are
- * capped, frames are capped, and a guest that goes silent for a minute is dropped (browsers ping
- * every 15 s). Only pages it served itself may open a room socket.
+ * capped, frames are capped, and a guest that goes silent for two minutes is dropped (browsers
+ * ping every 15 s). Only pages it served itself may open a room socket.
  */
 class LanServer(
     /** The file at a path ("/" is index.html), with its MIME type, or null for none. */
@@ -179,16 +179,20 @@ class LanServer(
         val accept = Base64.getEncoder().encodeToString(
             MessageDigest.getInstance("SHA-1").digest((key + WS_GUID).toByteArray(Charsets.ISO_8859_1)),
         )
+        // Known before the guest hears back, so stopping the table always reaches it.
+        val id = nextId.getAndIncrement()
+        val guest = Guest(socket, output)
+        guests[id] = guest
+        if (server?.isClosed != false) {
+            guests.remove(id)
+            return
+        }
         output.write(
             ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
                 "Sec-WebSocket-Accept: $accept\r\n\r\n").toByteArray(Charsets.ISO_8859_1),
         )
         output.flush()
         socket.soTimeout = IDLE_TIMEOUT_MS
-
-        val id = nextId.getAndIncrement()
-        val guest = Guest(socket, output)
-        guests[id] = guest
         events("open", id, null)
         try {
             readFrames(input, guest) { text -> events("message", id, text) }
@@ -311,7 +315,8 @@ class LanServer(
         const val MAX_FRAME_BYTES = 256 * 1024
         const val MAX_HEADER_BYTES = 16 * 1024
         const val HEADER_TIMEOUT_MS = 10_000
-        const val IDLE_TIMEOUT_MS = 60_000
+        /** A guest silent this long is gone (browsers ping every 15 s, the app every 20 s). */
+        const val IDLE_TIMEOUT_MS = 120_000
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
 
         /** This device's IPv4 addresses on its networks (Wi-Fi, hotspot, Ethernet), not loopback. */

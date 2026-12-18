@@ -5,6 +5,8 @@ import type { DuelStateMessage } from "@ourjong/rooms";
 import { linkTo } from "./useMultiplayer";
 import type { ConnectionStatus, NetTarget } from "./useMultiplayer";
 import type { RoomLink } from "./links";
+import { clearTable, loadSeat, markTable, saveSeat } from "./resume";
+import type { SeatSession } from "./resume";
 
 /**
  * Play Together for a two-player board game: one link to the room host (online, a tablet on this
@@ -38,25 +40,8 @@ export interface DuelNet<G> {
 
 const keyOf = (kind: string, target: NetTarget) => `ourjong.duel.${kind}.${target.kind}`;
 
-function loadSession(key: string): { code: string; name: string; token?: string } | null {
-  try {
-    const v = JSON.parse(window.sessionStorage.getItem(key) ?? "null") as unknown;
-    if (typeof v !== "object" || v === null) return null;
-    const { code, name, token } = v as Record<string, unknown>;
-    if (typeof code !== "string" || typeof name !== "string") return null;
-    return typeof token === "string" ? { code, name, token } : { code, name };
-  } catch {
-    return null;
-  }
-}
-function saveSession(key: string, session: { code: string; name: string; token?: string } | null): void {
-  try {
-    if (session) window.sessionStorage.setItem(key, JSON.stringify(session));
-    else window.sessionStorage.removeItem(key);
-  } catch {
-    /* no resuming after a refresh, then */
-  }
-}
+const loadSession = (key: string) => loadSeat(key);
+const saveSession = (key: string, session: SeatSession | null) => saveSeat(key, session);
 
 /** Remaining clock time for `side` now, from the host's figures. */
 export function remainingOnline(clock: NonNullable<DuelStateMessage["clock"]>, side: Side, hostNow: number): number {
@@ -118,6 +103,11 @@ export function useDuelRoom<G>(adapter: DuelAdapter<G>, target: NetTarget | null
     link.on("duel_state", (raw) => {
       const state = raw as DuelStateMessage;
       setRoom(state);
+      // Seated in a game: after a restart, come straight back here.
+      if (state.started) {
+        markTable(adapter.kind, where);
+        if (sessionRef.current) saveSession(key, sessionRef.current);
+      }
       setPending(null);
       if (typeof state.serverTime === "number") setClockOffsetMs(state.serverTime - Date.now());
     });
@@ -126,6 +116,7 @@ export function useDuelRoom<G>(adapter: DuelAdapter<G>, target: NetTarget | null
       if (e.code === "stale_action") return;
       if (joiningRef.current || e.code === "replaced") {
         sessionRef.current = null;
+        clearTable(adapter.kind);
         saveSession(key, null);
         setRoom(null);
         setJoining(false);
@@ -173,12 +164,13 @@ export function useDuelRoom<G>(adapter: DuelAdapter<G>, target: NetTarget | null
 
   const leave = useCallback(() => {
     linkRef.current?.emit("duel_leave", {});
+    clearTable(adapter.kind);
     sessionRef.current = null;
     saveSession(keyRef.current, null);
     setRoom(null);
     setPending(null);
     setError(null);
-  }, []);
+  }, [adapter]);
 
   const act = (action: string) => {
     if (!room || !mySide) return;

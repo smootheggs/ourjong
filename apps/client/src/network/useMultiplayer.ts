@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { loopbackLink, webSocketLink } from "./links";
 import { roomSocketUrl } from "./server";
+import { clearTable, loadSeat, markTable, saveSeat } from "./resume";
+import type { SeatSession } from "./resume";
 import { appCanJoin, appSocket } from "./appSocket";
 import type { RoomLink } from "./links";
 import { lanHost } from "./lanHost";
@@ -137,35 +139,9 @@ export function unwireState(view: WireGameState): GameState {
 
 /* ---------- Saved seat (per tab) ---------- */
 
-interface Session {
-  code: string;
-  name: string;
-  /** Secret. Absent until the server has accepted the first join. */
-  token?: string;
-}
-
-function loadSession(key: string): Session | null {
-  try {
-    const raw = window.sessionStorage.getItem(key);
-    if (!raw) return null;
-    const parsed: unknown = JSON.parse(raw);
-    if (typeof parsed !== "object" || parsed === null) return null;
-    const { code, name, token } = parsed as Record<string, unknown>;
-    if (typeof code !== "string" || typeof name !== "string") return null;
-    return typeof token === "string" ? { code, name, token } : { code, name };
-  } catch {
-    return null;
-  }
-}
-
-function saveSession(key: string, session: Session | null): void {
-  try {
-    if (session) window.sessionStorage.setItem(key, JSON.stringify(session));
-    else window.sessionStorage.removeItem(key);
-  } catch {
-    // Storage blocked: online play still works, you just can't resume after a refresh.
-  }
-}
+type Session = SeatSession;
+const loadSession = (key: string): Session | null => loadSeat(key);
+const saveSession = (key: string, session: Session | null): void => saveSeat(key, session);
 
 /* ---------- The hook ---------- */
 
@@ -301,6 +277,9 @@ export function useMultiplayer(
 
     socket.on("game_state", (raw) => {
       const view = raw as WireGameState;
+      // Seated in a game: after a restart, come straight back here.
+      markTable("mahjong", where);
+      if (sessionRef.current) saveSession(key, sessionRef.current);
       setGameState(unwireState(view));
       // Half the trip time is lost in transit, but that is far smaller than a skewed clock.
       if (typeof view.serverTime === "number") setClockOffsetMs(view.serverTime - Date.now());
@@ -313,6 +292,7 @@ export function useMultiplayer(
       const e = raw as { code: string; message: string };
       // A bad or stale seat should not be retried on every reconnect.
       sessionRef.current = null;
+      clearTable("mahjong");
       saveSession(key, null);
       resetTable();
       setError(e.message);
@@ -360,6 +340,7 @@ export function useMultiplayer(
 
   const leave = useCallback(() => {
     socketRef.current?.emit("leave_room");
+    clearTable("mahjong");
     sessionRef.current = null;
     saveSession(keyRef.current, null);
     resetTable();

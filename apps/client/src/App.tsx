@@ -31,6 +31,7 @@ import { KitStyles } from "./ui/kit";
 import { HALL_GAMES } from "./hall/games";
 import type { AreaId } from "./hall/games";
 import { lanInvite } from "./network/lanHost";
+import { pendingTable } from "./network/resume";
 import { CardsPreview } from "./ui/cards/CardsPreview";
 
 /** A table that keeps its own game and says when there is one to come back to. */
@@ -80,8 +81,10 @@ function Hall() {
   // A guest who scanned a host's code goes straight to that table (mahjong, or the board game named).
   const [area, setArea] = useState<Area>(() => {
     const invite = lanInvite();
-    if (!invite) return "hall";
-    const table = TABLES.find((t) => t.id === invite.game);
+    // Or Android closed the app mid-game a moment ago: back to that table.
+    const game = invite ? invite.game : pendingTable()?.game;
+    if (!invite && !game) return "hall";
+    const table = TABLES.find((t) => t.id === game);
     return table ? table.id : "mahjong";
   });
   const [mahjongInProgress, setMahjongInProgress] = useState(false);

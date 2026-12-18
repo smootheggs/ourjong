@@ -62,6 +62,9 @@ export function pickAddress(addresses: readonly string[]): string | null {
 }
 
 const TICK_MS = 250;
+/** Where a hosting tablet keeps its rooms, and for how long they can be resumed. */
+const HOST_KEY = "ourjong.host.v1";
+const RESUME_MS = 30 * 60 * 1000;
 
 class LanHost implements LoopbackHost {
   private hub: TableHub | null = null;
@@ -71,6 +74,12 @@ class LanHost implements LoopbackHost {
   private readonly local = new Map<string, (event: string, data?: unknown) => void>();
   private nextLocal = 1;
   private current: LanAddress | null = null;
+  /** Something changed since the rooms were last saved. */
+  private dirty = false;
+  private savedAt = 0;
+  private readonly onHide = () => {
+    if (document.visibilityState === "hidden") this.save();
+  };
 
   get address(): LanAddress | null {
     return this.current;
@@ -80,13 +89,22 @@ class LanHost implements LoopbackHost {
    * Opens the table to the Wi-Fi. Throws an Error with a message for the player on failure.
    * `duel`: a board game's adapter, to host that game (otherwise the table is mahjong).
    */
-  start(duel?: DuelAdapter<unknown>): LanAddress {
+  start(duel?: DuelAdapter<unknown>, restore?: unknown): LanAddress {
     const game = duel?.kind ?? "";
     if (this.current && this.hub && this.game === game) return this.current;
     if (this.current) this.stop();
     const bridge = lanBridge();
     if (!bridge) throw new Error("Hosting needs the SlothLynx app on Android.");
     let reply: { ok?: boolean; addresses?: unknown; port?: unknown; error?: unknown };
+    // Coming back after a restart: whatever the app's server still holds belongs to the old page,
+    // so start it afresh and let every guest reconnect.
+    if (restore !== undefined) {
+      try {
+        bridge.stop();
+      } catch {
+        /* it wasn't running */
+      }
+    }
     try {
       reply = JSON.parse(bridge.start()) as typeof reply;
     } catch {
@@ -106,6 +124,7 @@ class LanHost implements LoopbackHost {
       rooms,
       {
         send: (id, event, data) => {
+          this.dirty = true;
           const deliver = this.local.get(id);
           if (deliver) deliver(event, data);
           else if (id.startsWith("g")) bridge.send(Number(id.slice(1)), encodeFrame(event, data));
@@ -118,7 +137,14 @@ class LanHost implements LoopbackHost {
     );
     this.hub = hub;
     this.game = game;
-    this.timer = setInterval(() => hub.tick(), TICK_MS);
+    if (restore !== undefined) hub.restore(restore);
+    this.timer = setInterval(() => {
+      hub.tick();
+      // Saved often, so a restart in the background loses at most a moment.
+      const now = Date.now();
+      if ((this.dirty && now - this.savedAt > 1_000) || now - this.savedAt > 15_000) this.save();
+    }, TICK_MS);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", this.onHide);
     // The app calls this for every guest connection, message and goodbye.
     (globalThis as { __slothLynxLan?: unknown }).__slothLynxLan = {
       event: (kind: string, id: number, text?: string) => {
@@ -147,8 +173,42 @@ class LanHost implements LoopbackHost {
     }
   }
 
+  /** Keeps the rooms where a restarted page can find them (see resume). */
+  private save(): void {
+    if (!this.hub) return;
+    this.dirty = false;
+    this.savedAt = Date.now();
+    try {
+      window.localStorage.setItem(HOST_KEY, JSON.stringify({ game: this.game, savedAt: this.savedAt, snapshot: this.hub.snapshot() }));
+    } catch {
+      /* full or blocked: no coming back after a restart */
+    }
+  }
+
+  /**
+   * After Android closed the app in the background: opens the table again with the rooms as they
+   * were, so the host and the guests take their seats back. False if there is nothing to resume.
+   */
+  resume(duel?: DuelAdapter<unknown>): boolean {
+    if (this.current && this.hub) return this.game === (duel?.kind ?? "");
+    try {
+      const saved = JSON.parse(window.localStorage.getItem(HOST_KEY) ?? "null") as { game?: unknown; savedAt?: unknown; snapshot?: unknown } | null;
+      if (!saved || saved.game !== (duel?.kind ?? "") || typeof saved.savedAt !== "number" || Date.now() - saved.savedAt > RESUME_MS) return false;
+      this.start(duel, saved.snapshot);
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   /** Closes the table: every guest is disconnected and the app stops its server. */
   stop(): void {
+    if (typeof document !== "undefined") document.removeEventListener("visibilitychange", this.onHide);
+    try {
+      window.localStorage.removeItem(HOST_KEY);
+    } catch {
+      /* nothing saved */
+    }
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
     this.hub = null;

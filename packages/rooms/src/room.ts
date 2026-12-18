@@ -642,6 +642,30 @@ export class RoomManager {
     return changed;
   }
 
+  /**
+   * Everything needed to carry on after the host's page restarts (a tablet hosting on the Wi-Fi
+   * that Android closed in the background): the rooms, seats with their tokens, and each game.
+   * Plain JSON. Nobody is connected in it: every player comes back with their token.
+   */
+  snapshot(): { rooms: Room[] } {
+    return { rooms: [...this.rooms.values()].map((room) => ({ ...room, seats: room.seats.map((seat) => ({ ...seat, socketId: null })) })) };
+  }
+
+  /** Takes back a snapshot (replacing nothing that is already open). Bad data is skipped. */
+  restore(snapshot: unknown): number {
+    const rooms = (snapshot as { rooms?: unknown } | null)?.rooms;
+    if (!Array.isArray(rooms)) return 0;
+    let n = 0;
+    for (const raw of rooms) {
+      const room = raw as Room;
+      if (typeof room?.code !== "string" || this.rooms.has(room.code) || !Array.isArray(room.seats)) continue;
+      const seats = room.seats.filter((s) => typeof s?.playerId === "string" && typeof s.token === "string").map((s) => ({ ...s, socketId: null }));
+      this.rooms.set(room.code, { ...room, seats, updatedAt: this.now(), botReadyAt: this.now() + this.botDelayMs });
+      n++;
+    }
+    return n;
+  }
+
   /** Removes rooms nobody is connected to that have been idle for `ttlMs`. */
   prune(ttlMs: number = DEFAULT_ROOM_TTL_MS): number {
     const cutoff = this.now() - ttlMs;

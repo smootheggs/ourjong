@@ -239,3 +239,43 @@ test("on the Wi-Fi: in the app, a table can be joined by typing its address", as
   await expect(phone.getByRole("region", { name: "Seats" })).toContainText("(you)");
   await expect(host.getByRole("region", { name: "Seats" })).toContainText("Player 2");
 });
+
+test("online: a page that restarts mid-game comes back to its seat", async ({ page }) => {
+  await page.addInitScript((url) => localStorage.setItem("ourjong.settings.v1", JSON.stringify({ sound: false, serverUrl: url })), SERVER);
+  await page.goto("/");
+  await openPlayTogether(page);
+  await page.getByRole("textbox", { name: "Your name" }).fill("Mei");
+  await page.getByRole("button", { name: "New code" }).click();
+  await page.getByRole("button", { name: "Join room" }).click();
+  await page.getByRole("button", { name: "Start with 3 bots" }).click();
+  await expect(page.locator(".ourjong-stage")).toBeVisible({ timeout: 15_000 });
+  await page.reload();
+  await expect(page.locator(".ourjong-stage")).toBeVisible({ timeout: 15_000 });
+});
+
+test("on the Wi-Fi: the host tablet's page restarts mid-hand, and the table carries on", async ({ browser, baseURL }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers both devices");
+  const { address } = (await (await fetch(`http://127.0.0.1:${RELAY}/address`)).json()) as { address: string };
+  const host = await hostPage(browser, address);
+  await host.goto(baseURL!);
+  await openPlayTogether(host);
+  await host.getByRole("textbox", { name: "Your name" }).fill("Mei");
+  await host.getByRole("button", { name: "Host a table" }).click();
+  const qr = host.getByRole("img", { name: /QR code to join table [A-Z]{4}/ });
+  const code = /table ([A-Z]{4})/.exec((await qr.getAttribute("aria-label")) ?? "")![1]!;
+  const phone = await (await browser.newContext({ viewport: { width: 412, height: 915 }, hasTouch: true })).newPage();
+  await phone.goto(`http://127.0.0.1:${RELAY}/?table=${code}`);
+  await phone.getByRole("textbox", { name: "Your name" }).fill("Kai");
+  await phone.getByRole("button", { name: `Join table ${code}` }).click();
+  await expect(host.getByRole("region", { name: "Seats" })).toContainText("Kai");
+  await host.getByRole("button", { name: "Start with 2 bots" }).click();
+  await expect(host.locator(".ourjong-stage")).toBeVisible({ timeout: 15_000 });
+  await expect(phone.locator(".ourjong-stage")).toBeVisible({ timeout: 15_000 });
+
+  await host.waitForTimeout(1_500); // the rooms are saved about once a second
+  await host.reload();
+  await expect(host.locator(".ourjong-stage")).toBeVisible({ timeout: 15_000 });
+  // The phone reconnects to the restarted table and is still dealt in.
+  await expect(phone.locator(".ourjong-stage")).toBeVisible({ timeout: 15_000 });
+  await expect(host.getByText(/Kai/).first()).toBeVisible();
+});
