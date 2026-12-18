@@ -9,6 +9,10 @@ import { Panel, PanelButton, RuleList } from "../ui/Panel";
 import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/TableParts";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { RECONNECTING } from "../ui/duel/together";
+import { baccaratSeats } from "@ourjong/seats";
+import type { BaccaratGame } from "@ourjong/seats";
 import { PlayingCard } from "../ui/cards/PlayingCard";
 
 const GLYPH = "百";
@@ -37,17 +41,31 @@ interface Table {
  */
 export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
   const { cardBack } = useSettings();
-  const [table, setTable] = useState<Table | null>(null);
+  const [localTable, setTable] = useState<Table | null>(null);
+  const seatPlay = useSeatPlay(baccaratSeats, {
+    title: "Baccarat",
+    glyph: GLYPH,
+    hint: "Up to six devices at one shoe",
+    summary: () => "Punto banco · 1,000 chips each · the coup is dealt when everyone says Deal",
+  });
+  const online = seatPlay.online;
+  const shared: BaccaratGame | null = online ? seatPlay.together.view : null;
+  const table: Table | null = online ? shared : localTable;
+  const linked = !online || seatPlay.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [chip, setChip] = useState<number>(10);
   const [shown, setShown] = useState(99);
   const [rules, setRules] = useState(false);
   const [deck, setDeck] = useState(false);
   const rng = Math.random;
-  useEffect(() => onResumable?.(table !== null && table.bankroll > 0), [table, onResumable]);
+  useEffect(() => onResumable?.((localTable !== null && localTable.bankroll > 0) || online), [localTable, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   // Turn the cards over one at a time, as the croupier does.
   const coup = table?.coup ?? null;
+  const coupKey = coup ? JSON.stringify(coup) : "";
   useEffect(() => {
     if (!coup) return;
     setShown(0);
@@ -62,20 +80,26 @@ export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; 
       ),
     );
     return () => timers.forEach(clearTimeout);
-  }, [coup]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [coupKey]);
   const revealed = !coup || shown >= coup.player.length + coup.banker.length;
   useEffect(() => {
     if (revealed && table?.settled && table.settled.back > Object.values(table.settled.bets).reduce((a, b) => a + b, 0)) chime();
   }, [revealed, table?.settled]);
 
   if (!active) return null;
+  if (seatPlay.lobby) return seatPlay.lobby;
 
+  const leaveTable = () => {
+    seatPlay.leave();
+    setView("setup");
+  };
   const start = () => {
     setTable({ bankroll: 1000, shoe: bac.newShoe(rng), coup: null, bets: NONE, settled: null, road: [] });
     setView("table");
   };
 
-  if (view === "setup" || !table) {
+  if ((view === "setup" && !online) || !table) {
     return (
       <>
         <GameMenu
@@ -83,9 +107,10 @@ export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; 
           glyph={GLYPH}
           title="Baccarat"
           tagline="Punto banco · eight decks · 1,000 chips"
+          primary={seatPlay.modeChoice}
           startLabel="Sit down"
-          onStart={start}
-          onResume={table && table.bankroll > 0 ? () => setView("table") : null}
+          onStart={seatPlay.mode === "together" ? seatPlay.openLobby : start}
+          onResume={localTable && localTable.bankroll > 0 && seatPlay.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
@@ -112,15 +137,19 @@ export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; 
 
   const t = table;
   const staked = t.bets.player + t.bets.banker + t.bets.tie;
-  const busy = !!coup && !revealed;
+  const me = shared?.seats[0] ?? null;
+  const waiting = online && !!me?.ready;
+  const busy = (!!coup && !revealed) || waiting || !linked;
   const place = (side: bac.Side) => {
     if (busy || chip > t.bankroll - staked) return;
-    setTable((x) => (x ? { ...x, bets: { ...x.bets, [side]: x.bets[side] + chip } } : x));
+    if (online) seatPlay.act(`bet ${side} ${t.bets[side] + chip}`);
+    else setTable((x) => (x ? { ...x, bets: { ...x.bets, [side]: x.bets[side] + chip } } : x));
     clack("soft");
     haptic(6);
   };
   const deal = () => {
     if (!staked || busy) return;
+    if (online) return seatPlay.act("deal");
     setTable((x) => {
       if (!x) return x;
       const shoe = bac.needsShuffle(x.shoe) ? bac.newShoe(rng) : x.shoe;
@@ -142,10 +171,17 @@ export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; 
     const last = t.settled?.bets;
     if (!last || busy) return;
     const sum = last.player + last.banker + last.tie;
-    if (sum <= t.bankroll) setTable((x) => (x ? { ...x, bets: last } : x));
+    if (sum > t.bankroll) return;
+    if (online) seatPlay.act(`bets ${last.player} ${last.banker} ${last.tie}`);
+    else setTable((x) => (x ? { ...x, bets: last } : x));
   };
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (t.bankroll <= 0 && !staked) return "Out of chips.";
+    if (waiting) {
+      const left = shared!.seats.filter((s) => !s.ready && (s.bankroll > 0 || s.bets.player + s.bets.banker + s.bets.tie > 0)).length;
+      return `Waiting for ${left} more to say Deal…`;
+    }
     if (busy) return "Dealing…";
     if (coup && t.settled && !staked) {
       const p = bac.total(coup.player);
@@ -270,15 +306,19 @@ export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; 
               </InfoCard>
               {t.bankroll <= 0 && !staked ? (
                 <ButtonRow compact={L.compact}>
-                  <TableButton gold onClick={start}>
-                    New bankroll
-                  </TableButton>
+                  {online ? (
+                    <TableButton onClick={leaveTable}>Leave table</TableButton>
+                  ) : (
+                    <TableButton gold onClick={start}>
+                      New bankroll
+                    </TableButton>
+                  )}
                 </ButtonRow>
               ) : (
                 <>
                   {chips}
                   <ButtonRow compact={L.compact}>
-                    <TableButton onClick={() => setTable((x) => (x ? { ...x, bets: NONE } : x))} disabled={!staked || busy}>
+                    <TableButton onClick={() => (online ? seatPlay.act("clear") : setTable((x) => (x ? { ...x, bets: NONE } : x)))} disabled={!staked || busy}>
                       Clear
                     </TableButton>
                     <TableButton onClick={rebet} disabled={!!staked || busy || !t.settled}>
@@ -291,11 +331,19 @@ export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; 
                 </>
               )}
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Baccarat"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
@@ -309,12 +357,41 @@ export function BaccaratApp({ active, onExit, onResumable }: { active: boolean; 
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Baccarat menu" onClick={() => setView("setup")} compact={L.compact} />}
-              top={<OppChip name="Croupier" sub={road} cards={0} back={cardBack} label={`Croupier: ${t.shoe.length} cards in the shoe`} />}
+              coin={<MenuCoin glyph={GLYPH} label="Baccarat menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
+              top={
+                online ? (
+                  [
+                    <OppChip key="c" name="Croupier" sub={road} cards={0} back={cardBack} label={`Croupier: ${t.shoe.length} cards in the shoe`} />,
+                    ...shared!.seats.slice(1).map((s, i) => {
+                      const on = s.bets.player + s.bets.banker + s.bets.tie;
+                      const who = seatPlay.together.names[i + 1]!;
+                      return (
+                        <OppChip
+                          key={i}
+                          name={who}
+                          sub={`${(s.bankroll - on).toLocaleString()}${on ? ` · ${on} bet` : ""}${s.ready ? " · ready" : ""}`}
+                          cards={0}
+                          back={cardBack}
+                          label={`${who}: ${s.bankroll} chips${s.ready ? ", ready" : ""}`}
+                        />
+                      );
+                    }),
+                  ]
+                ) : (
+                  <OppChip name="Croupier" sub={road} cards={0} back={cardBack} label={`Croupier: ${t.shoe.length} cards in the shoe`} />
+                )
+              }
               middle={middle}
               hand={null}
               panel={panel}
-              you={<SeatBar icon={<CardSeatIcon back={cardBack} />} name="You" sub={`Bankroll ${(t.bankroll - staked).toLocaleString()}${staked ? ` · ${staked} bet` : ""}`} active={!busy} />}
+              you={
+                <SeatBar
+                  icon={<CardSeatIcon back={cardBack} />}
+                  name={online ? (seatPlay.together.net.room?.seats[0]?.name ?? "You") : "You"}
+                  sub={`Bankroll ${(t.bankroll - staked).toLocaleString()}${staked ? ` · ${staked} bet` : ""}`}
+                  active={!busy}
+                />
+              }
             />
           );
         }}

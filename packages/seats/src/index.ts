@@ -17,6 +17,11 @@ export { ginSeats, countGin, GIN_TARGETS } from "./gin.ts";
 export type { GinGame } from "./gin.ts";
 export { pokerSeats, pokerAction, POKER_STACK, POKER_START_BB } from "./poker.ts";
 export type { PokerGame } from "./poker.ts";
+export { baccaratSeats, BACCARAT_BANKROLL } from "./baccarat.ts";
+export type { BaccaratGame, BaccaratSeat } from "./baccarat.ts";
+export { tienGowSeats, TIENGOW_HANDS } from "./tiengow.ts";
+export type { TienGowGame } from "./tiengow.ts";
+export { yachtSeats } from "./yacht.ts";
 
 import type { SeatAdapter, SeatKind } from "./types.ts";
 import { big2Seats } from "./big2.ts";
@@ -28,6 +33,9 @@ import { skatSeats } from "./skat.ts";
 import { doppelSeats } from "./doppelkopf.ts";
 import { ginSeats } from "./gin.ts";
 import { pokerSeats } from "./poker.ts";
+import { baccaratSeats } from "./baccarat.ts";
+import { tienGowSeats } from "./tiengow.ts";
+import { yachtSeats } from "./yacht.ts";
 
 /** Every hidden-hand table, for a host that serves them all (the online server). */
 export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
@@ -40,4 +48,7 @@ export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
   doppelkopf: doppelSeats as SeatAdapter<unknown>,
   gin: ginSeats as SeatAdapter<unknown>,
   poker: pokerSeats as SeatAdapter<unknown>,
+  baccarat: baccaratSeats as SeatAdapter<unknown>,
+  tiengow: tienGowSeats as SeatAdapter<unknown>,
+  yacht: yachtSeats as SeatAdapter<unknown>,
 };

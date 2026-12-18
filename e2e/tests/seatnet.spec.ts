@@ -10,7 +10,7 @@ test.describe.configure({ mode: "serial" });
 
 const SERVER = "http://127.0.0.1:3101";
 const RELAY = 4182;
-const randomCode = () => `${"QRSTUVWXYZ"[Math.floor(Math.random() * 10)]}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}${String.fromCharCode(65 + Math.floor(Math.random() * 26))}C`;
+const randomCode = () => Array.from({ length: 4 }, () => String.fromCharCode(65 + Math.floor(Math.random() * 26))).join("");
 
 async function player(browser: Browser, name: string, table: string, size = { width: 1280, height: 800 }): Promise<Page> {
   const context = await browser.newContext({ viewport: size, hasTouch: true });
@@ -22,7 +22,7 @@ async function player(browser: Browser, name: string, table: string, size = { wi
   await page.goto("/");
   await openTable(page, table);
   await page.getByRole("radio", { name: "Play Together" }).click();
-  await page.getByRole("button", { name: "Start Game" }).click();
+  await page.getByRole("button", { name: /^(Start Game|Sit down)$/ }).click();
   await expect(page.getByRole("heading", { name: "Play together" })).toBeVisible();
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   return page;
@@ -173,6 +173,11 @@ const FIRST: Record<string, (page: Page) => Promise<void>> = {
     await last.click();
     await last.click();
   },
+  "Tien Gow": async (page) => {
+    const tile = page.getByRole("group", { name: "Your tiles" }).getByRole("button").first();
+    await tile.click();
+    await page.getByRole("button", { name: "Play", exact: true }).click();
+  },
   "Gin Rummy": (page) => page.getByRole("button", { name: /^Stock/ }).click(),
   Poker: (page) => page.getByRole("button", { name: /^(Check|Call)/ }).click(),
 };
@@ -189,20 +194,77 @@ for (const [table, bots] of [
   ["Doppelkopf", 3],
   ["Gin Rummy", 1],
   ["Poker", 5],
+  ["Tien Gow", 3],
 ] as const) {
   test(`${table.toLowerCase()} online with bots: the cards are dealt and the bots play`, async ({ browser }) => {
     test.skip(test.info().project.name !== "tablet", "one run covers every device");
     const page = await player(browser, "Ana", table);
     await sitOnline(page, randomCode());
     await page.getByRole("button", { name: `Start · ${bots} bot${bots === 1 ? "" : "s"}` }).click();
-    await expect(page.getByRole("group", { name: /^Your (hand|cards)$/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: /^Your (hand|cards|tiles)\b/ })).toBeVisible({ timeout: 20_000 });
     await expect(page.getByRole("button", { name: "Coach" })).toHaveCount(0);
     await page.waitForTimeout(1_000);
     const before = await live(page).textContent();
-    if (/Your (bid|call|lead|card)|be the landlord|Order it up|order|name trump|Hold it|bid\?|take a card|to call|check or bet/i.test(before ?? "") && FIRST[table]) await FIRST[table](page);
+    if (/Your (bid|call|lead|card)|be the landlord|Order it up|order|name trump|Hold it|bid\?|take a card|to call|check or bet|Your lead/i.test(before ?? "") && FIRST[table]) await FIRST[table](page);
     await expect.poll(async () => (await live(page).textContent()) !== before, { timeout: 15_000 }).toBe(true);
     await page.getByRole("button", { name: "Leave table" }).click();
     await expect(page.getByRole("button", { name: "Start Game" })).toBeVisible();
     await page.context().close();
   });
 }
+
+test("baccarat online: two players at one shoe; the coup is dealt once both say deal", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  const code = randomCode();
+  const ana = await player(browser, "Ana", "Baccarat");
+  await sitOnline(ana, code);
+  const ben = await player(browser, "Ben", "Baccarat", { width: 412, height: 915 });
+  await sitOnline(ben, code);
+  await ana.getByRole("radiogroup", { name: "Players" }).getByRole("radio", { name: "2" }).click();
+  await ana.getByRole("button", { name: "Start", exact: true }).click();
+  for (const page of [ana, ben]) await expect(page.getByRole("button", { name: "Deal" })).toBeVisible();
+  await ana
+    .getByRole("button", { name: /^Banker/ })
+    .first()
+    .click();
+  await ana.getByRole("button", { name: "Deal" }).click();
+  await expect(live(ana)).toContainText("Waiting for 1 more");
+  await expect(ben.getByText(/ready/)).toBeVisible();
+  await ben
+    .getByRole("button", { name: /^Player/ })
+    .first()
+    .click();
+  await ben.getByRole("button", { name: "Deal" }).click();
+  await expect(live(ana)).toContainText(/wins|A tie/, { timeout: 10_000 });
+  await expect(live(ben)).toContainText(/wins|A tie/, { timeout: 10_000 });
+  await ana.context().close();
+  await ben.context().close();
+});
+
+test("yacht online: two players take turns, and the dice the host rolls show on both", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  const code = randomCode();
+  const ana = await player(browser, "Ana", "Yacht");
+  await sitOnline(ana, code);
+  const ben = await player(browser, "Ben", "Yacht", { width: 412, height: 915 });
+  await sitOnline(ben, code);
+  await ana.getByRole("radiogroup", { name: "Players" }).getByRole("radio", { name: "2" }).click();
+  await ana.getByRole("button", { name: "Start", exact: true }).click();
+  // Whoever is first rolls and scores; the other sees it and goes next.
+  const [first, second] = (await ana
+    .getByRole("button", { name: "Roll" })
+    .isEnabled({ timeout: 10_000 })
+    .catch(() => false))
+    ? [ana, ben]
+    : [ben, ana];
+  await expect(first.getByRole("button", { name: "Roll" })).toBeEnabled();
+  await expect(second.getByRole("button", { name: "Roll" })).toBeDisabled();
+  await first.getByRole("button", { name: "Roll" }).click();
+  await expect(first.getByRole("button", { name: /Roll again/ })).toBeVisible();
+  await expect(second.getByRole("button", { name: /Roll again/ })).toBeVisible();
+  await expect(second.getByRole("button", { name: /Roll again/ })).toBeDisabled();
+  await first.getByRole("button", { name: /in Choice$/ }).click();
+  await expect(second.getByRole("button", { name: "Roll" })).toBeEnabled();
+  await ana.context().close();
+  await ben.context().close();
+});

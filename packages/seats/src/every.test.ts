@@ -22,8 +22,11 @@ describe.each(Object.entries(ALL_SEATS) as [string, SeatAdapter<unknown>][])("%s
     const players = adapter.seats.max;
     let g = adapter.newGame(adapter.options({ level: 1 }), players, rng);
     let steps = 0;
+    // Tables without an end of their own (baccarat) just play a good while.
+    const cap = kind === "baccarat" ? 400 : 6000;
+    const open = kind === "baccarat" || kind === "yacht";
     let hiddenChecked = 0;
-    for (; steps < 6000 && !adapter.over(g); steps++) {
+    for (; steps < cap && !adapter.over(g); steps++) {
       const waiting = adapter.toAct(g);
       expect(waiting.length).toBeGreaterThan(0);
       const seat = waiting[0]!;
@@ -40,7 +43,7 @@ describe.each(Object.entries(ALL_SEATS) as [string, SeatAdapter<unknown>][])("%s
         if (hidden) hiddenChecked++;
       }
     }
-    expect(hiddenChecked).toBeGreaterThan(0);
+    if (!open) expect(hiddenChecked).toBeGreaterThan(0);
     // Out-of-turn moves are refused.
     const fresh = adapter.newGame(adapter.options({}), players, rng);
     const waiting = adapter.toAct(fresh);

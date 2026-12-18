@@ -17,6 +17,8 @@ COPY packages/boardgames packages/boardgames
 COPY packages/backgammon packages/backgammon
 COPY packages/cards packages/cards
 COPY packages/cardgames packages/cardgames
+COPY packages/dominoes packages/dominoes
+COPY packages/rummy packages/rummy
 COPY packages/seats packages/seats
 COPY apps/server apps/server
 RUN npm ci -w @ourjong/server -w @ourjong/rooms -w @ourjong/engine -w @ourjong/duels -w @ourjong/chess -w @ourjong/go -w @ourjong/xiangqi -w @ourjong/shogi -w @ourjong/boardgames -w @ourjong/backgammon --include-workspace-root --ignore-scripts && npm cache clean --force

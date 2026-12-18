@@ -9,9 +9,12 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DominoHand, MeasureBox } from "../ui/dominoes/DominoHand";
 import { DominoTile } from "../ui/dominoes/DominoTile";
+import { useSeatPlay } from "../ui/seats/together";
+import { RECONNECTING } from "../ui/duel/together";
+import { TIENGOW_HANDS, tienGowSeats } from "@ourjong/seats";
 
 const GLYPH = "天";
-const NAMES = ["You", "West", "North", "East"];
+const LOCAL_NAMES = ["You", "West", "North", "East"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 
 interface Game {
@@ -33,17 +36,31 @@ const describe = (tiles: readonly tg.Tile[]) => {
 export function TienGowApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
   const [level, setLevel] = useState<tg.TienGowLevel>(() => getSettings().botLevel as tg.TienGowLevel);
   const [length, setLength] = useState(8);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(tienGowSeats, {
+    title: "Tien Gow",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Hands" value={o.hands ?? 8} onChange={(n) => set({ hands: n })} options={TIENGOW_HANDS.map((n) => ({ value: n, label: `${n} hands` }))} />,
+    summary: (o) => `${o.hands ?? 8} hands`,
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const NAMES = online ? table.together.names : LOCAL_NAMES;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [pause, setPause] = useState(false);
   const [rules, setRules] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const gameOver = !!game && !!game.hand.over && game.handNo >= game.hands;
-  useEffect(() => onResumable?.(game !== null && !gameOver), [game, gameOver, onResumable]);
+  const localOver = !!localGame && !!localGame.hand.over && localGame.handNo >= localGame.hands;
+  useEffect(() => onResumable?.((localGame !== null && !localOver) || online), [localGame, localOver, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   const h = game?.hand ?? null;
-  const last = h?.lastTrick ?? null;
+  const last = h?.lastTrick ? JSON.stringify(h.lastTrick) : "";
   useEffect(() => {
     if (!last) return;
     setPause(true);
@@ -52,7 +69,7 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
   }, [last]);
 
   useEffect(() => {
-    if (!active || view !== "table" || !h || h.over || pause || h.turn === 0) return;
+    if (online || !active || view !== "table" || !h || h.over || pause || h.turn === 0) return;
     const id = setTimeout(() => {
       setGame((g) => {
         if (!g || g.hand.over || g.hand.turn === 0) return g;
@@ -69,7 +86,13 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
   }, [h?.over]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setChosen(new Set());
+    setView("setup");
+  };
   const start = () => {
     setGame({ hand: tg.dealTienGow(0, [0, 0, 0, 0], Math.random), level, hands: length, handNo: 1 });
     setChosen(new Set());
@@ -77,7 +100,7 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
     setView("table");
   };
 
-  if (view === "setup" || !game || !h) {
+  if ((view === "setup" && !online) || !game || !h) {
     return (
       <>
         <GameMenu
@@ -85,14 +108,19 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
           glyph={GLYPH}
           title="Tien Gow"
           tagline="天九 · thirty-two tiles, four players, tricks"
-          primary={<MenuChoice<number> label="Hands" showLabel={false} value={length} onChange={setLength} options={[4, 8, 16].map((n) => ({ value: n, label: `${n} hands` }))} />}
+          primary={table.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !gameOver ? () => setView("table") : null}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localOver && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[{ label: "How it plays", onClick: () => setRules(true) }]}
         >
-          <MenuChoice<tg.TienGowLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {table.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Hands" value={length} onChange={setLength} options={TIENGOW_HANDS.map((n) => ({ value: n, label: `${n} hands` }))} />
+              <MenuChoice<tg.TienGowLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How Tien Gow plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -113,7 +141,7 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
   }
 
   const mine = h.hands[0]!;
-  const yourTurn = h.turn === 0 && !h.over && !pause;
+  const yourTurn = h.turn === 0 && !h.over && !pause && linked;
   const leading = h.trick.length === 0;
   const need = leading ? null : h.trick[0]!.tiles.length;
   const picked = mine.filter((t) => chosen.has(t.id));
@@ -123,7 +151,8 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
   const best = tg.trickBest(shown);
 
   const play = (down: boolean) => {
-    setGame((g) => (g ? { ...g, hand: tg.playTienGow(g.hand, { tiles: picked, down }) } : g));
+    if (online) table.act(`${down ? "down" : "play"} ${picked.map((t) => t.id).join(" ")}`);
+    else setGame((g) => (g ? { ...g, hand: tg.playTienGow(g.hand, { tiles: picked, down }) } : g));
     setChosen(new Set());
     setNote(null);
     clack(down ? "soft" : "place");
@@ -149,6 +178,7 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
   };
 
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (h.over) return "The hand is over.";
     if (pause && h.lastTrick) return `${NAMES[h.lastTrick.winner]} ${h.lastTrick.winner === 0 ? "take" : "takes"} the trick.`;
     if (h.turn !== 0) return `${NAMES[h.turn]} to play…`;
@@ -217,9 +247,11 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
                 {note && <p style={{ margin: "6px 0 0", color: "var(--th-gold-soft, #ffe3a1)", fontSize: 14 }}>{note}</p>}
               </InfoCard>
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={coach} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!online && (
+                  <TableButton onClick={coach} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 <TableButton onClick={() => play(true)} disabled={!faceDown}>
                   Discard
                 </TableButton>
@@ -228,17 +260,22 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
                 </TableButton>
               </ButtonRow>
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Tien Gow"
+                links={
+                  online
+                    ? [{ label: "Leave table", onClick: leaveTable }]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Tien Gow menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Tien Gow menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[1, 2, 3].map((s) => (
                 <OppChip
                   key={s}
@@ -266,7 +303,7 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
               you={
                 <SeatBar
                   icon={<DominoTile a={6} b={6} size={12} vertical look="chinese" />}
-                  name={`You${h.banker === 0 ? " · bank" : ""}`}
+                  name={`${online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}${h.banker === 0 ? " · bank" : ""}`}
                   sub={`${h.taken[0]} tricks · ${h.scores[0]} pts`}
                   active={yourTurn}
                 />
@@ -291,11 +328,18 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
           subtitle={NAMES.map((n, i) => `${n} ${h.taken[i]} tricks (${h.over!.delta[i]! > 0 ? "+" : ""}${h.over!.delta[i]}) · ${h.scores[i]}`).join(" · ")}
           actions={
             gameOver ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, handNo: g.handNo + 1, hand: tg.dealTienGow(g.hand.over!.winner, g.hand.scores, Math.random) } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, handNo: g.handNo + 1, hand: tg.dealTienGow(g.hand.over!.winner, g.hand.scores, Math.random) } : g));
                   setChosen(new Set());
                   setNote(null);
                 }}
@@ -306,8 +350,14 @@ export function TienGowApp({ active, onExit, onResumable }: { active: boolean; o
           }
         >
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

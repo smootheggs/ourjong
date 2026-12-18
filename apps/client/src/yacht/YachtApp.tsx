@@ -5,6 +5,9 @@ import { clack } from "../sfx";
 import { GameMenu, MenuChoice } from "../ui/GameMenu";
 import { Panel, PanelButton, PanelLink, PanelLinks, RuleList } from "../ui/Panel";
 import { ButtonRow, InfoCard, TableButton, TableLinks } from "../ui/TableParts";
+import { useSeatPlay } from "../ui/seats/together";
+import { RECONNECTING } from "../ui/duel/together";
+import { yachtSeats } from "@ourjong/seats";
 import { CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 
 const GLYPH = "⚅";
@@ -61,18 +64,27 @@ export function DieFace({ value, size, held, rolling }: { value: number; size: n
  * tap dice to keep them, roll again (three rolls in all), then tap the box to score in.
  */
 export function YachtApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
-  const [mode, setMode] = useState<"bots" | "people">("bots");
+  const [mode, setMode] = useState<"bots" | "people" | "together">("bots");
   const [count, setCount] = useState(2);
-  const [game, setGame] = useState<y.YachtGame | null>(null);
+  const [localGame, setGame] = useState<y.YachtGame | null>(null);
+  const table = useSeatPlay(yachtSeats, { title: "Yacht", glyph: GLYPH, hint: "Two to four devices", summary: () => "Twelve turns · three rolls a turn" });
+  const online = table.online;
+  const shared = table.together.view;
+  // Across devices: the room's names, you first; every other seat is "not you" (bot), so only your turn is yours.
+  const game: y.YachtGame | null = online && shared ? { ...shared, players: shared.players.map((p, i) => ({ ...p, name: table.together.names[i] ?? p.name })) } : localGame;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [rolling, setRolling] = useState(0);
   const [rules, setRules] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
-  useEffect(() => onResumable?.(game !== null && !game.over), [game, onResumable]);
+  useEffect(() => onResumable?.((localGame !== null && !localGame.over) || online), [localGame, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   // A bot's turn plays out roll by roll.
-  const botUp = !!game && !game.over && game.players[game.turn]!.bot;
+  const botUp = !online && !!game && !game.over && game.players[game.turn]!.bot;
   useEffect(() => {
     if (!active || view !== "table" || !game || !botUp) return;
     const { steps, final } = y.botTurn(game, rng);
@@ -110,7 +122,12 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
   }, [game?.over]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setView("setup");
+  };
   const start = () => {
     const players = Array.from({ length: count }, (_, i) =>
       mode === "bots" ? (i === 0 ? { name: "You", bot: false } : { name: BOT_NAMES[i - 1]!, bot: true }) : { name: `Player ${i + 1}`, bot: false },
@@ -120,7 +137,7 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
     setView("table");
   };
 
-  if (view === "setup" || !game) {
+  if ((view === "setup" && !online) || !game) {
     return (
       <>
         <GameMenu
@@ -132,13 +149,13 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
             <MenuChoice<number> label="Players" showLabel={false} value={count} onChange={setCount} options={[1, 2, 3, 4].map((n) => ({ value: n, label: n === 1 ? "Solo" : `${n} players` }))} />
           }
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !game.over ? () => setView("table") : null}
+          onStart={count > 1 && mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localGame.over && mode !== "together" ? () => setView("table") : null}
           onHall={onExit}
           links={[{ label: "How it plays", onClick: () => setRules(true) }]}
         >
           {count > 1 && (
-            <MenuChoice<"bots" | "people">
+            <MenuChoice<"bots" | "people" | "together">
               label="Opponents"
               showLabel={false}
               value={mode}
@@ -146,6 +163,7 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
               options={[
                 { value: "bots", label: "Local Play", hint: "You against bots" },
                 { value: "people", label: "Pass & Play", hint: "People taking turns" },
+                { value: "together", label: "Play Together", hint: "Two to four devices" },
               ]}
             />
           )}
@@ -169,17 +187,19 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
 
   const g = game;
   const me = g.players[g.turn]!;
-  const yourTurn = !g.over && !me.bot;
+  const yourTurn = !g.over && !me.bot && linked;
   const open = y.openCategories(me);
   const doRoll = () => {
-    setGame((x) => (x ? y.roll(x, rng) : x));
+    if (online) table.act(g.rolls > 0 ? `roll ${g.held.map((h) => (h ? 1 : 0)).join("")}` : "roll");
+    else setGame((x) => (x ? y.roll(x, rng) : x));
     setRolling((n) => n + 1);
     setNote(null);
     clack("soft");
     haptic(10);
   };
   const scoreIn = (c: y.Category) => {
-    setGame((x) => (x ? y.scoreIn(x, c) : x));
+    if (online) table.act(`score ${c}`);
+    else setGame((x) => (x ? y.scoreIn(x, c) : x));
     clack("place");
     setNote(null);
   };
@@ -294,7 +314,7 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
                     aria-label={`Die ${i + 1}: ${d}${g.held[i] ? ", kept" : ""}`}
                     aria-pressed={g.held[i]}
                     disabled={!yourTurn || g.rolls === 0 || g.rolls >= 3}
-                    onClick={() => setGame((x) => (x ? y.toggleHold(x, i) : x))}
+                    onClick={() => (online ? table.act(`hold ${i}`) : setGame((x) => (x ? y.toggleHold(x, i) : x)))}
                     style={{
                       padding: 0,
                       border: 0,
@@ -329,7 +349,17 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
           const panel = (
             <>
               <InfoCard label="Table" live compact={L.compact}>
-                <span>{g.over ? "All boxes filled." : yourTurn ? (g.rolls === 0 ? `${me.name}: roll the dice.` : "Keep dice and roll, or score in a lit box.") : `${me.name} is rolling…`}</span>
+                <span>
+                  {!linked
+                    ? RECONNECTING
+                    : g.over
+                      ? "All boxes filled."
+                      : yourTurn
+                        ? g.rolls === 0
+                          ? `${me.name}: roll the dice.`
+                          : "Keep dice and roll, or score in a lit box."
+                        : `${me.name} is rolling…`}
+                </span>
                 {note && (
                   <p role="status" style={{ margin: "6px 0 0", color: "var(--th-gold-soft, #ffe3a1)" }}>
                     {note}
@@ -337,25 +367,32 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
                 )}
               </InfoCard>
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={hint} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!online && (
+                  <TableButton onClick={hint} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 <TableButton gold onClick={doRoll} disabled={!yourTurn || g.rolls >= 3}>
                   {g.rolls === 0 ? "Roll" : `Roll again (${3 - g.rolls})`}
                 </TableButton>
               </ButtonRow>
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Yacht"
+                links={
+                  online
+                    ? [{ label: "Leave table", onClick: leaveTable }]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Yacht menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Yacht menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={g.players.map((p, i) => (
                 <OppChip key={i} name={p.name} sub={`${totals[i]} · ${Object.keys(p.card).length}/12`} cards={0} active={i === g.turn && !g.over} />
               ))}
@@ -377,11 +414,25 @@ export function YachtApp({ active, onExit, onResumable }: { active: boolean; onE
             return w.length > 1 ? `A tie: ${w.join(" and ")}` : w[0] === "You" ? "You win!" : g.players.length === 1 ? `${best} points` : `${w[0]} wins`;
           })()}
           subtitle={g.players.map((p, i) => `${p.name} ${totals[i]}`).join(" · ")}
-          actions={<PanelButton onClick={start}>Play again</PanelButton>}
+          actions={
+            online ? (
+              <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                {table.together.isHost ? "Play again" : "The host starts again"}
+              </PanelButton>
+            ) : (
+              <PanelButton onClick={start}>Play again</PanelButton>
+            )
+          }
         >
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

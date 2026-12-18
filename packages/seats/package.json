@@ -11,6 +11,9 @@
   },
   "dependencies": {
     "@ourjong/cards": "*",
-    "@ourjong/cardgames": "*"
+    "@ourjong/cardgames": "*",
+    "@ourjong/dominoes": "*",
+    "@ourjong/boardgames": "*",
+    "@ourjong/rummy": "*"
   }
 }
