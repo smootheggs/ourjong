@@ -11,6 +11,12 @@ export { bridgeSeats, settleBridge, callAction } from "./bridge.ts";
 export type { BridgeGame } from "./bridge.ts";
 export { skatSeats, settleSkat, gameAction, SKAT_DEALS } from "./skat.ts";
 export type { SkatGameState } from "./skat.ts";
+export { doppelSeats, settleDoppel, DOPPEL_DEALS } from "./doppelkopf.ts";
+export type { DoppelGame } from "./doppelkopf.ts";
+export { ginSeats, countGin, GIN_TARGETS } from "./gin.ts";
+export type { GinGame } from "./gin.ts";
+export { pokerSeats, pokerAction, POKER_STACK, POKER_START_BB } from "./poker.ts";
+export type { PokerGame } from "./poker.ts";
 
 import type { SeatAdapter, SeatKind } from "./types.ts";
 import { big2Seats } from "./big2.ts";
@@ -19,6 +25,9 @@ import { ddzSeats } from "./doudizhu.ts";
 import { euchreSeats } from "./euchre.ts";
 import { bridgeSeats } from "./bridge.ts";
 import { skatSeats } from "./skat.ts";
+import { doppelSeats } from "./doppelkopf.ts";
+import { ginSeats } from "./gin.ts";
+import { pokerSeats } from "./poker.ts";
 
 /** Every hidden-hand table, for a host that serves them all (the online server). */
 export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
@@ -28,4 +37,7 @@ export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
   euchre: euchreSeats as SeatAdapter<unknown>,
   bridge: bridgeSeats as SeatAdapter<unknown>,
   skat: skatSeats as SeatAdapter<unknown>,
+  doppelkopf: doppelSeats as SeatAdapter<unknown>,
+  gin: ginSeats as SeatAdapter<unknown>,
+  poker: pokerSeats as SeatAdapter<unknown>,
 };

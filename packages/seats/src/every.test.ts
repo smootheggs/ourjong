@@ -5,7 +5,9 @@ import type { SeatAdapter } from "./index.ts";
 
 /** Every card id a view shows a seat, by where it sits in the view (hands only). */
 function handIds(view: unknown): number[][] {
-  const deal = (view as { deal?: { hands?: { id: number }[][] } }).deal ?? (view as { hands?: { id: number }[][] });
+  const v = view as { deal?: { hands?: { id: number }[][] }; hand?: { hands?: { id: number }[][] }; t?: { hand?: { seats: { hole: { id: number }[] }[] } } };
+  if (v.t) return (v.t.hand?.seats ?? []).map((s) => s.hole.map((c) => c.id));
+  const deal = v.deal ?? v.hand ?? (view as { hands?: { id: number }[][] });
   return (deal?.hands ?? []).map((h) => h.map((c) => c.id));
 }
 

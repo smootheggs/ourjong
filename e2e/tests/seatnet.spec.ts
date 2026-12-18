@@ -168,6 +168,13 @@ const FIRST: Record<string, (page: Page) => Promise<void>> = {
   Euchre: (page) => page.getByRole("button", { name: "Pass", exact: true }).click(),
   Bridge: (page) => page.getByRole("button", { name: "Pass", exact: true }).click(),
   Skat: (page) => page.getByRole("button", { name: "Pass", exact: true }).click(),
+  Doppelkopf: async (page) => {
+    const last = page.getByRole("group", { name: "Your hand" }).getByRole("button").last();
+    await last.click();
+    await last.click();
+  },
+  "Gin Rummy": (page) => page.getByRole("button", { name: /^Stock/ }).click(),
+  Poker: (page) => page.getByRole("button", { name: /^(Check|Call)/ }).click(),
 };
 
 /** The table's running commentary (whatever its card is labelled). */
@@ -179,17 +186,20 @@ for (const [table, bots] of [
   ["Euchre", 3],
   ["Bridge", 3],
   ["Skat", 2],
+  ["Doppelkopf", 3],
+  ["Gin Rummy", 1],
+  ["Poker", 5],
 ] as const) {
   test(`${table.toLowerCase()} online with bots: the cards are dealt and the bots play`, async ({ browser }) => {
     test.skip(test.info().project.name !== "tablet", "one run covers every device");
     const page = await player(browser, "Ana", table);
     await sitOnline(page, randomCode());
-    await page.getByRole("button", { name: `Start · ${bots} bots` }).click();
-    await expect(page.getByRole("group", { name: "Your hand" })).toBeVisible();
+    await page.getByRole("button", { name: `Start · ${bots} bot${bots === 1 ? "" : "s"}` }).click();
+    await expect(page.getByRole("group", { name: /^Your (hand|cards)$/ })).toBeVisible();
     await expect(page.getByRole("button", { name: "Coach" })).toHaveCount(0);
     await page.waitForTimeout(1_000);
     const before = await live(page).textContent();
-    if (/Your (bid|call|lead|card)|be the landlord|Order it up|order|name trump|Hold it|bid\?/i.test(before ?? "") && FIRST[table]) await FIRST[table](page);
+    if (/Your (bid|call|lead|card)|be the landlord|Order it up|order|name trump|Hold it|bid\?|take a card|to call|check or bet/i.test(before ?? "") && FIRST[table]) await FIRST[table](page);
     await expect.poll(async () => (await live(page).textContent()) !== before, { timeout: 15_000 }).toBe(true);
     await page.getByRole("button", { name: "Leave table" }).click();
     await expect(page.getByRole("button", { name: "Start Game" })).toBeVisible();

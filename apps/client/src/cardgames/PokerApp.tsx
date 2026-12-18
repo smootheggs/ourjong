@@ -9,6 +9,9 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { CardFan } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { pokerAction, pokerSeats } from "@ourjong/seats";
+import { RECONNECTING } from "../ui/duel/together";
 import { PlayingCard } from "../ui/cards/PlayingCard";
 
 const GLYPH = "♣";
@@ -30,7 +33,16 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<pk.PokerLevel>(() => getSettings().botLevel as pk.PokerLevel);
   const [bots, setBots] = useState(3);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(pokerSeats, {
+    title: "Texas Hold'em",
+    glyph: GLYPH,
+    hint: "Two to six devices, bots in empty seats",
+    summary: () => "No limit · 1,000 chips each · blinds 10/20, doubling every ten hands",
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [raising, setRaising] = useState(false);
   const [rules, setRules] = useState(false);
@@ -41,12 +53,17 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
   const h = t?.hand ?? null;
   const champion = t ? pk.tournamentWinner(t) : null;
   const youOut = !!h && h.street === "showdown" && h.seats[0]!.chips === 0;
-  const done = champion !== null || youOut;
-  useEffect(() => onResumable?.(game !== null && !done), [game, done, onResumable]);
+  // Across devices a player who's out watches the rest of the table.
+  const done = champion !== null || (!online && youOut);
+  const localDone = !!localGame && (pk.tournamentWinner(localGame.t) !== null || (localGame.t.hand?.street === "showdown" && localGame.t.hand.seats[0]!.chips === 0));
+  useEffect(() => onResumable?.((localGame !== null && !localDone) || online), [localGame, localDone, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   // The bots act in turn.
   useEffect(() => {
-    if (!active || view !== "table" || !game || !h || h.street === "showdown" || h.turn === 0) return;
+    if (online || !active || view !== "table" || !game || !h || h.street === "showdown" || h.turn === 0) return;
     const id = setTimeout(() => {
       setGame((g) => {
         if (!g || !g.t.hand || g.t.hand.street === "showdown" || g.t.hand.turn === 0) return g;
@@ -64,7 +81,13 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
   }, [h?.street, h?.awards]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setRaising(false);
+    setView("setup");
+  };
   const start = () => {
     const tour = pk.nextHand(pk.newTournament(bots + 1, STACK, START_BB, rng), START_BB, rng);
     setGame({ t: tour, level });
@@ -72,7 +95,7 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
     setView("table");
   };
 
-  if (view === "setup" || !game || !t || !h) {
+  if ((view === "setup" && !online) || !game || !t || !h) {
     return (
       <>
         <GameMenu
@@ -80,19 +103,22 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
           glyph={GLYPH}
           title="Texas Hold'em"
           tagline={`No limit · you and ${bots} bot${bots > 1 ? "s" : ""}`}
-          primary={
-            <MenuChoice<number> label="Players" showLabel={false} value={bots} onChange={setBots} options={[1, 2, 3, 5].map((n) => ({ value: n, label: n === 1 ? "Heads-up" : `${n + 1} players` }))} />
-          }
-          startLabel="Deal me in"
-          onStart={start}
-          onResume={game && !done ? () => setView("table") : null}
+          primary={table.modeChoice}
+          startLabel={table.mode === "together" ? "Start Game" : "Deal me in"}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localDone && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<pk.PokerLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {table.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Players" value={bots} onChange={setBots} options={[1, 2, 3, 5].map((n) => ({ value: n, label: n === 1 ? "Heads-up" : `${n + 1} players` }))} />
+              <MenuChoice<pk.PokerLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How hold'em plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -113,26 +139,29 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
   }
 
   const me = h.seats[0]!;
-  const yourTurn = h.street !== "showdown" && h.turn === 0;
+  const yourTurn = h.street !== "showdown" && h.turn === 0 && linked;
   const o = yourTurn ? pk.options(h) : null;
   const pot = pk.potTotal(h);
   const act = (a: pk.PokerAction) => {
-    setGame((g) => (g && g.t.hand ? { ...g, t: { ...g.t, hand: pk.act(g.t.hand, a) } } : g));
+    if (online) table.act(pokerAction(a));
+    else setGame((g) => (g && g.t.hand ? { ...g, t: { ...g.t, hand: pk.act(g.t.hand, a) } } : g));
     setRaising(false);
     clack(a.kind === "fold" ? "soft" : "place");
     haptic(8);
   };
-  const nextHand = () => setGame((g) => (g ? { ...g, t: pk.nextHand(g.t, START_BB, rng) } : g));
-  const name = (i: number) => (i === 0 ? "You" : BOT_NAMES[i - 1]!);
+  const nextHand = () => (online ? table.act("next") : setGame((g) => (g ? { ...g, t: pk.nextHand(g.t, START_BB, rng) } : g)));
+  const name = (i: number) => (online ? table.together.names[i]! : i === 0 ? "You" : BOT_NAMES[i - 1]!);
   const lastWord = (i: number) => {
     for (let k = h.log.length - 1; k >= 0; k--) if (h.log[k]!.seat === i) return h.log[k]!.text;
     return "";
   };
   const shown = h.street === "showdown" && h.seats.filter((s) => !s.folded && !s.out).length > 1;
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (h.street === "showdown") {
       return (h.awards ?? []).map((a) => `${name(a.seat)} ${a.seat === 0 ? "win" : "wins"} ${a.amount}${a.hand ? ` with ${a.hand.toLowerCase()}` : ""}`).join("; ") + ".";
     }
+    if (online && youOut) return "You're out of chips: watch the rest, or leave the table.";
     if (yourTurn) return o!.canCheck ? "Your turn: check or bet." : `Your turn: ${o!.call} to call.`;
     return `${name(h.turn)} is thinking…`;
   })();
@@ -176,9 +205,15 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
           );
           const buttons = done ? (
             <ButtonRow compact={L.compact}>
-              <TableButton gold onClick={start}>
-                New game
-              </TableButton>
+              {online ? (
+                <TableButton gold onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "New game" : "The host deals again"}
+                </TableButton>
+              ) : (
+                <TableButton gold onClick={start}>
+                  New game
+                </TableButton>
+              )}
             </ButtonRow>
           ) : h.street === "showdown" ? (
             <ButtonRow compact={L.compact}>
@@ -221,18 +256,26 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
               </InfoCard>
               {buttons}
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Hold'em"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Poker menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Poker menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={h.seats.slice(1).map((s, k) => {
                 const i = k + 1;
                 const tag = s.out ? "out" : s.folded ? "folded" : s.chips === 0 ? "all in" : lastWord(i);
@@ -254,7 +297,7 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
               you={
                 <SeatBar
                   icon={<CardSeatIcon back={cardBack} />}
-                  name={`You${h.button === 0 ? " Ⓓ" : ""}`}
+                  name={`${online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}${h.button === 0 ? " Ⓓ" : ""}`}
                   sub={`${me.chips.toLocaleString()} chips${me.bet ? ` · bet ${me.bet}` : ""}${me.folded ? " · folded" : ""}${h.board.length ? ` · ${pk.handName(pk.bestHand([...me.hole, ...h.board]).score).toLowerCase()}` : ""}`}
                   active={yourTurn}
                 />
@@ -267,13 +310,27 @@ export function PokerApp({ active, onExit, onResumable }: { active: boolean; onE
         <Panel
           label="Game over"
           glyph={GLYPH}
-          title={champion === 0 ? "You win the table!" : "You're out"}
+          title={champion === 0 ? "You win the table!" : online && champion !== null ? `${name(champion)} wins the table` : "You're out"}
           subtitle={`After ${t.handNo} hands.`}
-          actions={<PanelButton onClick={start}>Play again</PanelButton>}
+          actions={
+            online ? (
+              <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                {table.together.isHost ? "Play again" : "The host deals again"}
+              </PanelButton>
+            ) : (
+              <PanelButton onClick={start}>Play again</PanelButton>
+            )
+          }
         >
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

@@ -12,10 +12,13 @@ import { CardFan, TrickArea } from "../ui/cards/CardFan";
 import type { TrickSeat } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { DOPPEL_DEALS, doppelSeats } from "@ourjong/seats";
+import { RECONNECTING } from "../ui/duel/together";
 import { Note, useTrickPause } from "./shared";
 
 const GLYPH = "♣Q";
-const NAMES = ["You", "West", "North", "East"];
+const LOCAL_NAMES = ["You", "West", "North", "East"];
 const SEATS: TrickSeat[] = ["south", "west", "north", "east"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 
@@ -36,7 +39,17 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<dk.DoppelLevel>(() => getSettings().botLevel as dk.DoppelLevel);
   const [deals, setDeals] = useState(8);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(doppelSeats, {
+    title: "Doppelkopf",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Deals" value={o.deals ?? 8} onChange={(n) => set({ deals: n })} options={DOPPEL_DEALS.map((n) => ({ value: n, label: `${n} deals` }))} />,
+    summary: (o) => `${o.deals ?? 8} deals`,
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const NAMES = online ? table.together.names : LOCAL_NAMES;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [lifted, setLifted] = useState<number | null>(null);
   const [rules, setRules] = useState(false);
@@ -44,12 +57,16 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
   const finished = !!game && !!game.result && game.dealNo >= game.deals;
-  useEffect(() => onResumable?.(game !== null && !finished), [game, finished, onResumable]);
+  const localFinished = !!localGame && !!localGame.result && localGame.dealNo >= localGame.deals;
+  useEffect(() => onResumable?.((localGame !== null && !localFinished) || online), [localGame, localFinished, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   const d = game?.deal ?? null;
   const pause = useTrickPause(d?.lastTrick ?? null);
   useEffect(() => {
-    if (!active || view !== "table" || !d || pause || d.phase !== "play" || d.turn === 0) return;
+    if (online || !active || view !== "table" || !d || pause || d.phase !== "play" || d.turn === 0) return;
     const id = setTimeout(() => {
       setGame((g) => {
         if (!g || g.deal.phase !== "play" || g.deal.turn === 0) return g;
@@ -66,7 +83,13 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
   }, [d?.phase]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setLifted(null);
+    setView("setup");
+  };
   const start = () => {
     setGame({ deal: dk.dealDoppel(3, rng), level, totals: [0, 0, 0, 0], deals, dealNo: 1, result: null });
     setLifted(null);
@@ -74,7 +97,7 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
     setView("table");
   };
 
-  if (view === "setup" || !game || !d) {
+  if ((view === "setup" && !online) || !game || !d) {
     return (
       <>
         <GameMenu
@@ -82,17 +105,22 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
           glyph={GLYPH}
           title="Doppelkopf"
           tagline="Re gegen Kontra · 240 points in the deck"
-          primary={<MenuChoice<number> label="Deals" showLabel={false} value={deals} onChange={setDeals} options={[4, 8, 12].map((n) => ({ value: n, label: `${n} deals` }))} />}
+          primary={table.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !finished ? () => setView("table") : null}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localFinished && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<dk.DoppelLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {table.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Deals" value={deals} onChange={setDeals} options={DOPPEL_DEALS.map((n) => ({ value: n, label: `${n} deals` }))} />
+              <MenuChoice<dk.DoppelLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How Doppelkopf plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -113,14 +141,15 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
   }
 
   const mine = d.hands[0]!;
-  const yourTurn = d.phase === "play" && d.turn === 0 && !pause;
+  const yourTurn = d.phase === "play" && d.turn === 0 && !pause && linked;
   const playable = yourTurn ? dk.doppelPlayable(d) : [];
   const muted = new Set(yourTurn ? mine.filter((c) => !playable.some((p) => p.id === c.id)).map((c) => c.id) : []);
   const myTeam = dk.solo(d) && dk.isRe(d, 0) ? "solo" : dk.isRe(d, 0) ? "Re" : "Kontra";
   const known = (s: number) => (d.revealed.includes(s) ? " · Re" : d.phase === "done" ? (dk.isRe(d, s) ? " · Re" : " · Kontra") : "");
   const points = (s: number) => d.won[s]!.flat().reduce((n, p) => n + dk.cardPoints(p.card), 0);
   const play = (card: SuitCard) => {
-    setGame((g) => (g ? settle({ ...g, deal: dk.playDoppel(g.deal, card) }) : g));
+    if (online) table.act(`play ${card.id}`);
+    else setGame((g) => (g ? settle({ ...g, deal: dk.playDoppel(g.deal, card) }) : g));
     setLifted(null);
     setNote(null);
     clack("place");
@@ -133,6 +162,7 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
   };
   const shownTrick = d.trick.length === 0 && pause && d.lastTrick ? d.lastTrick : d.trick;
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (d.phase === "done") return "All twelve tricks are played.";
     if (pause && d.lastTrick) {
       const w = dk.doppelTrickWinner(d.lastTrick);
@@ -155,16 +185,18 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
                 {note && <Note>{note}</Note>}
               </InfoCard>
               <ButtonRow compact={L.compact}>
-                <TableButton
-                  onClick={() => {
-                    const c = dk.doppelBotPlay(d, 3, rng);
-                    setLifted(c.id);
-                    setNote(`The coach would play the ${cardName(c)}.`);
-                  }}
-                  disabled={!yourTurn}
-                >
-                  Coach
-                </TableButton>
+                {!online && (
+                  <TableButton
+                    onClick={() => {
+                      const c = dk.doppelBotPlay(d, 3, rng);
+                      setLifted(c.id);
+                      setNote(`The coach would play the ${cardName(c)}.`);
+                    }}
+                    disabled={!yourTurn}
+                  >
+                    Coach
+                  </TableButton>
+                )}
                 <TableButton
                   gold
                   onClick={() => {
@@ -177,18 +209,26 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
                 </TableButton>
               </ButtonRow>
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Doppelkopf"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Doppelkopf menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Doppelkopf menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[1, 2, 3].map((s) => (
                 <OppChip
                   key={s}
@@ -205,7 +245,14 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
                 <CardFan cards={mine} cardWidth={handW} maxWidth={L.width} selected={lifted === null ? undefined : new Set([lifted])} muted={muted} onPick={tap} back={cardBack} label="Your hand" />
               }
               panel={panel}
-              you={<SeatBar icon={<CardSeatIcon back={cardBack} />} name={`You · ${myTeam}`} sub={`${points(0)} pts · ${game.totals[0]} total`} active={yourTurn} />}
+              you={
+                <SeatBar
+                  icon={<CardSeatIcon back={cardBack} />}
+                  name={`${online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"} · ${myTeam}`}
+                  sub={`${points(0)} pts · ${game.totals[0]} total`}
+                  active={yourTurn}
+                />
+              }
             />
           );
         }}
@@ -226,11 +273,18 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
           subtitle={`${game.result.lines.join(" · ")} — ${NAMES.map((n, i) => `${n} ${game.result!.delta[i]! > 0 ? "+" : ""}${game.result!.delta[i]}`).join(", ")}`}
           actions={
             finished ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, dealNo: g.dealNo + 1, result: null, deal: dk.dealDoppel((g.deal.dealer + 1) % 4, rng) } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, dealNo: g.dealNo + 1, result: null, deal: dk.dealDoppel((g.deal.dealer + 1) % 4, rng) } : g));
                   setLifted(null);
                   setNote(null);
                 }}
@@ -244,8 +298,14 @@ export function DoppelkopfApp({ active, onExit, onResumable }: { active: boolean
             Re: {d.re.map((s) => NAMES[s]).join(" and ")}. Totals: {NAMES.map((n, i) => `${n} ${game.totals[i]}`).join(" · ")}
           </p>
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

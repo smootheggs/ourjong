@@ -11,12 +11,15 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { CardFan } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { GIN_TARGETS, ginSeats } from "@ourjong/seats";
+import { RECONNECTING } from "../ui/duel/together";
 import { PlayingCard } from "../ui/cards/PlayingCard";
 import { Note } from "./shared";
 
 const GLYPH = "G";
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
-const BOT = "Ada";
+const LOCAL_BOT = "Ada";
 
 interface Game {
   readonly hand: gr.GinHand;
@@ -36,7 +39,17 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<gr.GinLevel>(() => getSettings().botLevel as gr.GinLevel);
   const [target, setTarget] = useState(100);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(ginSeats, {
+    title: "Gin Rummy",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Game to" value={o.target ?? 100} onChange={(n) => set({ target: n })} options={GIN_TARGETS.map((n) => ({ value: n, label: `To ${n}` }))} />,
+    summary: (o) => `Knock at 10 · game to ${o.target ?? 100}`,
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const BOT = online ? (table.together.names[1] ?? "Them") : LOCAL_BOT;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [lifted, setLifted] = useState<number | null>(null);
   const [rules, setRules] = useState(false);
@@ -44,11 +57,15 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
   const over = !!game && game.counted && Math.max(...game.score) >= game.target;
-  useEffect(() => onResumable?.(game !== null && !over), [game, over, onResumable]);
+  const localOver = !!localGame && localGame.counted && Math.max(...localGame.score) >= localGame.target;
+  useEffect(() => onResumable?.((localGame !== null && !localOver) || online), [localGame, localOver, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   const h = game?.hand ?? null;
   useEffect(() => {
-    if (!active || view !== "table" || !h || h.phase === "done" || h.turn === 0) return;
+    if (online || !active || view !== "table" || !h || h.phase === "done" || h.turn === 0) return;
     const id = setTimeout(
       () => {
         setGame((g) => {
@@ -71,7 +88,13 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
   }, [h?.phase]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setLifted(null);
+    setView("setup");
+  };
   const start = () => {
     setGame({ hand: gr.dealGin(1, rng), score: [0, 0], level, target, counted: false });
     setLifted(null);
@@ -79,7 +102,7 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
     setView("table");
   };
 
-  if (view === "setup" || !game || !h) {
+  if ((view === "setup" && !online) || !game || !h) {
     return (
       <>
         <GameMenu
@@ -87,17 +110,22 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
           glyph={GLYPH}
           title="Gin Rummy"
           tagline={`Knock at 10 · game to ${target}`}
-          primary={<MenuChoice<number> label="Game to" showLabel={false} value={target} onChange={setTarget} options={[50, 100, 150].map((n) => ({ value: n, label: `To ${n}` }))} />}
+          primary={table.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !over ? () => setView("table") : null}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localOver && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<gr.GinLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {table.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Game to" value={target} onChange={setTarget} options={GIN_TARGETS.map((n) => ({ value: n, label: `To ${n}` }))} />
+              <MenuChoice<gr.GinLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How Gin Rummy plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -118,7 +146,7 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
   }
 
   const mine = gr.sortByMelds(h.hands[0]!);
-  const yourTurn = h.turn === 0 && h.phase !== "done";
+  const yourTurn = h.turn === 0 && h.phase !== "done" && linked;
   const arrangement = gr.bestArrangement(h.hands[0]!);
   const liftedCard = mine.find((c) => c.id === lifted) ?? null;
   const knockable = !!liftedCard && gr.canKnock(h, liftedCard);
@@ -127,12 +155,14 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
 
   const draw = (from: "stock" | "discard") => {
     if (!yourTurn || h.phase !== "draw") return;
-    setGame((g) => (g ? { ...g, hand: gr.drawGin(g.hand, from) } : g));
+    if (online) table.act(`draw ${from}`);
+    else setGame((g) => (g ? { ...g, hand: gr.drawGin(g.hand, from) } : g));
     setNote(null);
     clack("soft");
   };
   const discard = (card: SuitCard, knock: boolean) => {
-    setGame((g) => (g ? count({ ...g, hand: gr.discardGin(g.hand, card, knock) }) : g));
+    if (online) table.act(`${knock ? "knock" : "discard"} ${card.id}`);
+    else setGame((g) => (g ? count({ ...g, hand: gr.discardGin(g.hand, card, knock) }) : g));
     setLifted(null);
     setNote(null);
     clack("place");
@@ -159,6 +189,7 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
     }
   };
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (h.phase === "done") return "The hand is over.";
     if (h.turn !== 0) return `${BOT} ${h.phase === "draw" ? "is drawing" : "is thinking"}…`;
     if (h.phase === "draw") return "Your turn: take a card from the stock or the discard pile.";
@@ -214,9 +245,11 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
                 {note && <Note>{note}</Note>}
               </InfoCard>
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={coach} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!online && (
+                  <TableButton onClick={coach} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 <TableButton onClick={() => liftedCard && discard(liftedCard, true)} disabled={!yourTurn || !knockable}>
                   {afterThrow === 0 ? "Gin" : "Knock"}
                 </TableButton>
@@ -225,18 +258,26 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
                 </TableButton>
               </ButtonRow>
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Gin Rummy"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Gin Rummy menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Gin Rummy menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={
                 <OppChip name={BOT} sub={`${game.score[1]} points`} cards={h.hands[1]!.length} back={cardBack} active={h.turn === 1 && h.phase !== "done"} label={`${BOT}: ${game.score[1]} points`} />
               }
@@ -253,7 +294,14 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
                 />
               }
               panel={panel}
-              you={<SeatBar icon={<CardSeatIcon back={cardBack} />} name="You" sub={`${game.score[0]} points · melds first, deadwood ${arrangement.count}`} active={yourTurn} />}
+              you={
+                <SeatBar
+                  icon={<CardSeatIcon back={cardBack} />}
+                  name={online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}
+                  sub={`${game.score[0]} points · melds first, deadwood ${arrangement.count}`}
+                  active={yourTurn}
+                />
+              }
             />
           );
         }}
@@ -274,11 +322,18 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
           subtitle={`You ${game.score[0]} · ${BOT} ${game.score[1]}${over ? " (game bonus included)" : ""}`}
           actions={
             over ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, hand: gr.dealGin(1 - g.hand.dealer, rng), counted: false } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, hand: gr.dealGin(1 - g.hand.dealer, rng), counted: false } : g));
                   setLifted(null);
                   setNote(null);
                 }}
@@ -299,8 +354,14 @@ export function GinApp({ active, onExit, onResumable }: { active: boolean; onExi
           })}
           {r.laid.length > 0 && <p style={{ margin: "0 0 6px", fontSize: 14, opacity: 0.85 }}>Laid off: {r.laid.map(cardLabel).join(" ")}</p>}
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}
