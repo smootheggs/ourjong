@@ -11,6 +11,10 @@ import { CardFan } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
 import { PlayingCard } from "../ui/cards/PlayingCard";
+import { useSeatPlay } from "../ui/seats/together";
+import { RECONNECTING } from "../ui/duel/together";
+import { blackjackSeats } from "@ourjong/seats";
+import type { BlackjackGame } from "@ourjong/seats";
 
 const GLYPH = "21";
 const BETS = [10, 25, 50, 100] as const;
@@ -28,7 +32,20 @@ interface Setup {
 export function BlackjackApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
   const { cardBack } = useSettings();
   const [setup, setSetup] = useState<Setup>({ decks: 6, hitSoft17: false });
-  const [table, setTable] = useState<bj.BjTable | null>(null);
+  const [localTable, setTable] = useState<bj.BjTable | null>(null);
+  const seatPlay = useSeatPlay(blackjackSeats, {
+    title: "Blackjack",
+    glyph: GLYPH,
+    hint: "Up to five devices at one dealer",
+    choices: (o, set) => (
+      <MenuChoice<number> label="Shoe" value={o.decks ?? 6} onChange={(decks) => set({ decks })} options={[1, 2, 6, 8].map((d) => ({ value: d, label: `${d} deck${d > 1 ? "s" : ""}` }))} />
+    ),
+    summary: (o) => `${o.decks ?? 6} decks · 1,000 chips each · everyone bets, then the cards come out`,
+  });
+  const online = seatPlay.online;
+  const shared: BlackjackGame | null = online ? seatPlay.together.view : null;
+  const table: bj.BjTable | null = online ? shared : localTable;
+  const linked = !online || seatPlay.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [bet, setBet] = useState<number>(10);
   const [tip, setTip] = useState<string | null>(null);
@@ -36,20 +53,32 @@ export function BlackjackApp({ active, onExit, onResumable }: { active: boolean;
   const [deck, setDeck] = useState(false);
   const rng = Math.random;
 
-  useEffect(() => onResumable?.(table !== null && (table.bankroll >= BETS[0] || (table.phase !== "settled" && table.phase !== "bet"))), [table, onResumable]);
+  useEffect(
+    () => onResumable?.((localTable !== null && (localTable.bankroll >= BETS[0] || (localTable.phase !== "settled" && localTable.phase !== "bet"))) || online),
+    [localTable, online, onResumable],
+  );
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
   useEffect(() => {
     if (table?.phase === "settled" && table.net > 0) chime();
   }, [table?.phase, table?.net]);
 
   if (!active) return null;
+  if (seatPlay.lobby) return seatPlay.lobby;
 
+  const leaveTable = () => {
+    seatPlay.leave();
+    setTip(null);
+    setView("setup");
+  };
   const start = () => {
     setTable(bj.newTable(1000, rng, { decks: setup.decks, hitSoft17: setup.hitSoft17 }));
     setTip(null);
     setView("table");
   };
 
-  if (view === "setup" || !table) {
+  if ((view === "setup" && !online) || !table) {
     return (
       <>
         <GameMenu
@@ -57,34 +86,36 @@ export function BlackjackApp({ active, onExit, onResumable }: { active: boolean;
           glyph={GLYPH}
           title="Blackjack"
           tagline={`${setup.decks} deck${setup.decks > 1 ? "s" : ""} · dealer ${setup.hitSoft17 ? "hits" : "stands on"} soft 17`}
-          primary={
-            <MenuChoice<Setup["decks"]>
-              label="Shoe"
-              showLabel={false}
-              value={setup.decks}
-              onChange={(decks) => setSetup({ ...setup, decks })}
-              options={[1, 2, 6, 8].map((d) => ({ value: d as Setup["decks"], label: `${d} deck${d > 1 ? "s" : ""}` }))}
-            />
-          }
+          primary={seatPlay.modeChoice}
           startLabel="Sit down"
-          onStart={start}
-          onResume={table && table.bankroll > 0 ? () => setView("table") : null}
+          onStart={seatPlay.mode === "together" ? seatPlay.openLobby : start}
+          onResume={localTable && localTable.bankroll > 0 && seatPlay.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<"S17" | "H17">
-            label="Dealer"
-            showLabel={false}
-            value={setup.hitSoft17 ? "H17" : "S17"}
-            onChange={(v) => setSetup({ ...setup, hitSoft17: v === "H17" })}
-            options={[
-              { value: "S17", label: "Stands on soft 17", hint: "The kinder rule" },
-              { value: "H17", label: "Hits soft 17", hint: "As many casinos now" },
-            ]}
-          />
+          {seatPlay.mode === "local" && (
+            <MenuChoice<Setup["decks"]>
+              label="Shoe"
+              value={setup.decks}
+              onChange={(decks) => setSetup({ ...setup, decks })}
+              options={[1, 2, 6, 8].map((d) => ({ value: d as Setup["decks"], label: `${d} deck${d > 1 ? "s" : ""}` }))}
+            />
+          )}
+          {seatPlay.mode === "local" && (
+            <MenuChoice<"S17" | "H17">
+              label="Dealer"
+              showLabel={false}
+              value={setup.hitSoft17 ? "H17" : "S17"}
+              onChange={(v) => setSetup({ ...setup, hitSoft17: v === "H17" })}
+              options={[
+                { value: "S17", label: "Stands on soft 17", hint: "The kinder rule" },
+                { value: "H17", label: "Hits soft 17", hint: "As many casinos now" },
+              ]}
+            />
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How blackjack plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -105,14 +136,19 @@ export function BlackjackApp({ active, onExit, onResumable }: { active: boolean;
   }
 
   const t = table;
-  const playing = t.phase === "play";
+  // Across devices the seats play in turn: the buttons are yours only on your turn.
+  const myTurn = !online || (shared!.turn === 0 && linked);
+  const me = shared?.seats[0] ?? null;
+  const waiting = online && !!me?.ready;
+  const playing = t.phase === "play" && myTurn;
   const betting = t.phase === "bet" || t.phase === "settled";
   const dealerShown = t.holeShown ? t.dealer : t.dealer.slice(0, 1);
   const dealerTotal = t.dealer.length ? bj.handValue(dealerShown as SuitCard[]).total : 0;
   const broke = betting && t.bankroll < BETS[0];
-  const advice = bj.basicStrategy(t);
-  const act = (f: (x: bj.BjTable) => bj.BjTable) => {
-    setTable((x) => (x ? f(x) : x));
+  const advice = online ? null : bj.basicStrategy(t);
+  const act = (f: (x: bj.BjTable) => bj.BjTable, action: string) => {
+    if (online) seatPlay.act(action);
+    else setTable((x) => (x ? f(x) : x));
     setTip(null);
     clack("place");
     haptic(8);
@@ -120,13 +156,21 @@ export function BlackjackApp({ active, onExit, onResumable }: { active: boolean;
   const deal = () => {
     const amount = Math.min(bet, t.bankroll);
     if (amount <= 0) return;
-    act((x) => bj.deal(x, amount, rng));
+    act((x) => bj.deal(x, amount, rng), `deal ${amount}`);
   };
   const status = (() => {
+    if (!linked) return RECONNECTING;
+    if (waiting) {
+      const left = shared!.seats.filter((s) => !s.ready && s.bankroll > 0).length;
+      return `Waiting for ${left} more to bet…`;
+    }
+    if (online && t.phase === "play" && !myTurn) return shared!.turn > 0 ? `${seatPlay.together.names[shared!.turn]} is playing…` : "The dealer plays…";
+    if (online && t.phase === "play" && !t.hands.length) return "You sat this round out.";
     if (t.phase === "bet") return "Choose your bet and deal.";
     if (t.phase === "insurance") return "The dealer shows an ace. Insurance?";
     if (t.phase === "play")
       return `Your ${t.hands.length > 1 ? `hand ${t.active + 1}` : "hand"}: ${bj.handValue(t.hands[t.active]!.cards).total}${bj.handValue(t.hands[t.active]!.cards).soft ? " (soft)" : ""}.`;
+    if (!t.outcomes.length) return "You sat that round out. Choose your bet and deal.";
     const outcomes = t.outcomes.map((o) => OUTCOME[o]).join(", ");
     return `${outcomes}. ${t.net > 0 ? `You win ${t.net}.` : t.net < 0 ? `You lose ${-t.net}.` : "Your bet comes back."}`;
   })();
@@ -188,9 +232,13 @@ export function BlackjackApp({ active, onExit, onResumable }: { active: boolean;
           );
           const buttons = broke ? (
             <ButtonRow compact={L.compact}>
-              <TableButton gold onClick={start}>
-                New bankroll
-              </TableButton>
+              {online ? (
+                <TableButton onClick={leaveTable}>Leave table</TableButton>
+              ) : (
+                <TableButton gold onClick={start}>
+                  New bankroll
+                </TableButton>
+              )}
             </ButtonRow>
           ) : betting ? (
             <>
@@ -223,35 +271,37 @@ export function BlackjackApp({ active, onExit, onResumable }: { active: boolean;
                 ))}
               </div>
               <ButtonRow compact={L.compact}>
-                <TableButton gold onClick={deal}>
+                <TableButton gold onClick={deal} disabled={waiting || !linked}>
                   Deal {Math.min(bet, t.bankroll)}
                 </TableButton>
               </ButtonRow>
             </>
           ) : t.phase === "insurance" ? (
             <ButtonRow compact={L.compact}>
-              <TableButton onClick={() => act((x) => bj.insure(x, false))}>No insurance</TableButton>
-              <TableButton gold onClick={() => act((x) => bj.insure(x, true))}>
+              <TableButton onClick={() => act((x) => bj.insure(x, false), "")}>No insurance</TableButton>
+              <TableButton gold onClick={() => act((x) => bj.insure(x, true), "")}>
                 Insure {Math.min(Math.floor(t.hands[0]!.bet / 2), t.bankroll)}
               </TableButton>
             </ButtonRow>
           ) : (
             <ButtonRow compact={L.compact}>
-              <TableButton onClick={() => act((x) => bj.hit(x, rng))} disabled={!playing} pressed={tip === "hit"}>
+              <TableButton onClick={() => act((x) => bj.hit(x, rng), "hit")} disabled={!playing} pressed={tip === "hit"}>
                 Hit
               </TableButton>
-              <TableButton onClick={() => act((x) => bj.stand(x, rng))} disabled={!playing} pressed={tip === "stand"}>
+              <TableButton onClick={() => act((x) => bj.stand(x, rng), "stand")} disabled={!playing} pressed={tip === "stand"}>
                 Stand
               </TableButton>
-              <TableButton onClick={() => act((x) => bj.double(x, rng))} disabled={!bj.canDouble(t)} pressed={tip === "double"}>
+              <TableButton onClick={() => act((x) => bj.double(x, rng), "double")} disabled={!myTurn || !bj.canDouble(t)} pressed={tip === "double"}>
                 Double
               </TableButton>
-              <TableButton onClick={() => act((x) => bj.split(x, rng))} disabled={!bj.canSplit(t)} pressed={tip === "split"}>
+              <TableButton onClick={() => act((x) => bj.split(x, rng), "split")} disabled={!myTurn || !bj.canSplit(t)} pressed={tip === "split"}>
                 Split
               </TableButton>
-              <TableButton gold onClick={() => setTip(advice)} disabled={!advice}>
-                Coach
-              </TableButton>
+              {!online && (
+                <TableButton gold onClick={() => setTip(advice)} disabled={!advice}>
+                  Coach
+                </TableButton>
+              )}
             </ButtonRow>
           );
           const panel = (
@@ -267,31 +317,64 @@ export function BlackjackApp({ active, onExit, onResumable }: { active: boolean;
               </InfoCard>
               {buttons}
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Blackjack"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Blackjack menu" onClick={() => setView("setup")} compact={L.compact} />}
-              top={
+              coin={<MenuCoin glyph={GLYPH} label="Blackjack menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
+              top={[
                 <OppChip
+                  key="dealer"
                   name="Dealer"
-                  sub={`${setup.hitSoft17 ? "Hits" : "Stands on"} soft 17 · ${bj.cardsLeft(t)} cards in the shoe`}
+                  sub={`${(online ? t.rules.hitSoft17 : setup.hitSoft17) ? "Hits" : "Stands on"} soft 17 · ${bj.cardsLeft(t)} cards in the shoe`}
                   cards={Math.min(3, t.dealer.length)}
                   back={cardBack}
                   active={t.phase === "settled"}
-                />
-              }
+                />,
+                ...(shared
+                  ? shared.seats.slice(1).map((s, i) => {
+                      const who = seatPlay.together.names[i + 1]!;
+                      const hands = s.hands.map((h) => bj.handValue(h.cards).total).join(" / ");
+                      return (
+                        <OppChip
+                          key={i}
+                          name={who}
+                          sub={`${s.bankroll.toLocaleString()}${hands ? ` · ${hands}` : ""}${s.ready ? " · ready" : ""}`}
+                          cards={Math.min(3, s.hands[0]?.cards.length ?? 0)}
+                          back={cardBack}
+                          active={shared.turn === i + 1}
+                          label={`${who}: ${s.bankroll} chips${hands ? `, holding ${hands}` : ""}${s.ready ? ", ready" : ""}`}
+                        />
+                      );
+                    })
+                  : []),
+              ]}
               middle={middle}
               hand={null}
               panel={panel}
-              you={<SeatBar icon={<CardSeatIcon back={cardBack} />} name="You" sub={`Bankroll ${t.bankroll.toLocaleString()}`} active={!betting} />}
+              you={
+                <SeatBar
+                  icon={<CardSeatIcon back={cardBack} />}
+                  name={online ? (seatPlay.together.net.room?.seats[0]?.name ?? "You") : "You"}
+                  sub={`Bankroll ${t.bankroll.toLocaleString()}`}
+                  active={online ? playing : !betting}
+                />
+              }
             />
           );
         }}

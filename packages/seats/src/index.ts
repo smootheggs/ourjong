@@ -27,6 +27,8 @@ export { trainSeats, fivesSeats, TRAIN_ROUNDS, FIVES_TARGETS } from "./dominoes.
 export type { TrainGame, FivesGame } from "./dominoes.ts";
 export { offiziersSeats, settleOffiziers, OFFIZIERS_DEALS } from "./offiziers.ts";
 export type { OffiziersGame } from "./offiziers.ts";
+export { blackjackSeats, BJ_BANKROLL } from "./blackjack.ts";
+export type { BlackjackGame, BjSeat } from "./blackjack.ts";
 
 import type { SeatAdapter, SeatKind } from "./types.ts";
 import { big2Seats } from "./big2.ts";
@@ -44,6 +46,7 @@ import { yachtSeats } from "./yacht.ts";
 import { rummySeats } from "./rummy.ts";
 import { fivesSeats, trainSeats } from "./dominoes.ts";
 import { offiziersSeats } from "./offiziers.ts";
+import { blackjackSeats } from "./blackjack.ts";
 
 /** Every hidden-hand table, for a host that serves them all (the online server). */
 export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
@@ -63,4 +66,5 @@ export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
   train: trainSeats as SeatAdapter<unknown>,
   fives: fivesSeats as SeatAdapter<unknown>,
   offiziers: offiziersSeats as SeatAdapter<unknown>,
+  blackjack: blackjackSeats as SeatAdapter<unknown>,
 };

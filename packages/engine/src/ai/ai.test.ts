@@ -291,7 +291,7 @@ describe("Level 2 at the table", () => {
       if ((b.phase as { winners?: unknown }).winners) hunter++;
     }
     expect(hunter).toBeGreaterThan(novice + N / 4);
-  });
+  }, 30_000); // 240 bot hands: several seconds on a slow machine
   it("a Hunter at a table of Novices wins more than any single Novice", () => {
     const tally = [0, 0, 0, 0];
     for (let n = 0; n < 80; n++) {

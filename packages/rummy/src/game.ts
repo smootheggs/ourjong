@@ -188,7 +188,7 @@ export function checkTurn(state: RummyState, draft: Draft): TurnCheck {
   const problems = new Map<string, string>();
   for (const set of draft.table) {
     const reading = readSet(set.tiles);
-    if (!reading.ok) problems.set(set.id, reading.reason);
+    if (!reading.ok) problems.set(set.id, (reading as { reason: string }).reason);
   }
 
   // Conservation: every tile is where it can be. (moveTile already keeps this; a hand-made draft may not.)

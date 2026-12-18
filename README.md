@@ -30,7 +30,7 @@ name on purpose: changing them would break updates through Obtainium and saved s
 | `apps/client` | The game itself: React + Vite. Ships as a PWA and inside the Android app. |
 | `packages/rooms` | Mahjong rooms for play over a network: seats, bots in empty seats, the rules the host picks, the authoritative game, what each player may see, the message protocol and the plain-WebSocket wire (one JSON frame per event). Runs in Cloudflare, in Node and in a browser (a tablet hosting on the Wi-Fi). |
 | `packages/duels` | The two-player board games over a network: one adapter per game (chess, go, xiangqi, shogi, othello, checkers) that the room host and both players run, so every device replays the same moves the same way. |
-| `packages/seats` | The tables with hidden hands over a network (ten card tables, Tien Gow and Yacht so far): one adapter per game that only the room host runs, the moves as text, bots for empty seats, and each seat's own view (its hand, the others face down, turned so it sits at the bottom). |
+| `packages/seats` | The tables with hidden hands over a network (every card, tile and dice table): one adapter per game that only the room host runs, the moves as text, bots for empty seats, and each seat's own view (its hand, the others face down, turned so it sits at the bottom). |
 | `apps/worker` | SlothLynx on Cloudflare: one Worker serves the website and runs every online table in a Durable Object, at `/room`. Free plan. |
 | `apps/server` | The same online game server for Node (WebSockets at `/room`), for hosting it yourself. |
 | `android` | A small WebView shell that carries the built game in its APK. Two permissions: INTERNET, for Play Together (the online room socket, the Wi-Fi table's small server `LanServer.kt` and joining another tablet's table `LanClient.kt`), and POST_NOTIFICATIONS, asked for only when a game is put in a bubble (`Bubbles.kt`). One game page (`Table.kt`) serves the full screen and the bubble. |
@@ -54,10 +54,11 @@ The version lives in `apps/client/package.json`; the About screen, the PWA and t
 Mahjong at one table from several devices (the mahjong menu's "Play Together"), and two players
 at one board in chess, go, xiangqi, shogi, othello, checkers and backgammon (the host rolls the dice) ("Play Together" in each game's
 menu: the host picks the sides, the clock and Go's board size; draw offers, resigning, rematches,
-and Go's counting marked and agreed by both), and the tables with hidden hands: Big 2, Spades, Dou Dizhu, Euchre, Bridge, Skat, Doppelkopf,
-Gin Rummy, Texas hold'em, Baccarat, Tien Gow and Yacht (each device sees only its own cards or
-tiles; whoever isn't there when the host starts is a bot; Baccarat's players share one shoe and
-deal when everyone is ready; Yacht's dice are rolled by the host). Every host speaks the same wire (plain WebSockets
+and Go's counting marked and agreed by both), and every table with hidden hands: Rummy Tiles, Dominoes (Mexican Train, All Fives), Tien Gow,
+Yacht, Big 2, Spades, Dou Dizhu, Euchre, Bridge, Skat and Offiziersskat, Doppelkopf, Gin Rummy,
+Texas hold'em, Blackjack and Baccarat (each device sees only its own cards or tiles; whoever isn't
+there when the host starts is a bot; Blackjack and Baccarat players share one shoe and the cards
+come out once everyone has bet; dice are rolled by the host). Every host speaks the same wire (plain WebSockets
 at `/room`), so phones, tablets and browsers mix freely.
 
 - **Online**: through the Cloudflare Worker (`apps/worker`), which is also the website. To set it

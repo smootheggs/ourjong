@@ -21,8 +21,11 @@ async function player(browser: Browser, name: string, table: string, size = { wi
   await page.addInitScript((url) => localStorage.setItem("ourjong.settings.v1", JSON.stringify({ sound: false, serverUrl: url })), SERVER);
   await page.goto("/");
   await openTable(page, table);
-  await page.getByRole("radio", { name: "Play Together" }).click();
-  await page.getByRole("button", { name: /^(Start Game|Sit down|Deal)$/ }).click();
+  const radio = page.getByRole("radio", { name: "Play Together" });
+  if (await radio.count()) {
+    await radio.click();
+    await page.getByRole("button", { name: /^(Start Game|Sit down)$/ }).click();
+  } else await page.getByRole("button", { name: "Play Together" }).click();
   await expect(page.getByRole("heading", { name: "Play together" })).toBeVisible();
   await page.getByRole("textbox", { name: "Your name" }).fill(name);
   return page;
@@ -376,4 +379,37 @@ test("offiziersskat online with a bot: the piles are dealt and the cards under t
   await page.getByRole("button", { name: "Leave table" }).click();
   await expect(page.getByRole("button", { name: "Start Game" })).toBeVisible();
   await context.close();
+});
+
+test("blackjack online: two players at one dealer; both bet, then each plays in turn", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers every device");
+  test.setTimeout(90_000);
+  const code = randomCode();
+  const ana = await player(browser, "Ana", "Blackjack");
+  await sitOnline(ana, code);
+  const ben = await player(browser, "Ben", "Blackjack", { width: 412, height: 915 });
+  await sitOnline(ben, code);
+  await ana.getByRole("radiogroup", { name: "Players" }).getByRole("radio", { name: "2" }).click();
+  await ana.getByRole("button", { name: "Start", exact: true }).click();
+  await ana.getByRole("button", { name: /^Deal 10/ }).click();
+  await expect(live(ana)).toContainText("Waiting for 1 more");
+  await expect(ana.getByText(/ready/)).toHaveCount(0);
+  await expect(ben.getByText(/ready/).first()).toBeVisible();
+  await ben.getByRole("button", { name: /^Deal 10/ }).click();
+  await expect(ana.getByRole("region", { name: /^Your hand/ }).first()).toBeVisible();
+  await expect(ben.getByRole("region", { name: /^Your hand/ }).first()).toBeVisible();
+  // Stand whenever it's your turn, until the dealer has paid everyone.
+  for (let k = 0; k < 30; k++) {
+    const settled = /win|lose|push|bust|blackjack|Blackjack|comes back/i;
+    if (settled.test((await live(ana).textContent()) ?? "") && settled.test((await live(ben).textContent()) ?? "")) break;
+    for (const page of [ana, ben]) {
+      const stand = page.getByRole("button", { name: "Stand" });
+      if ((await stand.count()) && (await stand.isEnabled())) await stand.click();
+    }
+    await ana.waitForTimeout(300);
+  }
+  await expect(live(ana)).toContainText(/You win|You lose|comes back/, { timeout: 10_000 });
+  await expect(live(ben)).toContainText(/You win|You lose|comes back/, { timeout: 10_000 });
+  await ana.context().close();
+  await ben.context().close();
 });

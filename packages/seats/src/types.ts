@@ -9,7 +9,8 @@ import type { Card, Rng, SuitCard } from "@ourjong/cards";
  * A view has the same shape as the game itself, so a table draws an online game exactly as it
  * draws its own local one.
  */
-export type SeatKind = "big2" | "spades" | "doudizhu" | "euchre" | "bridge" | "skat" | "doppelkopf" | "gin" | "poker" | "baccarat" | "tiengow" | "yacht" | "rummy" | "train" | "fives" | "offiziers";
+export type SeatKind =
+  "big2" | "spades" | "doudizhu" | "euchre" | "bridge" | "skat" | "doppelkopf" | "gin" | "poker" | "baccarat" | "tiengow" | "yacht" | "rummy" | "train" | "fives" | "offiziers" | "blackjack";
 
 export interface SeatAdapter<S = unknown> {
   readonly kind: SeatKind;

@@ -36,3 +36,26 @@ describe("big 2", () => {
     expect(next.totals).toEqual(g.totals);
   });
 });
+
+describe("blackjack at one shoe", () => {
+  it("deals once everyone has bet, plays the seats in turn, then the dealer pays each", async () => {
+    const { blackjackSeats } = await import("./index.ts");
+    const rng = seededRng("bj");
+    let g = blackjackSeats.newGame(blackjackSeats.options({}), 2, rng);
+    g = blackjackSeats.act(g, 0, "deal 50", rng)!;
+    expect(g.phase).toBe("bet");
+    expect(blackjackSeats.toAct(g)).toEqual([1]);
+    g = blackjackSeats.act(g, 1, "deal 20", rng)!;
+    expect(g.seats.map((s) => s.hands.length)).toEqual([1, 1]);
+    // Before the dealer plays, nobody sees the hole card.
+    if (!g.holeShown) expect(blackjackSeats.view(g, 1).dealer[1]!.id).toBeLessThan(0);
+    for (let i = 0; i < 40 && g.phase === "play"; i++) {
+      const seat = blackjackSeats.toAct(g)[0]!;
+      g = blackjackSeats.act(g, seat, blackjackSeats.bot(g, seat, 2, rng)!, rng)!;
+    }
+    expect(g.phase).toBe("settled");
+    expect(g.seats[0]!.outcomes).toHaveLength(g.seats[0]!.hands.length);
+    expect(g.seats[0]!.bankroll).toBe(1000 + g.seats[0]!.net);
+    expect(g.seats[1]!.bankroll).toBe(1000 + g.seats[1]!.net);
+  });
+});

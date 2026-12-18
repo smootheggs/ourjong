@@ -267,17 +267,7 @@ export function RummyApp({ active, onExit, onResumable }: { active: boolean; onE
   if (table.lobby) return table.lobby;
 
   if ((view === "setup" && !online) || !game) {
-    return (
-      <RummySetupScreen
-        setup={setup}
-        onSetup={setSetup}
-        onDeal={table.mode === "together" ? table.openLobby : deal}
-        onHall={onExit}
-        onResume={localGame && !localGame.end && table.mode === "local" ? () => setView("table") : null}
-        modeChoice={table.modeChoice}
-        together={table.mode === "together"}
-      />
-    );
+    return <RummySetupScreen setup={setup} onSetup={setSetup} onDeal={deal} onHall={onExit} onResume={localGame && !localGame.end ? () => setView("table") : null} onTogether={table.openLobby} />;
   }
 
   // Pass & Play: a person's turn, but their rack isn't up yet.

@@ -5,6 +5,7 @@ import type { SeatAdapter } from "./index.ts";
 
 /** Every card id a view shows a seat, by where it sits in the view (hands only). */
 function handIds(view: unknown): number[][] {
+  if ((view as { kind?: string; rules?: unknown }).rules) return [];
   const dom = view as { round?: { hands: { id: number }[][] } };
   if (typeof dom.round === "object" && dom.round?.hands) return dom.round.hands.map((h) => h.map((c) => c.id));
   const v = view as { deal?: { hands?: { id: number }[][] }; hand?: { hands?: { id: number }[][] }; t?: { hand?: { seats: { hole: { id: number }[] }[] } } };
@@ -27,8 +28,8 @@ describe.each(Object.entries(ALL_SEATS) as [string, SeatAdapter<unknown>][])("%s
     let g = adapter.newGame(adapter.options({ level: 1 }), players, rng);
     let steps = 0;
     // Tables without an end of their own (baccarat) just play a good while.
-    const cap = kind === "baccarat" || kind === "rummy" ? 400 : 6000;
-    const open = kind === "baccarat" || kind === "yacht" || kind === "offiziers";
+    const cap = kind === "baccarat" || kind === "rummy" || kind === "blackjack" ? 400 : 6000;
+    const open = kind === "baccarat" || kind === "yacht" || kind === "offiziers" || kind === "blackjack";
     let hiddenChecked = 0;
     for (; steps < cap && !adapter.over(g); steps++) {
       const waiting = adapter.toAct(g);
