@@ -10,11 +10,14 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { CardFan } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { DDZ_DEALS, ddzSeats } from "@ourjong/seats";
+import { RECONNECTING } from "../ui/duel/together";
 import { ChoiceButton, ChoiceRow, Note } from "./shared";
 
 const GLYPH = "地";
 /** Play goes counterclockwise: you, the player on your right, then the one on your left. */
-const NAMES = ["You", "Right", "Left"];
+const LOCAL_NAMES = ["You", "Right", "Left"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 
 interface Game {
@@ -52,7 +55,17 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<dz.DdzLevel>(() => getSettings().botLevel as dz.DdzLevel);
   const [deals, setDeals] = useState(6);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(ddzSeats, {
+    title: "Dou Dizhu",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Deals" value={o.deals ?? 6} onChange={(n) => set({ deals: n })} options={DDZ_DEALS.map((n) => ({ value: n, label: `${n} deals` }))} />,
+    summary: (o) => `${o.deals ?? 6} deals`,
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const NAMES = online ? table.together.names : LOCAL_NAMES;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [chosen, setChosen] = useState<ReadonlySet<number>>(new Set());
   const [rules, setRules] = useState(false);
@@ -60,11 +73,21 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
   const finished = !!game && !!game.result && game.dealNo >= game.deals;
-  useEffect(() => onResumable?.(game !== null && !finished), [game, finished, onResumable]);
+  const localFinished = !!localGame && !!localGame.result && localGame.dealNo >= localGame.deals;
+  useEffect(() => onResumable?.((localGame !== null && !localFinished) || online), [localGame, localFinished, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   const d = game?.deal ?? null;
   useEffect(() => {
     if (!active || view !== "table" || !d) return;
+    if (online) {
+      // Nobody bid: the host deals again (bots would too).
+      if (d.phase !== "redeal" || !table.together.isHost) return;
+      const id = setTimeout(() => table.act("redeal"), 1200);
+      return () => clearTimeout(id);
+    }
     if (d.phase === "redeal") {
       const id = setTimeout(() => setGame((g) => (g ? { ...g, deal: dz.dealDdz((g.deal.first + 1) % 3, rng) } : g)), 1200);
       return () => clearTimeout(id);
@@ -93,7 +116,13 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
   }, [d?.phase]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setChosen(new Set());
+    setView("setup");
+  };
   const start = () => {
     setGame({ deal: dz.dealDdz(0, rng), level, totals: [0, 0, 0], deals, dealNo: 1, result: null });
     setChosen(new Set());
@@ -101,7 +130,7 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
     setView("table");
   };
 
-  if (view === "setup" || !game || !d) {
+  if ((view === "setup" && !online) || !game || !d) {
     return (
       <>
         <GameMenu
@@ -109,17 +138,22 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
           glyph={GLYPH}
           title="Dou Dizhu"
           tagline="斗地主 · fight the landlord"
-          primary={<MenuChoice<number> label="Deals" showLabel={false} value={deals} onChange={setDeals} options={[3, 6, 12].map((n) => ({ value: n, label: `${n} deals` }))} />}
+          primary={table.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !finished ? () => setView("table") : null}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localFinished && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<dz.DdzLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {table.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Deals" value={deals} onChange={setDeals} options={DDZ_DEALS.map((n) => ({ value: n, label: `${n} deals` }))} />
+              <MenuChoice<dz.DdzLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How Dou Dizhu plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -141,7 +175,7 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
   }
 
   const mine = d.hands[0]!;
-  const yourTurn = d.turn === 0 && (d.phase === "bid" || d.phase === "play");
+  const yourTurn = d.turn === 0 && (d.phase === "bid" || d.phase === "play") && linked;
   const picked = mine.filter((c) => chosen.has(c.id));
   const why = d.phase === "play" && yourTurn && picked.length ? dz.checkPlay(d, picked) : null;
   const best = Math.max(0, ...d.bids.map((b) => b ?? 0));
@@ -165,14 +199,16 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
     setNote(null);
   };
   const play = () => {
-    setGame((g) => (g ? settle({ ...g, deal: dz.playDdz(g.deal, picked) }) : g));
+    if (online) table.act(`play ${picked.map((c) => c.id).join(" ")}`);
+    else setGame((g) => (g ? settle({ ...g, deal: dz.playDdz(g.deal, picked) }) : g));
     setChosen(new Set());
     setNote(null);
     clack("place");
     haptic(8);
   };
   const pass = () => {
-    setGame((g) => (g ? { ...g, deal: dz.passDdz(g.deal) } : g));
+    if (online) table.act("pass");
+    else setGame((g) => (g ? { ...g, deal: dz.passDdz(g.deal) } : g));
     setChosen(new Set());
     setNote(null);
   };
@@ -186,7 +222,12 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
     setChosen(new Set(p.map((c) => c.id)));
     setNote(`Play ${KIND[dz.classify(p)!.kind]}.`);
   };
+  const bidNow = (b: number) => {
+    if (online) table.act(`bid ${b}`);
+    else setGame((g) => (g ? { ...g, deal: dz.bidDdz(g.deal, b) } : g));
+  };
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (d.phase === "redeal") return "Nobody bid: dealing again…";
     if (d.phase === "done") return `${NAMES[d.winner!]} ${d.winner === 0 ? "go" : "goes"} out.`;
     if (d.phase === "bid") return d.turn === 0 ? `Your bid${best ? ` (beat ${best})` : ""}: be the landlord?` : `${NAMES[d.turn]} is bidding…`;
@@ -232,9 +273,9 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
           const bidding =
             d.phase === "bid" && yourTurn ? (
               <ChoiceRow label="Your bid" columns={4}>
-                <ChoiceButton onClick={() => setGame((g) => (g ? { ...g, deal: dz.bidDdz(g.deal, 0) } : g))}>Pass</ChoiceButton>
+                <ChoiceButton onClick={() => bidNow(0)}>Pass</ChoiceButton>
                 {[1, 2, 3].map((b) => (
-                  <ChoiceButton key={b} disabled={b <= best} gold={b === 3} onClick={() => setGame((g) => (g ? { ...g, deal: dz.bidDdz(g.deal, b) } : g))} label={`Bid ${b}`}>
+                  <ChoiceButton key={b} disabled={b <= best} gold={b === 3} onClick={() => bidNow(b)} label={`Bid ${b}`}>
                     {b}
                   </ChoiceButton>
                 ))}
@@ -249,9 +290,11 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
               {bidding}
               {d.phase === "play" && (
                 <ButtonRow compact={L.compact}>
-                  <TableButton onClick={coach} disabled={!yourTurn}>
-                    Coach
-                  </TableButton>
+                  {!online && (
+                    <TableButton onClick={coach} disabled={!yourTurn}>
+                      Coach
+                    </TableButton>
+                  )}
                   <TableButton onClick={pass} disabled={!yourTurn || !dz.canPass(d)}>
                     Pass
                   </TableButton>
@@ -260,7 +303,7 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
                   </TableButton>
                 </ButtonRow>
               )}
-              {d.phase === "bid" && (
+              {d.phase === "bid" && !online && (
                 <ButtonRow compact={L.compact}>
                   <TableButton onClick={coach} disabled={!yourTurn}>
                     Coach
@@ -268,18 +311,26 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
                 </ButtonRow>
               )}
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Dou Dizhu"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Dou Dizhu menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Dou Dizhu menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[2, 1].map((s) => (
                 <OppChip
                   key={s}
@@ -294,7 +345,14 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
               middle={middle}
               hand={<CardFan cards={mine} cardWidth={handW} maxWidth={L.width} selected={chosen} onPick={pick} back={cardBack} label="Your hand" />}
               panel={panel}
-              you={<SeatBar icon={<CardSeatIcon back={cardBack} />} name={`You${role(0)}`} sub={`${mine.length} cards · ${game.totals[0]} pts`} active={yourTurn} />}
+              you={
+                <SeatBar
+                  icon={<CardSeatIcon back={cardBack} />}
+                  name={`${online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}${role(0)}`}
+                  sub={`${mine.length} cards · ${game.totals[0]} pts`}
+                  active={yourTurn}
+                />
+              }
             />
           );
         }}
@@ -315,11 +373,18 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
           subtitle={`${NAMES.map((n, i) => `${n} ${game.result!.delta[i]! > 0 ? "+" : ""}${game.result!.delta[i]} (${game.totals[i]})`).join(" · ")}`}
           actions={
             finished ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, dealNo: g.dealNo + 1, result: null, deal: dz.dealDdz((g.deal.first + 1) % 3, rng) } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, dealNo: g.dealNo + 1, result: null, deal: dz.dealDdz((g.deal.first + 1) % 3, rng) } : g));
                   setChosen(new Set());
                   setNote(null);
                 }}
@@ -330,8 +395,14 @@ export function DouDizhuApp({ active, onExit, onResumable }: { active: boolean; 
           }
         >
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

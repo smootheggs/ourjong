@@ -155,4 +155,44 @@ test("big 2 on the Wi-Fi: the tablet hosts, a phone scans in, the cards are deal
   await expect(hand(host)).toHaveCount(13);
   await expect(hand(phone)).toHaveCount(13);
   await expect(phone.getByText("Mei", { exact: true })).toBeVisible();
+  await context.close();
+  await phone.context().close();
 });
+
+// Every card table across devices: one person hosts online and starts with bots; the bots play
+// on the host's table and the person's own hand shows; the deal goes on until they leave.
+// The first move, where the person moves first (the bots then answer).
+const FIRST: Record<string, (page: Page) => Promise<void>> = {
+  Spades: (page) => page.getByRole("button", { name: "Bid 3" }).click(),
+  "Dou Dizhu": (page) => page.getByRole("button", { name: "Pass", exact: true }).click(),
+  Euchre: (page) => page.getByRole("button", { name: "Pass", exact: true }).click(),
+  Bridge: (page) => page.getByRole("button", { name: "Pass", exact: true }).click(),
+  Skat: (page) => page.getByRole("button", { name: "Pass", exact: true }).click(),
+};
+
+/** The table's running commentary (whatever its card is labelled). */
+const live = (page: Page) => page.locator("[aria-live=polite]").first();
+
+for (const [table, bots] of [
+  ["Spades", 3],
+  ["Dou Dizhu", 2],
+  ["Euchre", 3],
+  ["Bridge", 3],
+  ["Skat", 2],
+] as const) {
+  test(`${table.toLowerCase()} online with bots: the cards are dealt and the bots play`, async ({ browser }) => {
+    test.skip(test.info().project.name !== "tablet", "one run covers every device");
+    const page = await player(browser, "Ana", table);
+    await sitOnline(page, randomCode());
+    await page.getByRole("button", { name: `Start · ${bots} bots` }).click();
+    await expect(page.getByRole("group", { name: "Your hand" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Coach" })).toHaveCount(0);
+    await page.waitForTimeout(1_000);
+    const before = await live(page).textContent();
+    if (/Your (bid|call|lead|card)|be the landlord|Order it up|order|name trump|Hold it|bid\?/i.test(before ?? "") && FIRST[table]) await FIRST[table](page);
+    await expect.poll(async () => (await live(page).textContent()) !== before, { timeout: 15_000 }).toBe(true);
+    await page.getByRole("button", { name: "Leave table" }).click();
+    await expect(page.getByRole("button", { name: "Start Game" })).toBeVisible();
+    await page.context().close();
+  });
+}

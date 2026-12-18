@@ -206,7 +206,6 @@ export class SeatRooms {
           console.warn(`[seats ${room.code}] bot failed:`, error);
         }
         if (action && this.play(room, seat, action)) {
-          room.botReadyAt = now + this.botDelayMs;
           changed.push(room);
           break;
         }
@@ -274,7 +273,7 @@ export class SeatRooms {
     if (next === null) return false;
     room.game = next;
     room.seq++;
-    room.botReadyAt = Math.max(room.botReadyAt, this.now() + this.botDelayMs);
+    room.botReadyAt = Math.max(room.botReadyAt, this.now() + Math.max(this.botDelayMs, this.botDelayMs > 0 ? (adapter.pause?.(next) ?? 0) : 0));
     room.updatedAt = this.now();
     return true;
   }

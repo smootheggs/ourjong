@@ -5,12 +5,14 @@ import type { Suit } from "@ourjong/cards";
 /** After each trick, leave it on the table for a moment: true while it shows. */
 export function useTrickPause(last: unknown, ms = 1100): boolean {
   const [pause, setPause] = useState(false);
+  // By content, not identity: a table across devices gets a fresh copy of the game on every move.
+  const key = last ? JSON.stringify(last) : "";
   useEffect(() => {
-    if (!last) return;
+    if (!key) return;
     setPause(true);
     const id = setTimeout(() => setPause(false), ms);
     return () => clearTimeout(id);
-  }, [last, ms]);
+  }, [key, ms]);
   return pause;
 }
 

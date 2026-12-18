@@ -12,11 +12,14 @@ import { CardFan, TrickArea } from "../ui/cards/CardFan";
 import type { TrickSeat } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { SKAT_DEALS, gameAction, skatSeats } from "@ourjong/seats";
+import { RECONNECTING } from "../ui/duel/together";
 import { OffiziersTable, newOffiziersGame, offiziersFinished } from "./OffiziersTable";
 import type { OffiziersGame } from "./OffiziersTable";
 
 const GLYPH = "♦";
-const NAMES = ["You", "Left", "Right"];
+const LOCAL_NAMES = ["You", "Left", "Right"];
 const SEATS: TrickSeat[] = ["south", "west", "east"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 const SUIT_NAMES: Record<Suit, string> = { diamonds: "Diamonds ♦", hearts: "Hearts ♥", spades: "Spades ♠", clubs: "Clubs ♣" };
@@ -49,7 +52,17 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<sk.SkatLevel>(() => getSettings().botLevel as sk.SkatLevel);
   const [deals, setDeals] = useState(9);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(skatSeats, {
+    title: "Skat",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Deals" value={o.deals ?? 9} onChange={(n) => set({ deals: n })} options={SKAT_DEALS.map((n) => ({ value: n, label: `${n}` }))} />,
+    summary: (o) => `${o.deals ?? 9} deals for three`,
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const NAMES = online ? table.together.names : LOCAL_NAMES;
+  const linked = !online || table.together.connected;
   const [players, setPlayers] = useState<2 | 3>(3);
   const [duel, setDuel] = useState<OffiziersGame | null>(null);
   const [view, setView] = useState<"setup" | "table" | "duel">("setup");
@@ -60,12 +73,16 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
   const finished = game ? game.dealNo >= game.deals && (game.deal.phase === "done" || game.deal.phase === "passed") : false;
+  const localFinished = localGame ? localGame.dealNo >= localGame.deals && (localGame.deal.phase === "done" || localGame.deal.phase === "passed") : false;
   const duelLive = !!duel && !offiziersFinished(duel);
-  useEffect(() => onResumable?.((game !== null && !finished) || duelLive), [game, finished, duelLive, onResumable]);
+  useEffect(() => onResumable?.((localGame !== null && !localFinished) || duelLive || online), [localGame, localFinished, duelLive, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
   const updateDuel = useCallback((f: (g: OffiziersGame | null) => OffiziersGame | null) => setDuel(f), []);
 
   const d = game?.deal ?? null;
-  const last = d?.lastTrick ?? null;
+  const last = d?.lastTrick ? JSON.stringify(d.lastTrick) : "";
   useEffect(() => {
     if (!last) return;
     setPause(true);
@@ -76,7 +93,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   // Whose move it is: the auction's turn while bidding, the declarer's while it takes the skat.
   const actor = !d ? 0 : d.phase === "bid" ? sk.auctionTurn(d) : d.phase === "skat" || d.phase === "discard" || d.phase === "declare" ? d.declarer! : d.turn;
   useEffect(() => {
-    if (!active || view !== "table" || !game || !d || pause || actor === 0 || d.phase === "done" || d.phase === "passed") return;
+    if (online || !active || view !== "table" || !game || !d || pause || actor === 0 || d.phase === "done" || d.phase === "passed") return;
     const id = setTimeout(
       () => {
         setGame((g) => {
@@ -109,7 +126,13 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   }, [d?.phase]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setLifted(new Set());
+    setView("setup");
+  };
   const start = () => {
     if (players === 2) {
       setDuel(newOffiziersGame(level, deals));
@@ -125,7 +148,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   if (view === "duel" && duel)
     return <OffiziersTable game={duel} setGame={updateDuel} active={active} onMenu={() => setView("setup")} onExit={onExit} onAgain={() => setDuel(newOffiziersGame(duel.level, duel.deals))} />;
 
-  if (view === "setup" || view === "duel" || !game || !d) {
+  if (((view === "setup" || view === "duel") && !online) || !game || !d) {
     return (
       <>
         <GameMenu
@@ -149,16 +172,21 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
             />
           }
           startLabel="Start Game"
-          onStart={start}
-          onResume={players === 2 ? (duelLive ? () => setView("duel") : null) : game && !finished ? () => setView("table") : null}
+          onStart={players === 3 && table.mode === "together" ? table.openLobby : start}
+          onResume={players === 2 ? (duelLive ? () => setView("duel") : null) : localGame && !localFinished && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<number> label="Deals" value={deals} onChange={setDeals} options={(players === 2 ? [4, 8, 16] : [3, 9, 18]).map((n) => ({ value: n, label: `${n}` }))} />
-          <MenuChoice<sk.SkatLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {players === 3 && table.modeChoice}
+          {(players === 2 || table.mode === "local") && (
+            <>
+              <MenuChoice<number> label="Deals" value={deals} onChange={setDeals} options={(players === 2 ? [4, 8, 16] : [3, 9, 18]).map((n) => ({ value: n, label: `${n}` }))} />
+              <MenuChoice<sk.SkatLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel
@@ -191,15 +219,16 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
 
   const mine = d.hands[0]!;
   const youDeclare = d.declarer === 0;
-  const yourPlay = d.phase === "play" && d.turn === 0 && !pause;
+  const yourPlay = d.phase === "play" && d.turn === 0 && !pause && linked;
   const playable = yourPlay ? sk.skatPlayable(d) : [];
   const muted = new Set(yourPlay ? mine.filter((c) => !playable.some((p) => p.id === c.id)).map((c) => c.id) : []);
-  const update = (f: (x: sk.SkatDeal) => sk.SkatDeal) => {
-    setGame((g) => (g ? settle({ ...g, deal: f(g.deal) }) : g));
+  const update = (f: (x: sk.SkatDeal) => sk.SkatDeal, action: string) => {
+    if (online) table.act(action);
+    else setGame((g) => (g ? settle({ ...g, deal: f(g.deal) }) : g));
     setNote(null);
   };
   const playCard = (card: SuitCard) => {
-    update((x) => sk.skatPlay(x, card));
+    update((x) => sk.skatPlay(x, card), `play ${card.id}`);
     setLifted(new Set());
     clack("place");
     haptic(8);
@@ -222,6 +251,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
   };
   const a = d.auction;
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (d.phase === "passed") return "Everyone passed: the cards are dealt again.";
     if (d.phase === "bid") {
       if (actor !== 0) return `${NAMES[actor]} ${a.waiting === "asker" ? "is bidding" : "is answering"}… (${a.value || "no bid yet"})`;
@@ -246,8 +276,8 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
       if (a.stage === 3)
         return (
           <ButtonRow>
-            <TableButton onClick={() => update(sk.passBid)}>Pass</TableButton>
-            <TableButton gold onClick={() => update(sk.hold)}>
+            <TableButton onClick={() => update(sk.passBid, "pass")}>Pass</TableButton>
+            <TableButton gold onClick={() => update(sk.hold, "hold")}>
               Play at 18
             </TableButton>
           </ButtonRow>
@@ -259,13 +289,13 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
             {best ? `Your best game looks like ${gameName(best.game)}, worth ${best.value}.` : "Nothing in this hand looks worth bidding."}
           </p>
           <ButtonRow>
-            <TableButton onClick={() => update(sk.passBid)}>Pass</TableButton>
+            <TableButton onClick={() => update(sk.passBid, "pass")}>Pass</TableButton>
             {a.waiting === "asker" ? (
-              <TableButton gold onClick={() => update((x) => sk.bidUp(x))}>
+              <TableButton gold onClick={() => update((x) => sk.bidUp(x), "bid")}>
                 Bid {sk.nextBid(a.value)}
               </TableButton>
             ) : (
-              <TableButton gold onClick={() => update(sk.hold)}>
+              <TableButton gold onClick={() => update(sk.hold, "hold")}>
                 Hold {a.value}
               </TableButton>
             )}
@@ -276,8 +306,8 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
     if (d.phase === "skat" && youDeclare)
       return (
         <ButtonRow>
-          <TableButton onClick={() => update((x) => sk.takeSkat(x, false))}>Play from hand</TableButton>
-          <TableButton gold onClick={() => update((x) => sk.takeSkat(x, true))}>
+          <TableButton onClick={() => update((x) => sk.takeSkat(x, false), "hand")}>Play from hand</TableButton>
+          <TableButton gold onClick={() => update((x) => sk.takeSkat(x, true), "take")}>
             Pick up the skat
           </TableButton>
         </ButtonRow>
@@ -289,12 +319,8 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
             gold
             disabled={lifted.size !== 2}
             onClick={() => {
-              update((x) =>
-                sk.putAway(
-                  x,
-                  mine.filter((c) => lifted.has(c.id)),
-                ),
-              );
+              const away = mine.filter((c) => lifted.has(c.id));
+              update((x) => sk.putAway(x, away), `discard ${away.map((c) => c.id).join(" ")}`);
               setLifted(new Set());
             }}
           >
@@ -319,7 +345,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
             const m = sk.matadors(twelve, g);
             const worth = g.kind === "null" ? sk.baseValue(g, d.hand) : sk.baseValue(g, d.hand) * (m + 1 + (d.hand ? 1 : 0));
             return (
-              <TableButton key={gameName(g)} gold={worth >= d.bid} onClick={() => update((x) => sk.declare(x, g))} label={`${gameName(g)}, worth ${worth}`}>
+              <TableButton key={gameName(g)} gold={worth >= d.bid} onClick={() => update((x) => sk.declare(x, g), `declare ${gameAction(g)}`)} label={`${gameName(g)}, worth ${worth}`}>
                 {gameName(g)} · {worth}
               </TableButton>
             );
@@ -329,16 +355,18 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
     }
     return (
       <ButtonRow>
-        <TableButton
-          onClick={() => {
-            const c = sk.skatBotPlay(d, 3, rng);
-            setLifted(new Set([c.id]));
-            setNote(`The coach would play the ${cardName(c)}.`);
-          }}
-          disabled={!yourPlay}
-        >
-          Coach
-        </TableButton>
+        {!online && (
+          <TableButton
+            onClick={() => {
+              const c = sk.skatBotPlay(d, 3, rng);
+              setLifted(new Set([c.id]));
+              setNote(`The coach would play the ${cardName(c)}.`);
+            }}
+            disabled={!yourPlay}
+          >
+            Coach
+          </TableButton>
+        )}
         <TableButton
           gold
           disabled={!yourPlay || lifted.size !== 1}
@@ -382,18 +410,26 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
               </InfoCard>
               {buttons}
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Skat"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Skat menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Skat menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[1, 2].map((s) => (
                 <OppChip
                   key={s}
@@ -410,7 +446,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
               you={
                 <SeatBar
                   icon={<CardSeatIcon back={cardBack} />}
-                  name="You"
+                  name={online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}
                   sub={`${role(0)} · ${d.phase === "play" || d.phase === "done" ? `${pointsOf(0)} pts · ` : ""}${game.totals[0]} · deal ${game.dealNo} of ${game.deals}`}
                   active={actor === 0 && d.phase !== "done"}
                 />
@@ -425,7 +461,7 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
           glyph={GLYPH}
           title={
             finished
-              ? finalTitle(game.totals)
+              ? finalTitle(game.totals, NAMES)
               : d.phase === "passed"
                 ? "Passed in"
                 : `${NAMES[d.declarer!]} ${game.result?.won ? (d.declarer === 0 ? "win" : "wins") : d.declarer === 0 ? "lose" : "loses"} ${gameName(d.game, d.hand)}`
@@ -437,11 +473,18 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
           }
           actions={
             finished ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, deal: sk.dealSkat((g.deal.dealer + 1) % 3, rng), dealNo: g.dealNo + 1, result: null } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, deal: sk.dealSkat((g.deal.dealer + 1) % 3, rng), dealNo: g.dealNo + 1, result: null } : g));
                   setLifted(new Set());
                 }}
               >
@@ -452,8 +495,14 @@ export function SkatApp({ active, onExit, onResumable }: { active: boolean; onEx
         >
           <p style={{ margin: "0 0 8px", textAlign: "center" }}>Scores: {game.totals.map((s, i) => `${NAMES[i]} ${s}`).join(" · ")}</p>
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}
@@ -468,8 +517,8 @@ function settle(g: Game): Game {
   return { ...g, result, totals: g.totals.map((t, i) => (i === g.deal.declarer ? t + result.score : t)) };
 }
 
-function finalTitle(totals: readonly number[]): string {
+function finalTitle(totals: readonly number[], names: readonly string[]): string {
   const best = Math.max(...totals);
-  const winners = totals.map((t, i) => (t === best ? NAMES[i] : null)).filter(Boolean);
+  const winners = totals.map((t, i) => (t === best ? names[i] : null)).filter(Boolean);
   return winners.length > 1 ? `A tie: ${winners.join(" and ")}` : winners[0] === "You" ? "You win!" : `${winners[0]} wins`;
 }

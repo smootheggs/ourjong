@@ -12,11 +12,14 @@ import { CardFan, TrickArea } from "../ui/cards/CardFan";
 import type { TrickSeat } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { EUCHRE_TARGETS, euchreSeats } from "@ourjong/seats";
+import { RECONNECTING } from "../ui/duel/together";
 import { PlayingCard } from "../ui/cards/PlayingCard";
 import { ChoiceButton, ChoiceRow, Note, SUIT_GLYPH, SUIT_WORD, suitColor, useTrickPause } from "./shared";
 
 const GLYPH = "♣J";
-const NAMES = ["You", "West", "Partner", "East"];
+const LOCAL_NAMES = ["You", "West", "Partner", "East"];
 const SEATS: TrickSeat[] = ["south", "west", "north", "east"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 const ALL_SUITS: Suit[] = ["spades", "hearts", "clubs", "diamonds"];
@@ -37,7 +40,17 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<eu.EuchreLevel>(() => getSettings().botLevel as eu.EuchreLevel);
   const [target, setTarget] = useState(10);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(euchreSeats, {
+    title: "Euchre",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Game to" value={o.target ?? 10} onChange={(n) => set({ target: n })} options={EUCHRE_TARGETS.map((n) => ({ value: n, label: `To ${n}` }))} />,
+    summary: (o) => `Game to ${o.target ?? 10} · you sit across from your partner`,
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const NAMES = online ? table.together.names : LOCAL_NAMES;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [lifted, setLifted] = useState<number | null>(null);
   const [alone, setAlone] = useState(false);
@@ -46,13 +59,17 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
   const over = !!game && Math.max(...game.score) >= game.target;
-  useEffect(() => onResumable?.(game !== null && !over), [game, over, onResumable]);
+  const localOver = !!localGame && Math.max(...localGame.score) >= localGame.target;
+  useEffect(() => onResumable?.((localGame !== null && !localOver) || online), [localGame, localOver, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   const d = game?.deal ?? null;
   const pause = useTrickPause(d?.lastTrick ?? null);
 
   useEffect(() => {
-    if (!active || view !== "table" || !d || pause || d.phase === "done") return;
+    if (online || !active || view !== "table" || !d || pause || d.phase === "done") return;
     const botTurn = d.phase === "discard" ? d.dealer !== 0 : d.turn !== 0;
     if (!botTurn) return;
     const id = setTimeout(
@@ -87,7 +104,13 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
   }, [d?.phase]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setLifted(null);
+    setView("setup");
+  };
   const start = () => {
     setGame({ deal: eu.dealEuchre(3, rng), score: [0, 0], level, target, result: null });
     setLifted(null);
@@ -95,7 +118,7 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
     setView("table");
   };
 
-  if (view === "setup" || !game || !d) {
+  if ((view === "setup" && !online) || !game || !d) {
     return (
       <>
         <GameMenu
@@ -103,17 +126,22 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
           glyph={GLYPH}
           title="Euchre"
           tagline={`Bowers high · first side to ${target}`}
-          primary={<MenuChoice<number> label="Game to" showLabel={false} value={target} onChange={setTarget} options={[5, 10, 15].map((n) => ({ value: n, label: `To ${n}` }))} />}
+          primary={table.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !over ? () => setView("table") : null}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localOver && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<eu.EuchreLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {table.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Game to" value={target} onChange={setTarget} options={EUCHRE_TARGETS.map((n) => ({ value: n, label: `To ${n}` }))} />
+              <MenuChoice<eu.EuchreLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How Euchre plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -134,24 +162,25 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
 
   const mine = d.hands[0]!;
   const out = eu.sittingOut(d);
-  const yourTurn = !pause && ((d.phase === "discard" && d.dealer === 0) || (d.phase !== "discard" && d.phase !== "done" && d.turn === 0));
+  const yourTurn = !pause && linked && ((d.phase === "discard" && d.dealer === 0) || (d.phase !== "discard" && d.phase !== "done" && d.turn === 0));
   const playable = d.phase === "play" && yourTurn ? eu.euchrePlayable(d) : [];
   const muted = new Set(d.phase === "play" && yourTurn ? mine.filter((c) => !playable.some((p) => p.id === c.id)).map((c) => c.id) : []);
-  const act = (f: (x: eu.EuchreDeal) => eu.EuchreDeal) => {
-    setGame((g) => (g ? settle({ ...g, deal: f(g.deal) }) : g));
+  const act = (f: (x: eu.EuchreDeal) => eu.EuchreDeal, action: string) => {
+    if (online) table.act(action);
+    else setGame((g) => (g ? settle({ ...g, deal: f(g.deal) }) : g));
     setLifted(null);
     setNote(null);
     setAlone(false);
   };
   const tap = (card: SuitCard) => {
     if (d.phase === "discard" && d.dealer === 0) {
-      if (lifted === card.id) act((x) => eu.dealerDiscard(x, card));
+      if (lifted === card.id) act((x) => eu.dealerDiscard(x, card), `discard ${card.id}`);
       else setLifted(card.id);
       return;
     }
     if (!playable.some((c) => c.id === card.id)) return;
     if (lifted === card.id) {
-      act((x) => eu.playEuchre(x, card));
+      act((x) => eu.playEuchre(x, card), `play ${card.id}`);
       clack("place");
       haptic(8);
     } else setLifted(card.id);
@@ -179,6 +208,7 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
   const shown = d.trick.length === 0 && pause && d.lastTrick ? d.lastTrick : d.trick;
   const trumpText = d.trump ? `${SUIT_GLYPH[d.trump]} trump` : `${SUIT_GLYPH[d.upcard.suit]} turned up`;
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (d.phase === "done") return "The hand is over.";
     if (pause && d.lastTrick) {
       const w = eu.trickWinner(d.lastTrick, d.trump!);
@@ -214,8 +244,8 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
             yourTurn && d.phase === "order" ? (
               <>
                 <ButtonRow compact={L.compact}>
-                  <TableButton onClick={() => act(eu.passBid)}>Pass</TableButton>
-                  <TableButton gold onClick={() => act((x) => eu.orderUp(x, alone))}>
+                  <TableButton onClick={() => act(eu.passBid, "pass")}>Pass</TableButton>
+                  <TableButton gold onClick={() => act((x) => eu.orderUp(x, alone), alone ? "order alone" : "order")}>
                     Order up{alone ? " alone" : ""}
                   </TableButton>
                 </ButtonRow>
@@ -229,13 +259,13 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
               <>
                 <ChoiceRow label="Name trump" columns={4}>
                   {ALL_SUITS.map((s) => (
-                    <ChoiceButton key={s} disabled={s === d.upcard.suit} onClick={() => act((x) => eu.nameTrump(x, s, alone))} label={`Name ${SUIT_WORD[s]}`}>
+                    <ChoiceButton key={s} disabled={s === d.upcard.suit} onClick={() => act((x) => eu.nameTrump(x, s, alone), `name ${s}${alone ? " alone" : ""}`)} label={`Name ${SUIT_WORD[s]}`}>
                       <span style={{ color: suitColor(s), fontSize: 22 }}>{SUIT_GLYPH[s]}</span>
                     </ChoiceButton>
                   ))}
                 </ChoiceRow>
                 <ChoiceRow label="Pass or alone" columns={2}>
-                  <ChoiceButton disabled={d.dealer === 0} onClick={() => act(eu.passBid)}>
+                  <ChoiceButton disabled={d.dealer === 0} onClick={() => act(eu.passBid, "pass")}>
                     Pass
                   </ChoiceButton>
                   <ChoiceButton pressed={alone} onClick={() => setAlone((a) => !a)}>
@@ -252,9 +282,11 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
               </InfoCard>
               {bidding}
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={coach} disabled={!yourTurn}>
-                  Coach
-                </TableButton>
+                {!online && (
+                  <TableButton onClick={coach} disabled={!yourTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 {(d.phase === "play" || d.phase === "discard") && (
                   <TableButton
                     gold
@@ -269,18 +301,26 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
                 )}
               </ButtonRow>
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Euchre"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Euchre menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Euchre menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[1, 2, 3].map((s) => (
                 <OppChip
                   key={s}
@@ -300,7 +340,7 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
               you={
                 <SeatBar
                   icon={<CardSeatIcon back={cardBack} />}
-                  name={`You${d.dealer === 0 ? " · deal" : ""}`}
+                  name={`${online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}${d.dealer === 0 ? " · deal" : ""}`}
                   sub={`${out === 0 ? "sitting out" : `${d.tricks[0]} won`} · Us ${game.score[0]} · Them ${game.score[1]}`}
                   active={yourTurn}
                 />
@@ -313,15 +353,28 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
         <Panel
           label={over ? "Game over" : "Hand over"}
           glyph={GLYPH}
-          title={over ? (game.score[0] > game.score[1] ? "You and your partner win!" : "East and West win") : `${game.result.label}: ${game.result.team === 0 ? "us" : "them"} +${game.result.points}`}
+          title={
+            over
+              ? game.score[0] > game.score[1]
+                ? "You and your partner win!"
+                : `${NAMES[1]} and ${NAMES[3]} win`
+              : `${game.result.label}: ${game.result.team === 0 ? "us" : "them"} +${game.result.points}`
+          }
           subtitle={`Us ${game.score[0]} · Them ${game.score[1]}`}
           actions={
             over ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, deal: eu.dealEuchre((g.deal.dealer + 1) % 4, rng), result: null } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, deal: eu.dealEuchre((g.deal.dealer + 1) % 4, rng), result: null } : g));
                   setLifted(null);
                   setNote(null);
                 }}
@@ -332,8 +385,14 @@ export function EuchreApp({ active, onExit, onResumable }: { active: boolean; on
           }
         >
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

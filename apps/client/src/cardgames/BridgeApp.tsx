@@ -12,10 +12,13 @@ import { CardFan, TrickArea } from "../ui/cards/CardFan";
 import type { TrickSeat } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { useSeatPlay } from "../ui/seats/together";
+import { bridgeSeats, callAction } from "@ourjong/seats";
+import { RECONNECTING } from "../ui/duel/together";
 import { ChoiceButton, ChoiceRow, Note, useTrickPause } from "./shared";
 
 const GLYPH = "♠♥";
-const NAMES = ["You", "West", "North", "East"];
+const LOCAL_NAMES = ["You", "West", "North", "East"];
 const SEATS: TrickSeat[] = ["south", "west", "north", "east"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 /** The auction table's columns, as bridge writes them. */
@@ -41,7 +44,12 @@ const strainColor = (s: br.Strain) => (s === "H" || s === "D" ? "#e0544c" : "inh
 export function BridgeApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<br.BridgeLevel>(() => getSettings().botLevel as br.BridgeLevel);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(bridgeSeats, { title: "Bridge", glyph: GLYPH, summary: () => "Four deals of Chicago · you sit across from your partner" });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const NAMES = online ? table.together.names : LOCAL_NAMES;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [lifted, setLifted] = useState<number | null>(null);
   const [bidLevel, setBidLevel] = useState(1);
@@ -51,14 +59,18 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
   const rng = Math.random;
   const d = game?.deal ?? null;
   const finished = !!game && game.scored && d!.number >= 4;
-  useEffect(() => onResumable?.(game !== null && !finished), [game, finished, onResumable]);
+  const localFinished = !!localGame && localGame.scored && localGame.deal.number >= 4;
+  useEffect(() => onResumable?.((localGame !== null && !localFinished) || online), [localGame, localFinished, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
   const pause = useTrickPause(d?.lastTrick ?? null, 1200);
 
-  const human = (deal: br.BridgeDeal, seat: number) => (deal.contract && br.side(deal.contract.declarer) === 0 ? br.side(seat) === 0 : seat === 0);
+  const human = (deal: br.BridgeDeal, seat: number) => (online ? br.controller(deal, seat) === 0 : deal.contract && br.side(deal.contract.declarer) === 0 ? br.side(seat) === 0 : seat === 0);
   const botToMove = !!d && !pause && ((d.phase === "auction" && d.turn !== 0) || (d.phase === "play" && !human(d, d.turn)));
 
   useEffect(() => {
-    if (!active || view !== "table" || !d || !botToMove) return;
+    if (online || !active || view !== "table" || !d || !botToMove) return;
     const id = setTimeout(
       () => {
         setGame((g) => {
@@ -83,7 +95,13 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
   }, [d?.phase]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setLifted(null);
+    setView("setup");
+  };
   const start = () => {
     setGame({ deal: br.dealBridge(1, rng), level, totals: [0, 0], scored: false, last: null });
     setLifted(null);
@@ -91,7 +109,7 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
     setView("table");
   };
 
-  if (view === "setup" || !game || !d) {
+  if ((view === "setup" && !online) || !game || !d) {
     return (
       <>
         <GameMenu
@@ -99,16 +117,18 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
           glyph={GLYPH}
           title="Bridge"
           tagline="Contract bridge · four deals of Chicago"
-          primary={<MenuChoice<br.BridgeLevel> label="AI difficulty" showLabel={false} value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />}
+          primary={table.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && !finished ? () => setView("table") : null}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && !localFinished && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
-        />
+        >
+          {table.mode === "local" && <MenuChoice<br.BridgeLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />}
+        </GameMenu>
         {rules && (
           <Panel label="How Bridge plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
             <RuleList
@@ -130,18 +150,20 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
 
   const c = d.contract;
   const trump = br.trumpSuit(d);
-  const myTurn = !pause && ((d.phase === "auction" && d.turn === 0) || (d.phase === "play" && human(d, d.turn)));
+  const myTurn = !pause && linked && ((d.phase === "auction" && d.turn === 0) || (d.phase === "play" && human(d, d.turn)));
   const playingFrom = d.phase === "play" && myTurn ? d.turn : null;
   const playable = playingFrom !== null ? br.bridgePlayable(d) : [];
   const legal = d.phase === "auction" ? br.legalCalls(d) : [];
   const canCall = (call: br.Call) => myTurn && legal.some((x) => br.callText(x) === br.callText(call));
   const call = (x: br.Call) => {
-    setGame((g) => (g ? settle({ ...g, deal: br.makeCall(g.deal, x) }) : g));
+    if (online) table.act(callAction(x));
+    else setGame((g) => (g ? settle({ ...g, deal: br.makeCall(g.deal, x) }) : g));
     setNote(null);
     clack("soft");
   };
   const play = (card: SuitCard) => {
-    setGame((g) => (g ? settle({ ...g, deal: br.playBridge(g.deal, card) }) : g));
+    if (online) table.act(`play ${card.id}`);
+    else setGame((g) => (g ? settle({ ...g, deal: br.playBridge(g.deal, card) }) : g));
     setLifted(null);
     setNote(null);
     clack("place");
@@ -164,10 +186,21 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
     }
   };
   // The hand shown face up in the middle: North when we declare, dummy when they do.
-  const shownSeat = c && d.phase !== "auction" ? (br.side(c.declarer) === 0 ? 2 : br.dummyShown(d) ? br.dummyOf(d)! : null) : null;
+  const shownSeat = online
+    ? c && d.phase !== "auction" && br.dummyShown(d) && br.dummyOf(d) !== 0
+      ? br.dummyOf(d)!
+      : null
+    : c && d.phase !== "auction"
+      ? br.side(c.declarer) === 0
+        ? 2
+        : br.dummyShown(d)
+          ? br.dummyOf(d)!
+          : null
+      : null;
   const shownTrick = d.trick.length === 0 && pause && d.lastTrick ? d.lastTrick : d.trick;
   const vul = (s: 0 | 1) => (d.vulnerable[s] ? "vulnerable" : "not vulnerable");
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (d.phase === "passed") return "Everyone passed: the deal is thrown in.";
     if (d.phase === "done") return "All thirteen tricks are played.";
     if (pause && d.lastTrick) {
@@ -175,7 +208,7 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
       return `${NAMES[w]} ${w === 0 ? "win" : "wins"} the trick.`;
     }
     if (d.phase === "auction") return d.turn === 0 ? "Your call." : `${NAMES[d.turn]} is thinking…`;
-    if (myTurn) return d.turn === 2 ? "Play from North's hand." : d.trick.length ? "Your card." : "Your lead.";
+    if (myTurn) return d.turn === 2 ? `Play from ${NAMES[2]}'s hand.` : d.trick.length ? "Your card." : "Your lead.";
     return `${NAMES[d.turn]} to play.`;
   })();
 
@@ -295,9 +328,11 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
               </InfoCard>
               {box}
               <ButtonRow compact={L.compact}>
-                <TableButton onClick={coach} disabled={!myTurn}>
-                  Coach
-                </TableButton>
+                {!online && (
+                  <TableButton onClick={coach} disabled={!myTurn}>
+                    Coach
+                  </TableButton>
+                )}
                 {d.phase === "play" && (
                   <TableButton
                     gold
@@ -312,18 +347,26 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
                 )}
               </ButtonRow>
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Bridge"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Bridge menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Bridge menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[1, 2, 3].map((s) => (
                 <OppChip
                   key={s}
@@ -357,7 +400,7 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
               you={
                 <SeatBar
                   icon={<CardSeatIcon back={cardBack} />}
-                  name={`You${d.dealer === 0 && d.phase === "auction" ? " · dealer" : ""}${c && c.declarer === 0 ? " · declarer" : c && br.dummyOf(d) === 0 ? " · dummy" : ""}`}
+                  name={`${online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}${d.dealer === 0 && d.phase === "auction" ? " · dealer" : ""}${c && c.declarer === 0 ? " · declarer" : c && br.dummyOf(d) === 0 ? " · dummy" : ""}`}
                   sub={`HCP ${br.hcp(d.hands[0]!)} · Us ${game.totals[0]} · Them ${game.totals[1]}`}
                   active={myTurn}
                 />
@@ -373,20 +416,27 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
           title={
             finished
               ? game.totals[0] > game.totals[1]
-                ? "You and North win the Chicago!"
+                ? `You and ${NAMES[2]} win the Chicago!`
                 : game.totals[0] < game.totals[1]
-                  ? "East and West win the Chicago"
+                  ? `${NAMES[1]} and ${NAMES[3]} win the Chicago`
                   : "The Chicago is tied"
               : (game.last?.text ?? "")
           }
           subtitle={`Us ${game.totals[0]} · Them ${game.totals[1]}${finished && game.last ? ` · last deal: ${game.last.text}` : ""}`}
           actions={
             finished ? (
-              <PanelButton onClick={start}>New Chicago</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>New Chicago</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, deal: br.dealBridge(g.deal.number + 1, rng), scored: false } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, deal: br.dealBridge(g.deal.number + 1, rng), scored: false } : g));
                   setLifted(null);
                   setNote(null);
                   setBidLevel(1);
@@ -398,8 +448,14 @@ export function BridgeApp({ active, onExit, onResumable }: { active: boolean; on
           }
         >
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

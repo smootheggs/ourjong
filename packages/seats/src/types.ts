@@ -9,7 +9,7 @@ import type { Card, Rng, SuitCard } from "@ourjong/cards";
  * A view has the same shape as the game itself, so a table draws an online game exactly as it
  * draws its own local one.
  */
-export type SeatKind = "big2";
+export type SeatKind = "big2" | "spades" | "doudizhu" | "euchre" | "bridge" | "skat";
 
 export interface SeatAdapter<S = unknown> {
   readonly kind: SeatKind;
@@ -29,6 +29,8 @@ export interface SeatAdapter<S = unknown> {
   view(game: S, seat: number): S;
   /** The whole game (every deal) is over. */
   over(game: S): boolean;
+  /** How long the bots wait after this state (a trick left on the table to be seen), in ms. */
+  pause?(game: S): number | undefined;
 }
 
 /* ---------- Helpers for views ---------- */
@@ -58,3 +60,17 @@ export function cardsById<C extends { readonly id: number }>(hand: readonly C[],
   }
   return out;
 }
+
+/** A trick (a leader and the cards played, by seat) as seen from `viewer`. */
+export function turnTrick<T extends { readonly leader: number; readonly plays: readonly { readonly seat: number }[] }>(trick: T, viewer: number, n: number): T {
+  return { ...trick, leader: turnSeat(trick.leader, viewer, n), plays: trick.plays.map((p) => ({ ...p, seat: turnSeat(p.seat, viewer, n) })) };
+}
+
+/** Per-team values (two teams, seats 0/2 and 1/3) as seen from `viewer`: their team first. */
+export const turnTeams = <T>(items: readonly T[], viewer: number): T[] => (viewer % 2 === 0 ? [...items] : [items[1]!, items[0]!]);
+
+/** Hands: the viewer's own, and the others face down. */
+export const ownHand = (hands: readonly (readonly SuitCard[])[], viewer: number): SuitCard[][] => hands.map((h, i) => (i === viewer ? [...h] : hide(h, i)));
+
+/** A trick just ended (it is still shown): the bots wait a little longer. */
+export const TRICK_PAUSE_MS = 1400;

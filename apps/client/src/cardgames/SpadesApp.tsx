@@ -12,9 +12,12 @@ import { CardFan, TrickArea } from "../ui/cards/CardFan";
 import type { TrickSeat } from "../ui/cards/CardFan";
 import { CardSeatIcon, CardStage, CardTableLayout, MenuCoin, OppChip } from "../ui/cards/CardTable";
 import { DeckOptions } from "../ui/cards/DeckOptions";
+import { SPADES_TARGETS, spadesSeats } from "@ourjong/seats";
+import { useSeatPlay } from "../ui/seats/together";
+import { RECONNECTING } from "../ui/duel/together";
 
 const GLYPH = "♠";
-const NAMES = ["You", "West", "Partner", "East"];
+const LOCAL_NAMES = ["You", "West", "Partner", "East"];
 const SEATS: TrickSeat[] = ["south", "west", "north", "east"];
 const LEVELS = { 1: "Novice", 2: "Intermediate", 3: "Expert" } as const;
 
@@ -35,7 +38,17 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
   const { cardBack } = useSettings();
   const [level, setLevel] = useState<sp.SpadesLevel>(() => getSettings().botLevel as sp.SpadesLevel);
   const [target, setTarget] = useState(300);
-  const [game, setGame] = useState<Game | null>(null);
+  const [localGame, setGame] = useState<Game | null>(null);
+  const table = useSeatPlay(spadesSeats, {
+    title: "Spades",
+    glyph: GLYPH,
+    choices: (o, set) => <MenuChoice<number> label="Game to" value={o.target ?? 300} onChange={(n) => set({ target: n })} options={SPADES_TARGETS.map((n) => ({ value: n, label: `To ${n}` }))} />,
+    summary: (o) => `Game to ${o.target ?? 300} · you sit across from your partner`,
+  });
+  const online = table.online;
+  const game: Game | null = online ? table.together.view : localGame;
+  const NAMES = online ? table.together.names : LOCAL_NAMES;
+  const linked = !online || table.together.connected;
   const [view, setView] = useState<"setup" | "table">("setup");
   const [lifted, setLifted] = useState<number | null>(null);
   const [pause, setPause] = useState(false);
@@ -43,11 +56,14 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
   const [deck, setDeck] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const rng = Math.random;
-  useEffect(() => onResumable?.(game !== null && game.winner === null), [game, onResumable]);
+  useEffect(() => onResumable?.((localGame !== null && localGame.winner === null) || online), [localGame, online, onResumable]);
+  useEffect(() => {
+    if (online) setView("table");
+  }, [online]);
 
   const d = game?.deal ?? null;
   // After each trick, leave it on the table for a moment.
-  const last = d?.lastTrick ?? null;
+  const last = d?.lastTrick ? JSON.stringify(d.lastTrick) : "";
   useEffect(() => {
     if (!last) return;
     setPause(true);
@@ -56,7 +72,7 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
   }, [last]);
 
   useEffect(() => {
-    if (!active || view !== "table" || !game || !d || pause || d.turn === 0 || d.phase === "done") return;
+    if (online || !active || view !== "table" || !game || !d || pause || d.turn === 0 || d.phase === "done") return;
     const id = setTimeout(
       () => {
         setGame((g) => {
@@ -77,7 +93,13 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
   }, [d?.phase]);
 
   if (!active) return null;
+  if (table.lobby) return table.lobby;
 
+  const leaveTable = () => {
+    table.leave();
+    setLifted(null);
+    setView("setup");
+  };
   const start = () => {
     setGame({
       deal: sp.dealSpades(3, rng),
@@ -95,25 +117,30 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
     setView("table");
   };
 
-  if (view === "setup" || !game || !d) {
+  if ((view === "setup" && !online) || !game || !d) {
     return (
       <>
         <GameMenu
           label="Spades"
           glyph={GLYPH}
           title="Spades"
-          tagline={`First side to ${target}`}
-          primary={<MenuChoice<number> label="Game to" showLabel={false} value={target} onChange={setTarget} options={[200, 300, 500].map((n) => ({ value: n, label: `To ${n}` }))} />}
+          tagline={table.mode === "together" ? "Four seats across devices; bots fill the rest" : `First side to ${target}`}
+          primary={table.modeChoice}
           startLabel="Start Game"
-          onStart={start}
-          onResume={game && game.winner === null ? () => setView("table") : null}
+          onStart={table.mode === "together" ? table.openLobby : start}
+          onResume={localGame && localGame.winner === null && table.mode === "local" ? () => setView("table") : null}
           onHall={onExit}
           links={[
             { label: "How it plays", onClick: () => setRules(true) },
             { label: "Deck", onClick: () => setDeck(true) },
           ]}
         >
-          <MenuChoice<sp.SpadesLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+          {table.mode === "local" && (
+            <>
+              <MenuChoice<number> label="Game to" value={target} onChange={setTarget} options={SPADES_TARGETS.map((n) => ({ value: n, label: `To ${n}` }))} />
+              <MenuChoice<sp.SpadesLevel> label="AI difficulty" value={level} onChange={setLevel} options={([1, 2, 3] as const).map((l) => ({ value: l, label: LEVELS[l] }))} />
+            </>
+          )}
         </GameMenu>
         {rules && (
           <Panel label="How Spades plays" glyph={GLYPH} title="How it plays" onDismiss={() => setRules(false)} actions={<PanelButton onClick={() => setRules(false)}>Got it</PanelButton>}>
@@ -134,11 +161,12 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
   }
 
   const mine = d.hands[0]!;
-  const yourTurn = d.turn === 0 && !pause;
+  const yourTurn = d.turn === 0 && !pause && linked;
   const playable = d.phase === "play" && yourTurn ? sp.playable(d) : [];
   const muted = new Set(d.phase === "play" && yourTurn ? mine.filter((c) => !playable.some((p) => p.id === c.id)).map((c) => c.id) : []);
   const play = (card: SuitCard) => {
-    setGame((g) => (g ? settle({ ...g, deal: sp.playCard(g.deal, card) }) : g));
+    if (online) table.act(`play ${card.id}`);
+    else setGame((g) => (g ? settle({ ...g, deal: sp.playCard(g.deal, card) }) : g));
     setLifted(null);
     setNote(null);
     clack("place");
@@ -152,6 +180,7 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
   const shownTrick = d.trick.plays.length === 0 && pause && d.lastTrick ? d.lastTrick : d.trick;
   const bidText = (s: number) => (d.bids[s] === null ? "bidding…" : d.bids[s] === 0 ? "nil" : `bid ${d.bids[s]}`);
   const status = (() => {
+    if (!linked) return RECONNECTING;
     if (d.phase === "bid") return d.turn === 0 ? "Your bid: how many tricks will you take?" : `${NAMES[d.turn]} is bidding…`;
     if (d.phase === "done") return "The deal is over.";
     if (pause && d.lastTrick) return `${NAMES[sp.trickWinner(d.lastTrick)]} ${sp.trickWinner(d.lastTrick) === 0 ? "take" : "takes"} the trick.`;
@@ -169,7 +198,7 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
           const handW = L.handCard(Math.max(mine.length, 8));
           const middle = <TrickArea cardWidth={card} back={cardBack} plays={shownTrick.plays.map((p) => ({ seat: SEATS[p.seat]!, card: p.card }))} />;
           const bidButtons =
-            d.phase === "bid" && d.turn === 0 ? (
+            d.phase === "bid" && d.turn === 0 && linked ? (
               <div role="radiogroup" aria-label="Your bid" style={{ display: "grid", gridTemplateColumns: "repeat(7, 1fr)", gap: 6 }}>
                 {Array.from({ length: 14 }, (_, n) => (
                   <button
@@ -178,15 +207,16 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
                     className="ojk-btn"
                     aria-label={n === 0 ? "Bid nil" : `Bid ${n}`}
                     onClick={() => {
-                      setGame((g) => (g ? { ...g, deal: sp.bid(g.deal, n) } : g));
+                      if (online) table.act(`bid ${n}`);
+                      else setGame((g) => (g ? { ...g, deal: sp.bid(g.deal, n) } : g));
                       setNote(null);
                     }}
                     style={{
                       height: 40,
                       borderRadius: 10,
                       border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.2)",
-                      background: n === sp.spadesBotBid(d, 3) ? "linear-gradient(180deg,#ffd978,#e0a326)" : "var(--th-glass, rgba(10, 28, 22, 0.78))",
-                      color: n === sp.spadesBotBid(d, 3) ? "#2a1a08" : "inherit",
+                      background: !online && n === sp.spadesBotBid(d, 3) ? "linear-gradient(180deg,#ffd978,#e0a326)" : "var(--th-glass, rgba(10, 28, 22, 0.78))",
+                      color: !online && n === sp.spadesBotBid(d, 3) ? "#2a1a08" : "inherit",
                       fontWeight: 700,
                       fontSize: 15,
                       cursor: "pointer",
@@ -201,7 +231,7 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
             <>
               <InfoCard label="Table" live compact={L.compact}>
                 <span>{status}</span>
-                {d.phase === "bid" && d.turn === 0 && (
+                {d.phase === "bid" && d.turn === 0 && !online && (
                   <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--th-gold-soft, #ffe3a1)" }}>The coach would bid {sp.spadesBotBid(d, 3) || "nil"} (lit up below).</p>
                 )}
                 {note && (
@@ -212,16 +242,18 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
               </InfoCard>
               {bidButtons ?? (
                 <ButtonRow compact={L.compact}>
-                  <TableButton
-                    onClick={() => {
-                      const c = sp.spadesBotPlay(d, 3, rng);
-                      setLifted(c.id);
-                      setNote(`The coach would play the ${cardName(c)}.`);
-                    }}
-                    disabled={d.phase !== "play" || !yourTurn}
-                  >
-                    Coach
-                  </TableButton>
+                  {!online && (
+                    <TableButton
+                      onClick={() => {
+                        const c = sp.spadesBotPlay(d, 3, rng);
+                        setLifted(c.id);
+                        setNote(`The coach would play the ${cardName(c)}.`);
+                      }}
+                      disabled={d.phase !== "play" || !yourTurn}
+                    >
+                      Coach
+                    </TableButton>
+                  )}
                   <TableButton
                     gold
                     onClick={() => {
@@ -235,18 +267,26 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
                 </ButtonRow>
               )}
               <TableLinks
-                links={[
-                  { label: "Menu", onClick: () => setView("setup") },
-                  { label: "Deck", onClick: () => setDeck(true) },
-                  { label: "Game Hall", onClick: onExit },
-                ]}
+                bubbleTitle="Spades"
+                links={
+                  online
+                    ? [
+                        { label: "Leave table", onClick: leaveTable },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                      ]
+                    : [
+                        { label: "Menu", onClick: () => setView("setup") },
+                        { label: "Deck", onClick: () => setDeck(true) },
+                        { label: "Game Hall", onClick: onExit },
+                      ]
+                }
               />
             </>
           );
           return (
             <CardTableLayout
               layout={L}
-              coin={<MenuCoin glyph={GLYPH} label="Spades menu" onClick={() => setView("setup")} compact={L.compact} />}
+              coin={<MenuCoin glyph={GLYPH} label="Spades menu" onClick={() => (online ? leaveTable() : setView("setup"))} compact={L.compact} />}
               top={[1, 2, 3].map((s) => (
                 <OppChip
                   key={s}
@@ -266,7 +306,7 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
               you={
                 <SeatBar
                   icon={<CardSeatIcon back={cardBack} />}
-                  name="You"
+                  name={online ? (table.together.net.room?.seats[0]?.name ?? "You") : "You"}
                   sub={`${bidText(0)} · ${d.tricks[0]} won · Us ${us.points} (${us.bags} bags) · Them ${them.points}`}
                   active={d.turn === 0 && d.phase !== "done"}
                 />
@@ -279,15 +319,22 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
         <Panel
           label={game.winner !== null ? "Game over" : "Deal over"}
           glyph={GLYPH}
-          title={game.winner !== null ? (game.winner === 0 ? "You and your partner win!" : "East and West win") : `Us ${us.points} · Them ${them.points}`}
+          title={game.winner !== null ? (game.winner === 0 ? "You and your partner win!" : `${NAMES[1]} and ${NAMES[3]} win`) : `Us ${us.points} · Them ${them.points}`}
           subtitle={`Us: ${game.lines[0]!.join(", ") || "no change"} · Them: ${game.lines[1]!.join(", ") || "no change"}`}
           actions={
             game.winner !== null ? (
-              <PanelButton onClick={start}>Play again</PanelButton>
+              online ? (
+                <PanelButton onClick={table.together.net.again} disabled={!table.together.isHost}>
+                  {table.together.isHost ? "Play again" : "The host deals again"}
+                </PanelButton>
+              ) : (
+                <PanelButton onClick={start}>Play again</PanelButton>
+              )
             ) : (
               <PanelButton
                 onClick={() => {
-                  setGame((g) => (g ? { ...g, deal: sp.dealSpades((g.deal.dealer + 1) % 4, rng), lines: null } : g));
+                  if (online) table.act("next");
+                  else setGame((g) => (g ? { ...g, deal: sp.dealSpades((g.deal.dealer + 1) % 4, rng), lines: null } : g));
                   setLifted(null);
                 }}
               >
@@ -297,8 +344,14 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
           }
         >
           <PanelLinks>
-            <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
-            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+            {online ? (
+              <PanelLink onClick={leaveTable}>Leave table</PanelLink>
+            ) : (
+              <>
+                <PanelLink onClick={() => setView("setup")}>Menu</PanelLink>
+                <PanelLink onClick={onExit}>Game Hall</PanelLink>
+              </>
+            )}
           </PanelLinks>
         </Panel>
       )}

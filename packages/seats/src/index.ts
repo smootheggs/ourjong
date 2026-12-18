@@ -1,11 +1,31 @@
 export * from "./types.ts";
 export { big2Seats, finishBig2, BIG2_DEALS } from "./big2.ts";
 export type { Big2Game } from "./big2.ts";
+export { spadesSeats, settleSpades, SPADES_TARGETS } from "./spades.ts";
+export type { SpadesGame } from "./spades.ts";
+export { ddzSeats, settleDdz, DDZ_DEALS } from "./doudizhu.ts";
+export type { DdzGame } from "./doudizhu.ts";
+export { euchreSeats, settleEuchre, EUCHRE_TARGETS } from "./euchre.ts";
+export type { EuchreGame } from "./euchre.ts";
+export { bridgeSeats, settleBridge, callAction } from "./bridge.ts";
+export type { BridgeGame } from "./bridge.ts";
+export { skatSeats, settleSkat, gameAction, SKAT_DEALS } from "./skat.ts";
+export type { SkatGameState } from "./skat.ts";
 
 import type { SeatAdapter, SeatKind } from "./types.ts";
 import { big2Seats } from "./big2.ts";
+import { spadesSeats } from "./spades.ts";
+import { ddzSeats } from "./doudizhu.ts";
+import { euchreSeats } from "./euchre.ts";
+import { bridgeSeats } from "./bridge.ts";
+import { skatSeats } from "./skat.ts";
 
 /** Every hidden-hand table, for a host that serves them all (the online server). */
 export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
-  big2: big2Seats,
+  big2: big2Seats as SeatAdapter<unknown>,
+  spades: spadesSeats as SeatAdapter<unknown>,
+  doudizhu: ddzSeats as SeatAdapter<unknown>,
+  euchre: euchreSeats as SeatAdapter<unknown>,
+  bridge: bridgeSeats as SeatAdapter<unknown>,
+  skat: skatSeats as SeatAdapter<unknown>,
 };
