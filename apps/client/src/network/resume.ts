@@ -61,7 +61,7 @@ export function pendingTable(within = RESUME_WITHIN_MS, now = Date.now()): Table
     const raw = store()?.getItem(KEY);
     if (!raw) return null;
     const v = JSON.parse(raw) as Partial<TableMark>;
-    if (typeof v.game !== "string" || !/^[a-z]{2,10}$/.test(v.game) || !validTarget(v.target) || typeof v.savedAt !== "number") return null;
+    if (typeof v.game !== "string" || !/^[a-z0-9]{2,12}$/.test(v.game) || !validTarget(v.target) || typeof v.savedAt !== "number") return null;
     if (now - v.savedAt > within) return null;
     return { game: v.game, target: v.target, savedAt: v.savedAt };
   } catch {

@@ -254,7 +254,7 @@ export function lanInvite(): { code: string; url: string; game: string | null } 
     if (!code || !/^[A-Za-z]{4}$/.test(code) || !/^https?:$/.test(window.location.protocol)) return null;
     const scheme = window.location.protocol === "https:" ? "wss" : "ws";
     const game = new URLSearchParams(window.location.search).get("game");
-    return { code: code.toUpperCase(), url: `${scheme}://${window.location.host}/room`, game: game && /^[a-z]{2,10}$/.test(game) ? game : null };
+    return { code: code.toUpperCase(), url: `${scheme}://${window.location.host}/room`, game: game && /^[a-z0-9]{2,12}$/.test(game) ? game : null };
   } catch {
     return null;
   }

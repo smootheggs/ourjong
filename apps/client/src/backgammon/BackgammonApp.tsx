@@ -32,6 +32,11 @@ import { ButtonRow, InfoCard, SeatBar, TableButton, TableLinks } from "../ui/Tab
 import { botClient } from "../ui/duel/botClient";
 import { BOARD_ASPECT, BackgammonBoard, Checker } from "./BackgammonBoard";
 import type { BgAnswer, BgAsk } from "./botWorker";
+import { backgammonDuel, encodeSteps } from "@ourjong/duels";
+import type { DuelAdapter } from "@ourjong/duels";
+import { DuelLobby } from "../components/DuelLobby";
+import { lanHost } from "../network/lanHost";
+import { RECONNECTING, rematchLabel, useTogether } from "../ui/duel/together";
 
 const askBot = botClient<BgAsk, BgAnswer>(
   () => new Worker(new URL("./botWorker.ts", import.meta.url), { type: "module" }),
@@ -47,7 +52,7 @@ const LEVEL_HINTS: Record<BackgammonLevel, string> = {
 const LENGTHS = [1, 3, 5, 7] as const;
 
 interface Setup {
-  readonly opponent: "bot" | "person";
+  readonly opponent: "bot" | "person" | "together";
   readonly level: BackgammonLevel;
   readonly length: (typeof LENGTHS)[number];
   readonly cube: boolean;
@@ -62,8 +67,21 @@ interface Setup {
  */
 export function BackgammonApp({ active, onExit, onResumable }: { active: boolean; onExit: () => void; onResumable?: (resumable: boolean) => void }) {
   const [setup, setSetup] = useState<Setup>(() => ({ opponent: "bot", level: getSettings().botLevel as BackgammonLevel, length: 3, cube: true }));
-  const [match, setMatch] = useState<Match | null>(null);
-  const [view, setView] = useState<"setup" | "board">("setup");
+  const [localMatch, setMatch] = useState<Match | null>(null);
+  const [view, setView] = useState<"setup" | "board" | "together">("setup");
+  const together = useTogether(backgammonDuel);
+  const online = together.live;
+  const shared = together.net.game;
+  const mySide: Side | null = together.net.mySide;
+  // Over the network the match is the room's: the host's dice and the moves, replayed here.
+  const match: Match | null = online ? (shared?.match ?? null) : localMatch;
+  const onlineEnding = online && shared ? backgammonDuel.ending(shared) : null;
+  useEffect(() => {
+    if (together.invite || together.resumed) setView("together");
+  }, [together.invite, together.resumed]);
+  useEffect(() => {
+    if (online && view === "together") setView("board");
+  }, [online, view]);
   const [steps, setSteps] = useState<Step[]>([]);
   const [selected, setSelected] = useState<number | null>(null);
   const [hint, setHint] = useState<{ steps: Step[]; reason: string } | null>(null);
@@ -77,16 +95,20 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
   const token = useRef(0);
 
   const game = match?.game ?? null;
-  const champion = match ? matchWinner(match) : null;
+  const champion = online ? (onlineEnding?.winner ?? null) : match ? matchWinner(match) : null;
   useEffect(() => onResumable?.(match !== null && champion === null), [match, champion, onResumable]);
 
-  const pass = table.pass;
-  const botSide: Side | null = match && !pass ? "b" : null;
+  const pass = !online && table.pass;
+  const botSide: Side | null = match && !pass && !online ? "b" : null;
   const level = table.level;
   const turn = game?.pos.turn ?? "w";
   const botTurn = !!game && botSide !== null && (game.phase === "doubled" ? other(turn) : turn) === botSide && game.phase !== "over" && game.phase !== "opening";
 
   const start = (s: Setup = setup) => {
+    if (s.opponent === "together") {
+      setView("together");
+      return;
+    }
     // Without the cube a match still runs to N points: each game counts 1, 2 or 3.
     setMatch(newMatch(s.length, s.cube));
     setTable({ pass: s.opponent === "person", level: s.level });
@@ -104,7 +126,8 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
   const partial: Position | null = game ? steps.reduce((p, s) => applyStep(p, s), game.pos) : null;
   const moving = game?.phase === "move" && !!game.dice;
   const total = moving ? maxSteps(game!.pos, diceList(game!.dice!)) : 0;
-  const options = moving && !botTurn ? nextSteps(game!.pos, game!.dice!, steps) : [];
+  const myMove = !online || (turn === mySide && together.connected);
+  const options = moving && !botTurn && myMove ? nextSteps(game!.pos, game!.dice!, steps) : [];
   const targets = selected === null ? [] : [...new Set(options.filter((s) => s.from === selected).map((s) => s.to))];
   const movable = [...new Set(options.map((s) => s.from))];
 
@@ -159,9 +182,18 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, view, game, botTurn]);
 
-  // Your own forced pass.
+  // Over the network: a new turn starts with no checkers moved.
+  const onlineTurnKey = online && game ? `${game.log.length}|${game.phase}|${game.dice?.join("")}` : "";
   useEffect(() => {
-    if (!active || view !== "board" || !game || botTurn || game.phase !== "move" || !mustPass(game)) return;
+    if (online) {
+      setSteps([]);
+      setSelected(null);
+    }
+  }, [online, onlineTurnKey]);
+
+  // Your own forced pass (over the network the host passes for you).
+  useEffect(() => {
+    if (online || !active || view !== "board" || !game || botTurn || game.phase !== "move" || !mustPass(game)) return;
     setNote(`${pass ? (turn === "w" ? "White" : "Black") : "You"} can't move with ${game.dice![0]}–${game.dice![1]}.`);
     const id = setTimeout(() => update((m) => ({ ...m, game: play(m.game, []) })), 1500);
     return () => clearTimeout(id);
@@ -174,7 +206,28 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
 
   if (!active) return null;
 
-  if (view === "setup" || !match || !game || !partial) {
+  const leaveTable = () => {
+    if (together.target?.kind === "lan-host") lanHost.stop();
+    together.leave();
+    setView("setup");
+  };
+  if (view === "together" && !online) {
+    return (
+      <DuelLobby
+        adapter={backgammonDuel as DuelAdapter<unknown>}
+        net={together.net as never}
+        target={together.target}
+        onTarget={together.setTarget}
+        title="Backgammon"
+        glyph="⚄"
+        invite={together.invite}
+        serverUrl={together.serverUrl}
+        onBack={() => setView("setup")}
+      />
+    );
+  }
+
+  if (view !== "board" || !match || !game || !partial) {
     return (
       <>
         <GameMenu
@@ -208,8 +261,12 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
             options={[
               { value: "bot", label: "Local Play", hint: "You against the bot" },
               { value: "person", label: "Pass & Play", hint: "Two people, one board" },
+              { value: "together", label: "Play Together", hint: "Two devices: online or on this Wi-Fi" },
             ]}
           />
+          {setup.opponent === "together" && (
+            <p style={{ margin: "10px 4px 0", fontSize: 14, lineHeight: 1.45, color: INK_DIM, textAlign: "center" }}>Host a table or join one. The host picks the colours, the match and the cube.</p>
+          )}
           {setup.opponent === "bot" && (
             <MenuChoice<BackgammonLevel>
               label="AI difficulty"
@@ -219,7 +276,7 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
               showHint
             />
           )}
-          {setup.length > 1 && (
+          {setup.length > 1 && setup.opponent !== "together" && (
             <div style={{ marginTop: 10 }}>
               <MenuToggle label="Doubling cube" checked={setup.cube} onChange={(cube) => setSetup({ ...setup, cube })} />
             </div>
@@ -250,8 +307,8 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
   }
 
   const isPass = pass;
-  const nameOf = (side: Side) => (isPass ? (side === "w" ? "White" : "Black") : side === "w" ? "You" : `${LEVEL_NAMES[level]} bot`);
-  const yourTurn = !botTurn && (game.phase === "roll" || game.phase === "move" || game.phase === "opening");
+  const nameOf = (side: Side) => (online ? together.nameOf(side) : isPass ? (side === "w" ? "White" : "Black") : side === "w" ? "You" : `${LEVEL_NAMES[level]} bot`);
+  const yourTurn = !botTurn && myMove && (game.phase === "roll" || game.phase === "move" || game.phase === "opening");
   const responder = game.phase === "doubled" ? other(turn) : null;
 
   const tap = (where: number) => {
@@ -273,6 +330,12 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
 
   const rollNow = () => {
     if (botTurn) return;
+    if (online) {
+      // The host rolls: ask it to.
+      if (game.phase === "roll") together.net.act("roll");
+      clack("soft");
+      return;
+    }
     setNote(null);
     setHint(null);
     if (game.phase === "opening") update((m) => ({ ...m, game: openingRoll(m.game, Math.random) }));
@@ -282,7 +345,8 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
   };
 
   const done = () => {
-    update((m) => ({ ...m, game: play(m.game, steps) }));
+    if (online) together.net.act(encodeSteps(steps));
+    else update((m) => ({ ...m, game: play(m.game, steps) }));
     setSteps([]);
     setSelected(null);
     setHint(null);
@@ -319,13 +383,16 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
     );
   };
 
-  const message = hint ? (
-    <>
-      <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
-    </>
-  ) : (
-    note
-  );
+  const message =
+    online && !together.connected ? (
+      RECONNECTING
+    ) : hint ? (
+      <>
+        <strong style={{ color: "var(--th-gold-soft, #ffe3a1)" }}>Coach.</strong> {hint.reason}.
+      </>
+    ) : (
+      note
+    );
   const status = (() => {
     if (game.phase === "opening") return "Roll one die each: the higher starts.";
     if (game.phase === "doubled") return `${nameOf(turn)} ${isPass || turn === "w" ? "double" : "doubles"} to ${game.cube.value * 2}.`;
@@ -334,6 +401,9 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
     return "";
   })();
   const lastLines = game.log.slice(-4);
+  // Your own colour at the bottom (white's, with two people at one board).
+  const bottomSide: Side = online && mySide ? mySide : "w";
+  const topSide: Side = other(bottomSide);
 
   return (
     <>
@@ -343,7 +413,7 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
             <div style={{ width: L.board, height: L.boardHeight, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", alignSelf: "center" }}>
               <BackgammonBoard
                 pos={partial}
-                view="w"
+                view={online && mySide ? mySide : "w"}
                 dice={game.dice}
                 usedDice={steps.map((s) => s.die)}
                 cube={game.cube}
@@ -353,7 +423,7 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
                 movable={yourTurn && selected === null ? movable : []}
                 hint={hint?.steps ?? null}
                 onTap={tap}
-                onDice={yourTurn && (game.phase === "roll" || game.phase === "opening") ? rollNow : undefined}
+                onDice={yourTurn && (game.phase === "roll" || (game.phase === "opening" && !online)) ? rollNow : undefined}
                 width={L.board}
                 height={L.boardHeight}
               />
@@ -361,21 +431,24 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
           );
           const c = L.compact;
           const buttons = (() => {
-            if (game.phase === "doubled" && !botTurn) {
+            if (game.phase === "doubled" && !botTurn && (!online || responder === mySide)) {
               return (
                 <ButtonRow compact={c}>
-                  <TableButton onClick={() => update((m) => ({ ...m, game: drop(m.game) }))}>Drop</TableButton>
-                  <TableButton gold onClick={() => update((m) => ({ ...m, game: take(m.game) }))}>
+                  <TableButton onClick={() => (online ? together.net.act("drop") : update((m) => ({ ...m, game: drop(m.game) })))}>Drop</TableButton>
+                  <TableButton gold onClick={() => (online ? together.net.act("take") : update((m) => ({ ...m, game: take(m.game) })))}>
                     Take
                   </TableButton>
                 </ButtonRow>
               );
             }
-            if ((game.phase === "roll" || game.phase === "opening") && !botTurn) {
+            if ((game.phase === "roll" || (game.phase === "opening" && !online)) && !botTurn && myMove) {
               return (
                 <ButtonRow compact={c}>
                   {game.phase === "roll" && game.cubeAllowed && (
-                    <TableButton onClick={() => update((m) => ({ ...m, game: offerDouble(m.game) }))} disabled={!canDouble(game)}>
+                    <TableButton
+                      onClick={() => (online ? together.net.act("double") : update((m) => ({ ...m, game: offerDouble(m.game) })))}
+                      disabled={!canDouble(game) || (online && !!shared?.rolling)}
+                    >
                       Double
                     </TableButton>
                   )}
@@ -396,10 +469,12 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
                 >
                   Undo
                 </TableButton>
-                <TableButton onClick={showHint} disabled={botTurn || !moving}>
-                  Coach
-                </TableButton>
-                <TableButton gold onClick={done} disabled={botTurn || !moving || steps.length < total || total === 0}>
+                {!online && (
+                  <TableButton onClick={showHint} disabled={botTurn || !moving}>
+                    Coach
+                  </TableButton>
+                )}
+                <TableButton gold onClick={done} disabled={botTurn || !moving || !myMove || steps.length < total || total === 0}>
                   Done
                 </TableButton>
               </ButtonRow>
@@ -427,7 +502,7 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
               {buttons}
               <TableLinks
                 links={[
-                  { label: "New game", onClick: () => setView("setup") },
+                  online ? { label: "Leave table", onClick: leaveTable } : { label: "New game", onClick: () => setView("setup") },
                   { label: "Resign", onClick: () => setConfirm(true) },
                   { label: "Board", onClick: () => setBoardPanel(true) },
                   { label: "Game Hall", onClick: onExit },
@@ -438,14 +513,14 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
           const topRow = (
             <div style={{ display: "flex", alignItems: "center", gap: 12, flex: "none" }}>
               <Coin glyph="⚄" size={52} onClick={() => setView("setup")} label="Backgammon menu" />
-              <div style={{ flex: 1, minWidth: 0 }}>{seat("b")}</div>
+              <div style={{ flex: 1, minWidth: 0 }}>{seat(topSide)}</div>
             </div>
           );
           return L.mode === "portrait" ? (
             <div style={{ width: L.panel, maxHeight: "100%", display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
               {topRow}
               {board}
-              <div style={{ flex: "none" }}>{seat("w")}</div>
+              <div style={{ flex: "none" }}>{seat(bottomSide)}</div>
               {panel}
             </div>
           ) : (
@@ -454,7 +529,7 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
               <div style={{ width: L.panel, display: "flex", flexDirection: "column", gap: 12, minHeight: 0, overflowY: "auto" }}>
                 {topRow}
                 {panel}
-                <div style={{ marginTop: "auto", flex: "none" }}>{seat("w")}</div>
+                <div style={{ marginTop: "auto", flex: "none" }}>{seat(bottomSide)}</div>
               </div>
             </div>
           );
@@ -474,7 +549,8 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
               </PanelButton>
               <PanelButton
                 onClick={() => {
-                  update((m) => ({ ...m, game: resign(m.game, isPass ? turn : "w") }));
+                  if (online) together.net.act("resign");
+                  else update((m) => ({ ...m, game: resign(m.game, isPass ? turn : "w") }));
                   setConfirm(false);
                 }}
               >
@@ -484,12 +560,31 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
           }
         />
       )}
-      {game.phase === "over" && game.result && (
+      {online && onlineEnding && (
+        <Panel
+          label="Match over"
+          glyph="⚄"
+          title={onlineEnding.winner === mySide ? "You win the match" : `${nameOf(onlineEnding.winner!)} wins the match`}
+          subtitle={onlineEnding.reason === "resignation" ? "By resignation" : onlineEnding.reason === "time" ? "On time" : match.length > 1 ? `To ${match.length} points` : "One game"}
+          actions={
+            <PanelButton onClick={() => (together.incoming === "rematch" ? together.net.answer(true) : together.outgoing !== "rematch" && together.net.offer("rematch"))}>
+              {rematchLabel(together as never)}
+            </PanelButton>
+          }
+        >
+          <PanelLinks>
+            <PanelLink onClick={leaveTable}>Leave the table</PanelLink>
+            <PanelLink onClick={onExit}>Game Hall</PanelLink>
+          </PanelLinks>
+        </Panel>
+      )}
+      {game.phase === "over" && game.result && !onlineEnding && (
         <EndCard
           match={match}
           nameOf={nameOf}
           onNext={() => {
-            update((m) => nextGame(m));
+            if (online) together.net.act("next");
+            else update((m) => nextGame(m));
             setSteps([]);
             setNote(null);
           }}

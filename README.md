@@ -32,7 +32,7 @@ name on purpose: changing them would break updates through Obtainium and saved s
 | `packages/duels` | The two-player board games over a network: one adapter per game (chess, go, xiangqi, shogi, othello, checkers) that the room host and both players run, so every device replays the same moves the same way. |
 | `apps/worker` | SlothLynx on Cloudflare: one Worker serves the website and runs every online table in a Durable Object, at `/room`. Free plan. |
 | `apps/server` | The same online game server for Node (WebSockets at `/room`), for hosting it yourself. |
-| `android` | A small WebView shell that carries the built game in its APK. Its one permission, INTERNET, is for Play Together: the online room socket, the Wi-Fi table's small server (`LanServer.kt`) and joining another tablet's table (`LanClient.kt`). |
+| `android` | A small WebView shell that carries the built game in its APK. Two permissions: INTERNET, for Play Together (the online room socket, the Wi-Fi table's small server `LanServer.kt` and joining another tablet's table `LanClient.kt`), and POST_NOTIFICATIONS, asked for only when a game is put in a bubble (`Bubbles.kt`). One game page (`Table.kt`) serves the full screen and the bubble. |
 | `e2e` | Browser smoke tests: the built game driven in Chromium at tablet and phone sizes. |
 
 ## Working on it
@@ -51,7 +51,7 @@ The version lives in `apps/client/package.json`; the About screen, the PWA and t
 ## Play Together
 
 Mahjong at one table from several devices (the mahjong menu's "Play Together"), and two players
-at one board in chess, go, xiangqi, shogi, othello and checkers ("Play Together" in each game's
+at one board in chess, go, xiangqi, shogi, othello, checkers and backgammon (the host rolls the dice) ("Play Together" in each game's
 menu: the host picks the sides, the clock and Go's board size; draw offers, resigning, rematches,
 and Go's counting marked and agreed by both). Every host speaks the same wire (plain WebSockets
 at `/room`), so phones, tablets and browsers mix freely.
@@ -76,6 +76,13 @@ at `/room`), so phones, tablets and browsers mix freely.
   announces it with DNS-SD, `_slothlynx._tcp`) or type the address shown under the code, and join
   from the app (`LanClient.kt`, through the `SlothLynxLink` bridge, private addresses only). The browser side is tested end to end with
   `e2e/tools/lan-relay.mjs` standing in for the app.
+
+## The bubble
+
+Inside the app (Android 11 and later), every table's links have "Bubble" (mahjong: in its menu): the
+game floats in a bubble over other apps, the same game as on the full screen. Android needs the
+notification permission (asked the first time) and bubbles switched on for SlothLynx; the app
+offers the settings page when they are off.
 
 ## Releases
 

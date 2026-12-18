@@ -1,3 +1,4 @@
+import { useBubble } from "./bubble";
 import type { CSSProperties, ReactNode } from "react";
 
 /**
@@ -164,10 +165,14 @@ export function ButtonRow({ children, compact = false }: { children: ReactNode; 
 }
 
 /** Quiet links under the buttons (New game, Game Hall). */
-export function TableLinks({ links }: { links: readonly { label: string; onClick: () => void }[] }) {
+export function TableLinks({ links, bubbleTitle }: { links: readonly { label: string; onClick: () => void }[]; bubbleTitle?: string }) {
+  // Inside the app on Android: "Bubble" floats the table over other apps.
+  const bubble = useBubble(bubbleTitle);
+  const all = bubble.link ? [...links, bubble.link] : links;
   return (
     <nav aria-label="More" style={{ display: "flex", flexWrap: "wrap", gap: "0 16px" }}>
-      {links.map((l) => (
+      {bubble.card}
+      {all.map((l) => (
         <button
           key={l.label}
           type="button"

@@ -22,6 +22,7 @@ import type { NetTarget } from "./network/useMultiplayer";
 import { lanInvite, playTogetherAvailable } from "./network/lanHost";
 import { onlineServer } from "./network/server";
 import { resumeTarget } from "./network/resume";
+import { useBubble } from "./ui/bubble";
 import { DEFAULT_SEAT_SETUP, PassAndPlayTable, SeatSetupScreen, humanSeatsOf } from "./components/PassAndPlay";
 import type { SeatSetup } from "./components/PassAndPlay";
 
@@ -505,6 +506,8 @@ function CornerMenu({
 }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement | null>(null);
+  // Inside the app on Android: float the table in a bubble over other apps.
+  const bubble = useBubble("Mahjong");
 
   useEffect(() => {
     if (!open) return undefined;
@@ -543,6 +546,7 @@ function CornerMenu({
         麻
       </button>
 
+      {bubble.card}
       {open && (
         <div className="oj-dropdown" style={styles.dropdown} role="menu" aria-label="Game menu">
           {!playing && (
@@ -565,6 +569,23 @@ function CornerMenu({
             </span>
             Tutorial Puzzles
           </button>
+          {bubble.link && (
+            <button
+              type="button"
+              role="menuitem"
+              className="oj-item"
+              style={styles.item}
+              onClick={() => {
+                bubble.link!.onClick();
+                setOpen(false);
+              }}
+            >
+              <span style={styles.switchIcon} aria-hidden="true">
+                ◍
+              </span>
+              Bubble
+            </button>
+          )}
 
           {playing && mode === "local" && (
             <>

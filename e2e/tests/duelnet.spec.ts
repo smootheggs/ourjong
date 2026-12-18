@@ -235,3 +235,32 @@ test("chess on the Wi-Fi: the host's page restarts mid-game, and both come back 
   await expect(host.getByRole("tab", { name: /^Boards/ })).toBeVisible();
   await expect(host.getByRole("region", { name: "Continue" })).toHaveCount(0);
 });
+
+test("backgammon online: the host's dice on both boards, a resignation ends a one-game match, rematch", async ({ browser }) => {
+  test.skip(test.info().project.name !== "tablet", "one run covers both devices");
+  const code = randomCode();
+  const ana = await player(browser, "Ana", "Backgammon");
+  await sitOnline(ana, code);
+  const ben = await player(browser, "Ben", "Backgammon");
+  await sitOnline(ben, code);
+  await expect(ana.getByRole("region", { name: "Seats" })).toContainText("Ben");
+  await ana.getByRole("radiogroup", { name: "Match" }).getByRole("radio", { name: "1 game" }).click();
+  await expect(ben.getByText(/1 game/)).toBeVisible();
+  await ana.getByRole("button", { name: "Start" }).click();
+
+  // The opening roll is the host's: both boards show the same dice and who is to play them.
+  const status = (page: Page) => page.getByRole("region", { name: "Play" });
+  await expect(status(ana)).toContainText(/[1-6]–[1-6]: 0 of \d played/);
+  const text = (await status(ana).innerText()).match(/[1-6]–[1-6]/)![0];
+  await expect(status(ben)).toContainText(text);
+
+  await ben.getByRole("navigation", { name: "More" }).getByRole("button", { name: "Resign" }).click();
+  await ben.getByRole("dialog").getByRole("button", { name: "Resign" }).click();
+  await expect(ana.getByRole("dialog")).toContainText("You win the match");
+  await expect(ben.getByRole("dialog")).toContainText("Ana wins the match");
+  await ana.getByRole("dialog").getByRole("button", { name: "Rematch" }).click();
+  await ben.getByRole("dialog").getByRole("button", { name: "Accept the rematch" }).click();
+  await expect(status(ben)).toContainText(/[1-6]–[1-6]: 0 of \d played/);
+  await ana.context().close();
+  await ben.context().close();
+});

@@ -7,8 +7,8 @@
 export type Side = "w" | "b";
 export const otherSide = (s: Side): Side => (s === "w" ? "b" : "w");
 
-export type DuelKind = "chess" | "go" | "xiangqi" | "shogi" | "othello" | "checkers";
-export const DUEL_KINDS: readonly DuelKind[] = ["chess", "go", "xiangqi", "shogi", "othello", "checkers"];
+export type DuelKind = "chess" | "go" | "xiangqi" | "shogi" | "othello" | "checkers" | "backgammon";
+export const DUEL_KINDS: readonly DuelKind[] = ["chess", "go", "xiangqi", "shogi", "othello", "checkers", "backgammon"];
 
 export interface DuelEnding {
   readonly winner: Side | null;
@@ -34,6 +34,11 @@ export interface DuelAdapter<G = unknown> {
   resign(game: G, side: Side): G;
   agreeDraw(game: G): G;
   timeOut(game: G, side: Side): G;
+  /**
+   * A step the host takes by itself, with its own randomness (backgammon's dice), or null. Such
+   * actions start with "~", which no player may send; they go in the move list like any other.
+   */
+  auto?(game: G, rng: () => number): DuelAction | null;
 }
 
 /** One entry in a room's list: who did it, and what (a move as text, or "!resign", "!draw", "!time"). */

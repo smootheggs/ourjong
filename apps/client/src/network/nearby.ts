@@ -37,7 +37,7 @@ export function parseTables(text: unknown): NearbyTable[] {
       const { code, host, address, port, game } = t as Record<string, unknown>;
       if (typeof code !== "string" || !/^[A-Z]{4}$/.test(code) || typeof address !== "string" || !privateAddress(address)) return [];
       if (typeof port !== "number" || !Number.isInteger(port) || port <= 0 || port > 65535) return [];
-      return [{ code, game: typeof game === "string" && /^[a-z]{2,10}$/.test(game) ? game : "mahjong", host: typeof host === "string" ? host.slice(0, 20) : "", address, port }];
+      return [{ code, game: typeof game === "string" && /^[a-z0-9]{2,12}$/.test(game) ? game : "mahjong", host: typeof host === "string" ? host.slice(0, 20) : "", address, port }];
     });
   } catch {
     return [];

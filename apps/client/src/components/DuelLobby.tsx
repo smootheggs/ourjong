@@ -362,6 +362,25 @@ function DuelWaitingRoom({
             ]}
           />
           <MenuChoice<string> label="Clock" value={room.settings.clock} onChange={(clock) => net.settle({ clock })} options={CLOCKS.map((c) => ({ value: c.value, label: c.label }))} />
+          {adapter.kind === "backgammon" && (
+            <>
+              <MenuChoice<number>
+                label="Match"
+                value={room.settings.options.length ?? 3}
+                onChange={(length) => net.settle({ options: { length, cube: room.settings.options.cube ?? 1 } })}
+                options={[1, 3, 5, 7].map((n) => ({ value: n, label: n === 1 ? "1 game" : `To ${n}` }))}
+              />
+              <MenuChoice<number>
+                label="Cube"
+                value={room.settings.options.cube ?? 1}
+                onChange={(cube) => net.settle({ options: { length: room.settings.options.length ?? 3, cube } })}
+                options={[
+                  { value: 1, label: "Doubling cube" },
+                  { value: 0, label: "No cube" },
+                ]}
+              />
+            </>
+          )}
           {adapter.kind === "go" && (
             <MenuChoice<number> label="Board" value={size ?? 9} onChange={(s) => net.settle({ options: { size: s } })} options={GO_SIZES.map((s) => ({ value: s, label: `${s}×${s}` }))} />
           )}
@@ -373,7 +392,10 @@ function DuelWaitingRoom({
         <Glass style={{ ...card, alignItems: "center" }}>
           <span style={{ ...note, textAlign: "center" }}>
             Host plays: {hostPlays} · {clockLabel.toLowerCase()}
-            {size ? ` · ${size}×${size}` : ""}
+            {adapter.kind === "go" && size ? ` · ${size}×${size}` : ""}
+            {adapter.kind === "backgammon"
+              ? ` · ${room.settings.options.length === 1 ? "1 game" : `to ${room.settings.options.length ?? 3}`}${room.settings.options.cube === 0 ? ", no cube" : ""}`
+              : ""}
           </span>
           <span style={{ ...note, textAlign: "center" }}>The host starts the game.</span>
         </Glass>

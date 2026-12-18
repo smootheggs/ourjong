@@ -1,9 +1,11 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- One permission, INTERNET, for playing online: the game itself still runs from inside the APK.
-     It is a normal permission (granted at install, no prompt); CI fails the build if any other appears. -->
+<!-- Two permissions, and CI fails the build if any other appears:
+     INTERNET, for Play Together (granted at install, no prompt); the game itself runs from the APK.
+     POST_NOTIFICATIONS, asked for only when a game is first put in a bubble (Android 13+). -->
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
     <application
         android:allowBackup="false"
@@ -28,5 +30,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The table in a bubble over other apps (Bubbles.kt): the same page as the full screen. -->
+        <activity
+            android:name=".BubbleActivity"
+            android:exported="false"
+            android:allowEmbedded="true"
+            android:resizeableActivity="true"
+            android:documentLaunchMode="always"
+            android:label="${appLabel}"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|uiMode|density"
+            android:windowSoftInputMode="adjustResize" />
     </application>
 </manifest>

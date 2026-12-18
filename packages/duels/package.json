@@ -5,7 +5,7 @@
   "type": "module",
   "main": "src/index.ts",
   "sideEffects": false,
-  "description": "The two-player board games over a network: one adapter per game (chess, go, xiangqi, shogi, othello, checkers) that the room host and both players run, so every device replays the same moves the same way.",
+  "description": "The two-player board games over a network: one adapter per game (chess, go, xiangqi, shogi, othello, checkers, backgammon) that the room host and both players run, so every device replays the same moves the same way.",
   "scripts": {
     "test": "vitest run"
   },
@@ -14,6 +14,7 @@
     "@ourjong/chess": "*",
     "@ourjong/go": "*",
     "@ourjong/shogi": "*",
-    "@ourjong/xiangqi": "*"
+    "@ourjong/xiangqi": "*",
+    "@ourjong/backgammon": "*"
   }
 }

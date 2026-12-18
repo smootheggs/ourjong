@@ -168,3 +168,21 @@ describe("duel rooms through the wire", () => {
     expect(sent).toEqual([]);
   });
 });
+
+describe("backgammon rooms", () => {
+  it("the host rolls the dice itself; players can't send rolls", () => {
+    let r = 0;
+    const dice = [3, 1, 6, 6, 2, 4, 5, 5];
+    const rooms = new DuelRooms(ALL_DUELS, { random: () => (dice[r++ % dice.length]! - 1) / 6 + 1e-6 });
+    rooms.join("BKGM", "backgammon", { socketId: "h" });
+    rooms.join("BKGM", "backgammon", { socketId: "g" });
+    rooms.settle("h", { options: { length: 1 } });
+    rooms.start("h");
+    const room = rooms.getRoom("BKGM")!;
+    expect(room.actions[0]).toEqual({ side: "w", action: "~open 3 1" });
+    expect(codeOf(() => rooms.act("h", 1, "~dice 6 6"))).toBe("bad_payload");
+    rooms.act("h", 1, "mi3g1");
+    // Black can't double in a one-point match: the host rolls for black at once.
+    expect(room.actions.at(-1)!.action).toMatch(/^~dice [1-6] [1-6]$/);
+  });
+});

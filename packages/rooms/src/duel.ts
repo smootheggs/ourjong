@@ -342,6 +342,17 @@ export class DuelRooms {
     room.clock = clock.minutes > 0 ? { remaining: { w: clock.minutes * 60_000, b: clock.minutes * 60_000 }, running: null, since: this.now(), increment: clock.increment * 1000 } : null;
     room.offer = null;
     room.updatedAt = this.now();
+    this.autoPlay(room);
+  }
+
+  /** The steps the host takes by itself (backgammon's dice), until none is due. */
+  private autoPlay(room: DuelRoom): void {
+    const adapter = this.adapterOf(room);
+    if (!adapter.auto) return;
+    for (let i = 0; i < 16; i++) {
+      const next = adapter.auto(room.game, this.random);
+      if (!next || !this.play(room, next.side, next.action, true)) return;
+    }
   }
 
   private accept(room: DuelRoom): DuelRoom {
@@ -355,7 +366,7 @@ export class DuelRooms {
   }
 
   /** Runs one action through the rules, the clock and the score. False if it doesn't apply. */
-  private play(room: DuelRoom, side: Side, action: string): boolean {
+  private play(room: DuelRoom, side: Side, action: string, auto = false): boolean {
     const adapter = this.adapterOf(room);
     const next = applyAction(adapter, room.game, side, action);
     if (next === null) return false;
@@ -366,12 +377,14 @@ export class DuelRooms {
     if (room.offer?.kind === "draw" && !action.startsWith("!")) room.offer = null;
     const c = room.clock;
     if (c) {
+      const toAct = adapter.toAct(next);
+      const running = toAct === "w" || toAct === "b" ? toAct : null;
       if (c.running) {
         c.remaining[c.running] = Math.max(0, c.remaining[c.running] - (now - c.since));
-        if (c.running === side && !action.startsWith("!")) c.remaining[side] += c.increment;
+        // The increment comes when a turn ends (not for a roll of the dice, or a resignation).
+        if (c.running === side && running !== side && !action.startsWith("!")) c.remaining[side] += c.increment;
       }
-      const toAct = adapter.toAct(next);
-      c.running = toAct === "w" || toAct === "b" ? toAct : null;
+      c.running = running;
       c.since = now;
     }
     const ending: DuelEnding | null = adapter.ending(next);
@@ -380,6 +393,7 @@ export class DuelRooms {
       if (winnerSeat >= 0) room.score[winnerSeat] = (room.score[winnerSeat] ?? 0) + 1;
     }
     room.updatedAt = now;
+    if (!auto) this.autoPlay(room);
     return true;
   }
 }
