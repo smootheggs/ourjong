@@ -2578,9 +2578,13 @@ export function GameTable({
     const watch = new ResizeObserver(([entry]) => {
       const { width, height } = entry.contentRect;
       if (width <= 0 || height <= 0) return;
-      setCrossShape(
-        width / height >= STRETCH_RATIO ? "wide" : height / width >= STRETCH_RATIO ? "tall" : "even",
-      );
+      // A little slack before changing back: the rivers' shape can change the box's own size, and
+      // without it a box near the ratio flips every frame (the flicker in a bubble, 2.18.1).
+      setCrossShape((old) => {
+        const wideAt = old === "wide" ? STRETCH_RATIO - 0.08 : STRETCH_RATIO;
+        const tallAt = old === "tall" ? STRETCH_RATIO - 0.08 : STRETCH_RATIO;
+        return width / height >= wideAt ? "wide" : height / width >= tallAt ? "tall" : "even";
+      });
     });
     watch.observe(el);
     return () => watch.disconnect();

@@ -99,15 +99,18 @@ export function RummyTable({
   const canTidy = myTurn && (check?.problems.size ?? 0) > 0;
 
   // Tile sizes follow the space on screen (see sizing.ts), measured rather than guessed from vw/vh.
+  // The space is read from a hidden box with the upright layout's padding, never from the root's own
+  // padding: that padding is slimmer on its side, so measuring it made a window near the threshold
+  // flip between the two layouts every frame (the flicker in a pop-up window or bubble, 2.18.1).
   const rootRef = useRef<HTMLElement | null>(null);
+  const spaceRef = useRef<HTMLDivElement | null>(null);
   const [space, setSpace] = useState<{ w: number; h: number }>(() => ({ w: typeof window === "undefined" ? 800 : window.innerWidth, h: typeof window === "undefined" ? 1280 : window.innerHeight }));
   useLayoutEffect(() => {
-    const el = rootRef.current;
+    const el = spaceRef.current;
     if (!el) return undefined;
     const measure = () => {
-      const cs = getComputedStyle(el);
-      const w = el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) + 32;
-      const h = el.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      const w = el.clientWidth + 32;
+      const h = el.clientHeight;
       setSpace((old) => (Math.abs(old.w - w) < 0.5 && Math.abs(old.h - h) < 0.5 ? old : { w, h }));
     };
     measure();
@@ -631,6 +634,19 @@ export function RummyTable({
       }}
     >
       <style>{OVERLAY_CSS + RUMMY_CSS}</style>
+      <div
+        ref={spaceRef}
+        aria-hidden="true"
+        style={{
+          position: "absolute",
+          top: "max(14px, var(--safe-top))",
+          right: "max(16px, var(--safe-right))",
+          bottom: "max(14px, var(--safe-bottom))",
+          left: "max(16px, var(--safe-left))",
+          visibility: "hidden",
+          pointerEvents: "none",
+        }}
+      />
 
       {/* Who's at the table, the pool, the clock and quick chat. */}
       <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none", position: "relative", zIndex: 5 }}>
