@@ -33,6 +33,10 @@
         }
         if (t === "oled" || t === "white") document.documentElement.setAttribute("data-theme", t);
       } catch (e) {}
+      // A page that starts inside the Android bubble lays itself out for it (index.css).
+      try {
+        if (window.SlothLynxBubble && window.SlothLynxBubble.inBubble()) document.documentElement.setAttribute("data-bubble", "");
+      } catch (e) {}
     </script>
   </head>
   <body>

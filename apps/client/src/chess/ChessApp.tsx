@@ -400,7 +400,9 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
         options={{
           reserve: (w) => (w < 560 ? 430 : 360),
           compactReserve: 300,
-          sideMin: 300,
+          tightReserve: 184,
+          sideMin: 236,
+          sideTight: 200,
           sideMax: 440,
           gap: 16,
           minBoard: 220,
@@ -504,9 +506,16 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
                 minHeight: 0,
               }}
             >
-              {topRow}
+              {L.tight ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{topRow}</div>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{seat(bottom)}</div>
+                </div>
+              ) : (
+                topRow
+              )}
               {board}
-              <div style={{ flex: "none" }}>{seat(bottom)}</div>
+              {!L.tight && <div style={{ flex: "none" }}>{seat(bottom)}</div>}
               {panel}
             </div>
           ) : (

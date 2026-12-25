@@ -408,7 +408,10 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
 
   return (
     <>
-      <BoardStage label={title} options={{ reserve: (w) => (w < 560 ? 430 : 360), compactReserve: 300, sideMin: 300, sideMax: 440, gap: 16, minBoard: 220, aspect: props.aspect }}>
+      <BoardStage
+        label={title}
+        options={{ reserve: (w) => (w < 560 ? 430 : 360), compactReserve: 300, tightReserve: 184, sideMin: 236, sideTight: 200, sideMax: 440, gap: 16, minBoard: 220, aspect: props.aspect }}
+      >
         {(L) => {
           const board = (
             <div style={{ width: L.board, height: L.boardHeight, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", alignSelf: "center" }}>
@@ -486,9 +489,16 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
           );
           return L.mode === "portrait" ? (
             <div style={{ width: L.panel, maxHeight: "100%", display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
-              {topRow}
+              {L.tight ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{topRow}</div>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{seat(bottom)}</div>
+                </div>
+              ) : (
+                topRow
+              )}
               {board}
-              <div style={{ flex: "none" }}>{seat(bottom)}</div>
+              {!L.tight && <div style={{ flex: "none" }}>{seat(bottom)}</div>}
               {panel}
             </div>
           ) : (

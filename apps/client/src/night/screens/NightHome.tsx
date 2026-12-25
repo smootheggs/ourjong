@@ -4,6 +4,7 @@ import { ACCENT, CREAM, HAND, INK, INK_DIM, SANS, SERIF } from "../../ui/theme";
 import { colourOf, DieFace, Mask, Note } from "../parts";
 import type { CSSProperties, ReactNode } from "react";
 import { COMPACT_QUERY, useMedia } from "../../ui/useMedia";
+import { Bowl } from "./FishbowlScreens";
 
 /**
  * Game Night's front door (mockup "Game Night · Y700 upright"). On a phone it packs down to fit
@@ -21,6 +22,8 @@ export function NightHome({
   bankOpen = false,
   onImposter,
   onWhoAmI,
+  onMindMeld,
+  onFishbowl,
   onPacks,
   onTonight,
 }: {
@@ -36,6 +39,8 @@ export function NightHome({
   bankOpen?: boolean;
   onImposter: () => void;
   onWhoAmI: () => void;
+  onMindMeld: () => void;
+  onFishbowl: () => void;
   onPacks: () => void;
   onTonight: () => void;
 }) {
@@ -133,6 +138,8 @@ export function NightHome({
       <div style={grid}>
         <Card onClick={onImposter} icon={<Mask width={86} />} compact={compact} name="Imposter" line="Everyone knows the word but one" tag="3–10 players" accent="rgba(232,106,122,0.7)" />
         <Card onClick={onWhoAmI} icon={<QuestionTiles />} compact={compact} name="Who Am I?" line="Phone to the forehead, tilt to answer" tag="2+ players" accent="rgba(180,140,255,0.7)" />
+        <Card onClick={onMindMeld} icon={<DialIcon />} compact={compact} name="Mind Meld" line="One clue, one dial, find the target" tag="2+ players" accent="rgba(60,201,181,0.7)" />
+        <Card onClick={onFishbowl} icon={<Bowl width={92} />} compact={compact} name="Fishbowl" line="Three rounds of the same slips" tag="4+ players" accent="rgba(90,169,255,0.7)" />
       </div>
 
       <div style={{ flex: 1, minHeight: compact ? 8 : 24 }} />
@@ -325,5 +332,17 @@ function QuestionTiles() {
         <span style={{ fontSize: 34, fontWeight: 800, color: "#7a4fd0" }}>!</span>
       </Ivory>
     </div>
+  );
+}
+
+function DialIcon() {
+  return (
+    <svg viewBox="0 0 100 64" width={92} height={59} aria-hidden="true">
+      <path d="M6 58 A44 44 0 0 1 94 58 Z" fill="#0c1a24" stroke="#c9a35a" strokeWidth="3" />
+      <path d="M50 58 L66 18 A42 42 0 0 1 76 24 Z" fill="#3cc9b5" />
+      <path d="M50 58 L70 20 A42 42 0 0 1 72 21 Z" fill="#e8774f" />
+      <path d="M47 58 L30 22 L53 58 Z" fill="#c0392b" />
+      <circle cx="50" cy="58" r="7" fill="#ffd978" stroke="#6b4508" strokeWidth="1.5" />
+    </svg>
   );
 }

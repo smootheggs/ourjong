@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import { CHESS_BOARDS } from "../chess/boardStyles";
+import { CHESS_PIECE_SETS, PieceIcon } from "../chess/Pieces";
 import type { ChessBoardStyle } from "../chess/boardStyles";
 import { GO_BOARDS } from "../go/boardStyles";
 import type { GoBoardStyle } from "../go/boardStyles";
@@ -43,6 +44,30 @@ export function BoardOptions({ game, onClose }: { game: keyof typeof GAME_LABEL;
                   <GoCorner look={b} />
                 </Swatch>
               ))}
+        </div>
+      )}
+      {game === "chess" && (
+        <div role="radiogroup" aria-label="Pieces" style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8, width: "100%" }}>
+          {CHESS_PIECE_SETS.map((p) => (
+            <Swatch key={p.id} label={p.label} selected={s.chessPieces === p.id} onPick={() => updateSettings({ chessPieces: p.id })}>
+              <span
+                aria-hidden="true"
+                style={{
+                  display: "flex",
+                  flex: "none",
+                  width: 52,
+                  height: 30,
+                  borderRadius: 8,
+                  background: "rgba(var(--th-hi-rgb, 255,255,255), 0.08)",
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
+              >
+                <PieceIcon kind="q" white set={p.id} size={26} />
+                <PieceIcon kind="n" white={false} set={p.id} size={26} />
+              </span>
+            </Swatch>
+          ))}
         </div>
       )}
       <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 2, textAlign: "left" }}>

@@ -416,7 +416,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
 
   return (
     <>
-      <BoardStage label="Go" options={{ reserve: (w) => (w < 560 ? 430 : 360), compactReserve: 300, sideMin: 300, sideMax: 440, gap: 16, minBoard: 220 }}>
+      <BoardStage label="Go" options={{ reserve: (w) => (w < 560 ? 430 : 360), compactReserve: 300, tightReserve: 184, sideMin: 236, sideTight: 200, sideMax: 440, gap: 16, minBoard: 220 }}>
         {(L) => {
           const board = (
             <div style={{ width: L.board, height: L.board, flex: "none" }}>
@@ -440,9 +440,16 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
           const panel = counting && countPanel ? countPanel : playPanel(L.compact);
           return L.mode === "portrait" ? (
             <div style={{ width: L.board, maxHeight: "100%", display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
-              {topRow}
+              {L.tight && !counting ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{topRow}</div>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{seat(bottom)}</div>
+                </div>
+              ) : (
+                topRow
+              )}
               {board}
-              {!counting && <div style={{ flex: "none" }}>{seat(bottom)}</div>}
+              {!counting && !L.tight && <div style={{ flex: "none" }}>{seat(bottom)}</div>}
               {panel}
             </div>
           ) : (

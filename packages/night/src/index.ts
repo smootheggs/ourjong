@@ -8,3 +8,5 @@ export * from "./imposter.ts";
 export * from "./whoAmI.ts";
 export * from "./crossword.ts";
 export * from "./tycoon.ts";
+export * from "./mindMeld.ts";
+export * from "./fishbowl.ts";

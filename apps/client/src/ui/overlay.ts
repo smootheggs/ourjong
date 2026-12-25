@@ -157,4 +157,7 @@ export const OVERLAY_CSS = `
 /* A squeezed row of table buttons (a short phone): one line, equal shares, tighter padding. */
 .oj-row-compact { flex-wrap: nowrap !important; gap: 8px !important; }
 .oj-row-compact > .ourjong-btn { flex: 1 1 0 !important; min-width: 0; padding: 0 6px; letter-spacing: 0.02em; font-size: 0.85rem; }
+/* A narrow side panel (landscape on a near-square screen): the buttons go two to a row. */
+[data-narrow] .oj-row-compact { flex-wrap: wrap !important; }
+[data-narrow] .oj-row-compact > .ourjong-btn { flex: 1 1 40% !important; }
 `;

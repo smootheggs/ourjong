@@ -4,6 +4,7 @@ import { boardLayout } from "./boardLayout";
 import type { BoardLayout, BoardLayoutOptions } from "./boardLayout";
 import { OVERLAY_CSS } from "./overlay";
 import { useSettings } from "../settings";
+import { TightLinksProvider } from "./TableParts";
 
 /**
  * The screen a board game is played on: fixed to the viewport, inside the safe areas, on the
@@ -48,6 +49,8 @@ export function BoardStage({
       ref={ref}
       aria-label={label}
       data-layout={layout?.mode}
+      data-tight={layout?.tight ? "" : undefined}
+      data-narrow={layout?.mode === "landscape" && layout.panel < 280 ? "" : undefined}
       style={{
         position: "fixed",
         inset: 0,
@@ -63,7 +66,7 @@ export function BoardStage({
       }}
     >
       <style>{OVERLAY_CSS}</style>
-      {layout && children(layout)}
+      <TightLinksProvider tight={!!layout?.tight}>{layout && children(layout)}</TightLinksProvider>
     </main>
   );
 }

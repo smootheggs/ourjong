@@ -16,10 +16,28 @@
   --safe-bottom: max(env(safe-area-inset-bottom, 0px), var(--oj-safe-bottom, 0px));
   --safe-left: max(env(safe-area-inset-left, 0px), var(--oj-safe-left, 0px));
 }
-html, body, #root { margin: 0; padding: 0; height: 100%; background: var(--th-room-base, #12382d); }
-*, *::before, *::after { box-sizing: border-box; }
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  background: var(--th-room-base, #12382d);
+}
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
 /* One typeface everywhere unless a screen picks its own (the serif for titles, Caveat for notes). */
-body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+body {
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    Roboto,
+    sans-serif;
+}
 
 /* ---------- Themes ----------
    The felt is the default and defines nothing here: every screen's colours are written as
@@ -77,4 +95,17 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   --th-ok: #1f6b53;
 }
 /* On white, glowing text shadows read as smudges. */
-:root[data-theme="white"] body * { text-shadow: none !important; }
+:root[data-theme="white"] body * {
+  text-shadow: none !important;
+}
+
+/* In the Android bubble (the app sets data-bubble while the page is in it), the small floating
+   window repaints badly behind frosted glass and endless animations: they flicker there. So the
+   bubble shows plain see-through panels, and looping animations play once and stop. */
+:root[data-bubble] *,
+:root[data-bubble] *::before,
+:root[data-bubble] *::after {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  animation-iteration-count: 1 !important;
+}

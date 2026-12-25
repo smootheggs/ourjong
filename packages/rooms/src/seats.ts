@@ -144,7 +144,14 @@ export class SeatRooms {
     const adapter = this.adapterOf(room);
     if (p.options !== undefined) room.settings = { ...room.settings, options: adapter.options(p.options) };
     if (p.players !== undefined) {
-      if (typeof p.players !== "number" || !Number.isInteger(p.players) || p.players < adapter.seats.min || p.players > adapter.seats.max || p.players < room.seats.length) {
+      if (
+        typeof p.players !== "number" ||
+        !Number.isInteger(p.players) ||
+        p.players < adapter.seats.min ||
+        p.players > adapter.seats.max ||
+        p.players < room.seats.length ||
+        (adapter.allowedPlayers && !adapter.allowedPlayers.includes(p.players))
+      ) {
         throw new RoomError("bad_payload", "That many players doesn't fit this table");
       }
       room.settings = { ...room.settings, players: p.players };

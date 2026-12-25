@@ -22,6 +22,7 @@ export type { BaccaratGame, BaccaratSeat } from "./baccarat.ts";
 export { tienGowSeats, TIENGOW_HANDS } from "./tiengow.ts";
 export type { TienGowGame } from "./tiengow.ts";
 export { yachtSeats } from "./yacht.ts";
+export { chineseSeats } from "./chinese.ts";
 export { rummySeats, encodeTurn } from "./rummy.ts";
 export { trainSeats, fivesSeats, TRAIN_ROUNDS, FIVES_TARGETS } from "./dominoes.ts";
 export type { TrainGame, FivesGame } from "./dominoes.ts";
@@ -43,6 +44,7 @@ import { pokerSeats } from "./poker.ts";
 import { baccaratSeats } from "./baccarat.ts";
 import { tienGowSeats } from "./tiengow.ts";
 import { yachtSeats } from "./yacht.ts";
+import { chineseSeats } from "./chinese.ts";
 import { rummySeats } from "./rummy.ts";
 import { fivesSeats, trainSeats } from "./dominoes.ts";
 import { offiziersSeats } from "./offiziers.ts";
@@ -62,6 +64,7 @@ export const ALL_SEATS: Readonly<Record<SeatKind, SeatAdapter<unknown>>> = {
   baccarat: baccaratSeats as SeatAdapter<unknown>,
   tiengow: tienGowSeats as SeatAdapter<unknown>,
   yacht: yachtSeats as SeatAdapter<unknown>,
+  chinese: chineseSeats as SeatAdapter<unknown>,
   rummy: rummySeats as SeatAdapter<unknown>,
   train: trainSeats as SeatAdapter<unknown>,
   fives: fivesSeats as SeatAdapter<unknown>,

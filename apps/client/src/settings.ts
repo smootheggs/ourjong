@@ -17,6 +17,8 @@ export type ThemeId = "felt" | "oled" | "white";
 export const THEME_IDS: readonly ThemeId[] = ["felt", "oled", "white"];
 /** How the chess board looks: squares and frame (see chess/boardStyles.ts). */
 export type ChessBoardId = "jade" | "walnut" | "ocean" | "graphite";
+export type ChessPiecesId = "classic" | "boxwood" | "modern" | "tokens";
+export type StarBoardId = "lacquer" | "maple" | "jade" | "tin";
 /** How the Go board looks (see go/boardStyles.ts). */
 export type GoBoardId = "kaya" | "walnut" | "slate" | "paper";
 
@@ -33,6 +35,10 @@ export interface Settings {
   /** Follow the phone instead: White by day, OLED black when the phone is dark. */
   readonly matchPhone: boolean;
   readonly chessBoard: ChessBoardId;
+  /** Which set of chess pieces (chess/Pieces.tsx). */
+  readonly chessPieces: ChessPiecesId;
+  /** Chinese Checkers: which star board (chinese/boardStyles.ts). */
+  readonly starBoard: StarBoardId;
   /** Files and ranks on the chess board's edge. */
   readonly chessCoords: boolean;
   /** Dots on the squares a picked-up piece can reach. */
@@ -66,6 +72,8 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: "felt",
   matchPhone: false,
   chessBoard: "jade",
+  chessPieces: "classic",
+  starBoard: "lacquer",
   chessCoords: true,
   chessDots: true,
   goBoard: "kaya",
@@ -100,6 +108,8 @@ const oneOf =
   (v: unknown): v is T =>
     typeof v === "string" && (ids as readonly string[]).includes(v);
 const isChessBoard = oneOf<ChessBoardId>("jade", "walnut", "ocean", "graphite");
+const isChessPieces = oneOf<ChessPiecesId>("classic", "boxwood", "modern", "tokens");
+const isStarBoard = oneOf<StarBoardId>("lacquer", "maple", "jade", "tin");
 const isGoBoard = oneOf<GoBoardId>("kaya", "walnut", "slate", "paper");
 
 /**
@@ -122,8 +132,7 @@ export function cleanServerUrl(value: unknown): string {
 /** Any value in, valid settings out: unknown or malformed fields take their default. */
 export function parseSettings(raw: unknown): Settings {
   const o = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
-  const bool = (key: keyof Settings) =>
-    typeof o[key] === "boolean" ? (o[key] as boolean) : (DEFAULT_SETTINGS[key] as boolean);
+  const bool = (key: keyof Settings) => (typeof o[key] === "boolean" ? (o[key] as boolean) : (DEFAULT_SETTINGS[key] as boolean));
   return {
     sound: bool("sound"),
     haptics: bool("haptics"),
@@ -133,6 +142,8 @@ export function parseSettings(raw: unknown): Settings {
     theme: isTheme(o.theme) ? o.theme : DEFAULT_SETTINGS.theme,
     matchPhone: bool("matchPhone"),
     chessBoard: isChessBoard(o.chessBoard) ? o.chessBoard : DEFAULT_SETTINGS.chessBoard,
+    chessPieces: isChessPieces(o.chessPieces) ? o.chessPieces : DEFAULT_SETTINGS.chessPieces,
+    starBoard: isStarBoard(o.starBoard) ? o.starBoard : DEFAULT_SETTINGS.starBoard,
     chessCoords: bool("chessCoords"),
     chessDots: bool("chessDots"),
     goBoard: isGoBoard(o.goBoard) ? o.goBoard : DEFAULT_SETTINGS.goBoard,

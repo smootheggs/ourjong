@@ -14,6 +14,7 @@ export type AreaId =
   | "backgammon"
   | "othello"
   | "checkers"
+  | "chinese"
   | "yacht"
   | "blackjack"
   | "big2"
@@ -160,6 +161,16 @@ export const HALL_GAMES: readonly HallGame[] = [
     native: "Draughts",
     blurb: "American checkers: forced jumps, multiple jumps and kings. Three bot strengths and a coach.",
     chips: ["Bots", "Pass & Play"],
+    available: true,
+  },
+  {
+    id: "chinese",
+    family: "boards",
+    glyph: "跳",
+    name: "Chinese Checkers",
+    native: "跳棋",
+    blurb: "Hop marbles across the star to the point opposite: two to six players, four boards, long hops if you like.",
+    chips: ["2–6 players", "Bots"],
     available: true,
   },
   {

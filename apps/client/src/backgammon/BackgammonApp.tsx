@@ -407,7 +407,10 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
 
   return (
     <>
-      <BoardStage label="Backgammon" options={{ reserve: (w) => (w < 560 ? 400 : 330), compactReserve: 290, sideMin: 300, sideMax: 420, gap: 16, minBoard: 240, aspect: BOARD_ASPECT }}>
+      <BoardStage
+        label="Backgammon"
+        options={{ reserve: (w) => (w < 560 ? 400 : 330), compactReserve: 290, tightReserve: 184, sideMin: 236, sideTight: 200, sideMax: 420, gap: 16, minBoard: 240, aspect: BOARD_ASPECT }}
+      >
         {(L) => {
           const board = (
             <div style={{ width: L.board, height: L.boardHeight, flex: "none", display: "flex", alignItems: "center", justifyContent: "center", alignSelf: "center" }}>
@@ -518,9 +521,16 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
           );
           return L.mode === "portrait" ? (
             <div style={{ width: L.panel, maxHeight: "100%", display: "flex", flexDirection: "column", gap: 12, minHeight: 0 }}>
-              {topRow}
+              {L.tight ? (
+                <div style={{ display: "flex", alignItems: "center", gap: 10, flex: "none" }}>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{topRow}</div>
+                  <div style={{ flex: "1 1 0", minWidth: 0 }}>{seat(bottomSide)}</div>
+                </div>
+              ) : (
+                topRow
+              )}
               {board}
-              <div style={{ flex: "none" }}>{seat(bottomSide)}</div>
+              {!L.tight && <div style={{ flex: "none" }}>{seat(bottomSide)}</div>}
               {panel}
             </div>
           ) : (

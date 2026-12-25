@@ -13,6 +13,7 @@ const ROOM: Record<string, "Tiles" | "Boards" | "Cards"> = {
   Backgammon: "Boards",
   Othello: "Boards",
   Checkers: "Boards",
+  "Chinese Checkers": "Boards",
   Yacht: "Boards",
   "Big 2": "Cards",
   Spades: "Cards",

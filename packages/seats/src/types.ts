@@ -10,12 +10,31 @@ import type { Card, Rng, SuitCard } from "@ourjong/cards";
  * draws its own local one.
  */
 export type SeatKind =
-  "big2" | "spades" | "doudizhu" | "euchre" | "bridge" | "skat" | "doppelkopf" | "gin" | "poker" | "baccarat" | "tiengow" | "yacht" | "rummy" | "train" | "fives" | "offiziers" | "blackjack";
+  | "big2"
+  | "spades"
+  | "doudizhu"
+  | "euchre"
+  | "bridge"
+  | "skat"
+  | "doppelkopf"
+  | "gin"
+  | "poker"
+  | "baccarat"
+  | "tiengow"
+  | "yacht"
+  | "rummy"
+  | "train"
+  | "fives"
+  | "offiziers"
+  | "blackjack"
+  | "chinese";
 
 export interface SeatAdapter<S = unknown> {
   readonly kind: SeatKind;
   /** How many seats the table has (fixed for most games). */
   readonly seats: { readonly min: number; readonly max: number };
+  /** Only these player counts, when not every count from min to max works (Chinese Checkers: 2, 3, 4 or 6). */
+  readonly allowedPlayers?: readonly number[];
   /** The host's choices, cleaned: anything unknown takes its default. */
   options(raw: unknown): Readonly<Record<string, number>>;
   /** A new game for `players` seats, dealt with the host's randomness. */

@@ -90,6 +90,13 @@ object Table {
         page.onResume()
         host.showRoom(room)
         pushSafeArea()
+        pushBubble()
+    }
+
+    /** Tells the page whether it's in the bubble: it drops frosted glass and endless animations there, which flicker. */
+    private fun pushBubble() {
+        val bubble = host is BubbleActivity
+        web?.evaluateJavascript("document.documentElement.toggleAttribute('data-bubble', $bubble)", null)
     }
 
     /** `host`'s window is going away: the page waits, unshown, for the next one. */
@@ -177,8 +184,11 @@ object Table {
                     return true
                 }
 
-                // A fresh page doesn't know the safe areas yet: tell it again.
-                override fun onPageFinished(view: WebView, url: String) = pushSafeArea()
+                // A fresh page doesn't know the safe areas (or whether it's in the bubble) yet.
+                override fun onPageFinished(view: WebView, url: String) {
+                    pushSafeArea()
+                    pushBubble()
+                }
 
                 // Android may end the page's renderer in the background to free memory. Instead
                 // of closing the app, start a new page: a table in progress comes back from what

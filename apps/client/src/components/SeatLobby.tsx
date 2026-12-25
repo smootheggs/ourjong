@@ -121,7 +121,7 @@ function SeatWaitingRoom({
               value={room.settings.players}
               onChange={(players) => net.settle({ players })}
               options={Array.from({ length: adapter.seats.max - adapter.seats.min + 1 }, (_, k) => adapter.seats.min + k)
-                .filter((n) => n >= room.seats.length)
+                .filter((n) => n >= room.seats.length && (!adapter.allowedPlayers || adapter.allowedPlayers.includes(n)))
                 .map((n) => ({ value: n, label: String(n) }))}
             />
           )}

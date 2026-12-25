@@ -148,3 +148,56 @@ test("the Property Tycoon bank buys, charges rent, keeps the book and undoes", a
   await page.getByRole("button", { name: "Tax into the pot" }).click();
   await expect(page.getByRole("button", { name: /Middle pot \$75/ })).toBeVisible();
 });
+
+test("Mind Meld: a clue, the dial, the reveal", async ({ page }) => {
+  await openNightWith(page, ["Mei", "Kai", "Lin", "Bo"]);
+  await page.getByRole("button", { name: "Open Mind Meld" }).click();
+  await expect(page.getByText("Team Owl")).toBeVisible();
+  await page.getByRole("button", { name: "Deal the first card" }).click();
+  await page.getByRole("button", { name: "I'm Mei: show me" }).click();
+  await page.getByLabel(/YOUR CLUE/).fill("A warm bath");
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/shots/mm-secret-${test.info().project.name}.png` });
+  await page.getByRole("button", { name: "Hide the target, show the team" }).click();
+  await expect(page.getByText("“A warm bath”")).toBeVisible();
+  const dial = page.getByRole("slider", { name: /^Dial from/ });
+  await dial.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(dial).toHaveAttribute("aria-valuenow", "51");
+  await page.getByRole("button", { name: "Nudge the needle left" }).click();
+  await expect(dial).toHaveAttribute("aria-valuenow", "50");
+  await page.getByRole("radio", { name: "Right →" }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/shots/mm-guess-${test.info().project.name}.png` });
+  await page.getByRole("button", { name: "Open the shutter" }).click();
+  await expect(page.getByRole("status").filter({ hasText: /score|Missed/ })).toBeVisible();
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/shots/mm-reveal-${test.info().project.name}.png` });
+  await page.getByRole("button", { name: "Next card" }).click();
+  await expect(page.getByRole("heading", { name: "Pass to Kai" })).toBeVisible();
+});
+
+test("Fishbowl: slips, a turn and the round's end", async ({ page }) => {
+  const names = ["Mei", "Kai", "Lin", "Bo"];
+  await openNightWith(page, names);
+  await page.getByRole("button", { name: "Open Fishbowl" }).click();
+  await page.getByRole("radio", { name: /^Round 3/ }).click();
+  await page.getByRole("button", { name: "Sounds only" }).click();
+  await expect(page.getByRole("radio", { name: "Round 3: Sounds only" })).toBeVisible();
+  await page.getByRole("radio", { name: "3", exact: true }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/shots/fb-setup-${test.info().project.name}.png` });
+  await page.getByRole("button", { name: /^Fill the bowl/ }).click();
+  for (const name of names) {
+    await page.getByRole("button", { name: `I'm ${name}: write my slips` }).click();
+    await page.getByLabel("Slip 1").fill(`${name} one`);
+    await page.getByLabel("Slip 2").fill(`${name} two`);
+    await page.getByRole("button", { name: "Stuck? Take one from a pack" }).click();
+    await expect(page.getByLabel("Slip 3")).not.toHaveValue("");
+    await page.getByRole("button", { name: /^Fold them in/ }).click();
+  }
+  await expect(page.getByRole("heading", { name: "Mei gives the clues" })).toBeVisible();
+  await page.getByRole("button", { name: "Start the clock" }).click();
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/shots/fb-turn-${test.info().project.name}.png` });
+  for (let i = 0; i < 12; i++) await page.getByRole("button", { name: "Got it", exact: true }).click();
+  await expect(page.getByRole("table", { name: "Scores" })).toContainText("12");
+  if (process.env.SHOTS) await page.screenshot({ path: `/tmp/shots/fb-between-${test.info().project.name}.png` });
+  await page.getByRole("button", { name: /^Back in the bowl/ }).click();
+  await expect(page.getByText(/ROUND 2 OF 3/)).toBeVisible();
+});

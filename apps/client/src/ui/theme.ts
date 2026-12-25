@@ -33,6 +33,10 @@ export const FELT = {
   rose: "var(--th-room, radial-gradient(ellipse at 50% 34%, #6b2f45 0%, #33203c 45%, #0a1828 100%))",
   /** Who Am I? */
   violet: "var(--th-room, radial-gradient(ellipse at 50% 45%, #4a3480 0%, #2a2350 45%, #0a1828 100%))",
+  /** Mind Meld. */
+  teal: "var(--th-room, radial-gradient(ellipse at 50% 40%, #1d6b66 0%, #12404a 45%, #0a1828 100%))",
+  /** Fishbowl. */
+  lagoon: "var(--th-room, radial-gradient(ellipse at 50% 36%, #1f5a8a 0%, #163a5e 45%, #0a1828 100%))",
 } as const;
 
 export type Felt = keyof typeof FELT;
@@ -43,6 +47,8 @@ export const FELT_BASE: Record<Felt, string> = {
   night: "var(--th-room-base, #0f2a3a)",
   rose: "var(--th-room-base, #2a1a30)",
   violet: "var(--th-room-base, #1c1a3c)",
+  teal: "var(--th-room-base, #0f3036)",
+  lagoon: "var(--th-room-base, #12304e)",
 };
 
 export const GLASS_BG = "var(--th-card, linear-gradient(180deg, rgba(18,40,40,0.84), rgba(8,18,22,0.84)))";
