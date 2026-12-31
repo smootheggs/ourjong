@@ -25,4 +25,6 @@ RUN npm ci -w @ourjong/server -w @ourjong/rooms -w @ourjong/engine -w @ourjong/d
 ENV NODE_ENV=production PORT=3001
 EXPOSE 3001
 USER node
-CMD ["npx", "tsx", "apps/server/src/index.ts"]
+# The tsx that npm ci installed from the lock file. Not npx: if it ever went missing, npx could
+# fetch whatever tsx the registry has and run it.
+CMD ["./node_modules/.bin/tsx", "apps/server/src/index.ts"]

@@ -40,7 +40,7 @@ name on purpose: changing them would break updates through Obtainium and saved s
 
 ```
 npm ci                                   # exactly what package-lock.json lists
-npm test                                 # every workspace's unit tests
+npm test                                 # every workspace's unit tests (CI won't build the APK if one fails)
 npm run dev -w client                    # the game at http://localhost:5173
 OURJONG_APK=1 npm run build -w client    # the build the APK carries
 npm run e2e -w e2e                       # smoke tests against that build
@@ -58,7 +58,8 @@ and Go's counting marked and agreed by both), and every table with hidden hands:
 Yacht, Big 2, Spades, Dou Dizhu, Euchre, Bridge, Skat and Offiziersskat, Doppelkopf, Gin Rummy,
 Texas hold'em, Blackjack and Baccarat (each device sees only its own cards or tiles; whoever isn't
 there when the host starts is a bot; Blackjack and Baccarat players share one shoe and the cards
-come out once everyone has bet; dice are rolled by the host). Every host speaks the same wire (plain WebSockets
+come out once everyone has bet; dice are rolled by the host; a player who drops out mid-game keeps
+their seat for 20 seconds, then a bot plays it until they come back on the same device). Every host speaks the same wire (plain WebSockets
 at `/room`), so phones, tablets and browsers mix freely.
 
 - **Online**: through the Cloudflare Worker (`apps/worker`), which is also the website. To set it

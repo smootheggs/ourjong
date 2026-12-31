@@ -1,4 +1,4 @@
-import { canSelfDrawWin, canWinWithMinimum, processAction } from "../moves.ts";
+import { canSelfDrawWin, canWinWithMinimum, claimBlocked, processAction } from "../moves.ts";
 import type {
   ClaimKind,
   ClaimOption,
@@ -275,16 +275,14 @@ export function nextBotAction(
     return action ? [action] : [];
   });
 
-  const blocked = (seat: SeatIndex, kind: ClaimKind) =>
-    phase.availableClaims.some(
-      (c) =>
-        c.seat !== seat && !phase.passed.includes(c.seat) && CLAIM_PRIORITY[c.kind] > CLAIM_PRIORITY[kind],
-    );
-
+  // Head-bump among bots too: the nearest winner in turn order goes first (claimBlocked keeps a
+  // bot behind a nearer player's win, human or bot).
+  const n = state.players.length;
+  const away = (s: SeatIndex) => (s - phase.discardedBy + n) % n;
   const claims = decisions
     .flatMap((a) => (a.type === "claim" ? [a] : []))
-    .sort((a, b) => CLAIM_PRIORITY[b.payload.kind] - CLAIM_PRIORITY[a.payload.kind])
-    .filter((a) => !blocked(a.seat, a.payload.kind));
+    .sort((a, b) => CLAIM_PRIORITY[b.payload.kind] - CLAIM_PRIORITY[a.payload.kind] || away(a.seat) - away(b.seat))
+    .filter((a) => !claimBlocked(state, a.seat, a.payload.kind));
   if (claims.length > 0) return claims[0];
 
   return decisions.find((a) => a.type === "pass") ?? null;

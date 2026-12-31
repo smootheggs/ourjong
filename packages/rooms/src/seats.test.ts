@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { ALL_SEATS, big2Seats } from "@ourjong/seats";
 import type { Big2Game } from "@ourjong/seats";
 import { RoomError, RoomManager } from "./room.ts";
-import { SeatRooms, seatView } from "./seats.ts";
+import { SEAT_GRACE_MS, SeatRooms, seatView } from "./seats.ts";
 import { WireGateway } from "./gateway.ts";
 import { decodeFrame, encodeFrame } from "./frames.ts";
 
@@ -69,6 +69,92 @@ describe("SeatRooms", () => {
     const again = new SeatRooms(ALL_SEATS);
     expect(again.restore(saved)).toBe(1);
     expect(again.getRoom("CARD")!.game).toEqual(rooms.getRoom("CARD")!.game);
+  });
+
+  /** Play on (people with their bot moves, bots by ticking) until it's [seat]'s turn. */
+  const untilTurnOf = (rooms: SeatRooms, seat: number, play: (s: number) => void) => {
+    const room = rooms.getRoom("CARD")!;
+    for (let i = 0; i < 300 && !big2Seats.toAct(room.game as Big2Game).includes(seat); i++) {
+      const turn = big2Seats.toAct(room.game as Big2Game)[0]!;
+      play(turn);
+    }
+    expect(big2Seats.toAct(room.game as Big2Game)).toContain(seat);
+  };
+
+  it("a dropped player's seat waits, then a bot plays it until they come back", () => {
+    let now = 0;
+    const rooms = new SeatRooms(ALL_SEATS, { now: () => now, botDelayMs: 0 });
+    rooms.join("CARD", "big2", { socketId: "h" });
+    rooms.join("CARD", "big2", { socketId: "g" });
+    rooms.settle("h", { options: { deals: 4, level: 1 } });
+    rooms.start("h");
+    const room = rooms.getRoom("CARD")!;
+    const token = room.seats[1]!.token;
+    rooms.detach("g"); // the connection dropped: not a leave
+    expect(room.seats[1]!.bot).toBeFalsy();
+    const humanOrTick = (turn: number) => {
+      if (turn === 0) rooms.act("h", room.seq, big2Seats.bot(room.game as Big2Game, 0, 1, Math.random)!);
+      else {
+        now += 1;
+        rooms.tick();
+      }
+    };
+    untilTurnOf(rooms, 1, humanOrTick);
+    // Within the grace the seat waits for its player.
+    const seq = room.seq;
+    rooms.tick();
+    expect(room.seq).toBe(seq);
+    expect(seatView(room, big2Seats as never, 0, now).seats[1]!.bot).toBe(false);
+    // Past it, a bot plays for them, and says so.
+    now += SEAT_GRACE_MS;
+    rooms.tick();
+    expect(room.seq).toBeGreaterThan(seq);
+    expect(seatView(room, big2Seats as never, 0, now).seats[1]!.bot).toBe(true);
+    // Back with their token: the seat is theirs again.
+    rooms.join("CARD", "big2", { socketId: "g2", token });
+    expect(room.seats[1]!.socketId).toBe("g2");
+    expect(room.seats[1]!.goneAt).toBeUndefined();
+    expect(seatView(room, big2Seats as never, 0, now).seats[1]!.bot).toBe(false);
+  });
+
+  it("a player who left and comes back takes the seat back from the bot", () => {
+    const rooms = new SeatRooms(ALL_SEATS, { botDelayMs: 0 });
+    rooms.join("CARD", "big2", { socketId: "h" });
+    rooms.join("CARD", "big2", { socketId: "g" });
+    rooms.start("h");
+    const room = rooms.getRoom("CARD")!;
+    const token = room.seats[1]!.token;
+    rooms.detach("g", true);
+    expect(room.seats[1]!.bot).toBe(true);
+    rooms.join("CARD", "big2", { socketId: "g2", token });
+    expect(room.seats[1]!.bot).toBe(false);
+  });
+
+  it("a table with no one connected doesn't play itself", () => {
+    let now = 0;
+    const rooms = new SeatRooms(ALL_SEATS, { now: () => now, botDelayMs: 0 });
+    rooms.join("CARD", "big2", { socketId: "h" });
+    rooms.start("h");
+    const room = rooms.getRoom("CARD")!;
+    rooms.detach("h");
+    now += SEAT_GRACE_MS * 10;
+    const seq = room.seq;
+    for (let i = 0; i < 20; i++) rooms.tick();
+    expect(room.seq).toBe(seq);
+  });
+
+  it("after a restart, the players get their grace before bots take their seats", () => {
+    let now = 1_000;
+    const rooms = new SeatRooms(ALL_SEATS, { now: () => now, botDelayMs: 0 });
+    rooms.join("CARD", "big2", { socketId: "h" });
+    rooms.join("CARD", "big2", { socketId: "g" });
+    rooms.start("h");
+    const again = new SeatRooms(ALL_SEATS, { now: () => now, botDelayMs: 0 });
+    again.restore(JSON.parse(JSON.stringify(rooms.snapshot())));
+    const seats = again.getRoom("CARD")!.seats;
+    expect(seats[0]!.goneAt).toBe(now);
+    expect(seats[1]!.goneAt).toBe(now);
+    expect(seats[2]!.goneAt).toBeUndefined(); // a bot from the start
   });
 });
 

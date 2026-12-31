@@ -110,6 +110,10 @@ export const skatSeats: SeatAdapter<SkatGameState> = {
     const t = (s: number) => turnSeat(s, seat, 3);
     const open = ended(d);
     const mine = d.declarer === seat;
+    // A hand game is played without looking at the skat: the declarer sees it (as the discard, and
+    // in their twelve cards) only once the deal is over, like everyone else. It was sent to them
+    // as soon as they declared.
+    const seesSkat = mine && !d.hand;
     const ouvert = d.phase === "play" && d.game?.kind === "null" && d.game.ouvert;
     return {
       ...g,
@@ -120,11 +124,11 @@ export const skatSeats: SeatAdapter<SkatGameState> = {
           d.hands.map((h, i) => (i === seat || (ouvert && i === d.declarer) ? [...h] : hide(h, i))),
           seat,
         ),
-        skat: open || (mine && d.phase !== "bid" && d.phase !== "skat") ? d.skat : hide(d.skat, 7),
+        skat: open || (seesSkat && d.phase !== "bid" && d.phase !== "skat") ? d.skat : hide(d.skat, 7),
         auction: { ...d.auction, asker: t(d.auction.asker), listener: t(d.auction.listener) },
         declarer: d.declarer === null ? null : t(d.declarer),
-        discard: open || mine ? d.discard : hide(d.discard, 8),
-        declarerCards: open || mine ? d.declarerCards : hide(d.declarerCards, 9),
+        discard: open || seesSkat ? d.discard : hide(d.discard, 8),
+        declarerCards: open || seesSkat ? d.declarerCards : hide(d.declarerCards, 9),
         turn: t(d.turn),
         trick: trickSeats(d.trick, seat),
         leader: t(d.leader),

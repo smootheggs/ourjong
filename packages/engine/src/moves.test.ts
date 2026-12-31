@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { initializeHKOSGame } from "./game.ts";
 import { processAction } from "./moves.ts";
+import { nextBotAction } from "./ai/bot.ts";
 import type {
   ClaimAction,
   ClaimType,
@@ -1052,6 +1053,28 @@ describe("robbing the kong", () => {
     });
     const next = processAction(state, action);
     expect(summary(next)).toEqual(["3:win"]);
+  });
+
+  it("head-bump: the winner nearest the discarder goes first; the next waits until they pass", () => {
+    const { state, action } = addedKongSetup({ 1: winningHand(bam(9)), 3: winningHand(bam(9)) });
+    expect(state.rules.multipleWinsOnDiscard).toBe("head-bump");
+    const window = processAction(state, action);
+    expect(summary(window).sort()).toEqual(["1:win", "3:win"]);
+    // Seat 3 is further round from the discarder (seat 0) than seat 1: it can't take the win first.
+    expect(() => processAction(window, claimOf(window, 3, "win"))).toThrow(/higher-priority/);
+    // Seat 1 can; or, once seat 1 passes, seat 3 can.
+    expect(processAction(window, claimOf(window, 1, "win")).phase).toMatchObject({ type: "hand-end", winners: [1] });
+    const after = processAction(window, passOf(window, 1));
+    expect(processAction(after, claimOf(after, 3, "win")).phase).toMatchObject({ type: "hand-end", winners: [3] });
+  });
+
+  it("head-bump among bots: the nearer bot's win is the one played", () => {
+    const { state, action } = addedKongSetup({ 1: winningHand(bam(9)), 3: winningHand(bam(9)) });
+    const window = processAction(state, action);
+    const move = nextBotAction(window, () => true, 1);
+    expect(move).toMatchObject({ type: "claim", seat: 1, payload: { kind: "win" } });
+    // A human at seat 1 holds the win: the bot at seat 3 waits rather than taking it.
+    expect(nextBotAction(window, (seat) => seat === 3, 1)?.type).not.toBe("claim");
   });
 
   it("completes the kong right away when nobody can rob it", () => {

@@ -55,16 +55,16 @@ jobs:
       - name: Install packages
         run: npm ci --ignore-scripts --no-audit --no-fund
 
-      # Engines, client and server: the same command as on a computer (npm test).
+      # Engines, client and server: the same command as on a computer (npm test). A failure stops
+      # the run, so no APK is built or signed from code whose rules or seats don't hold.
       - name: Unit tests
         id: tests
-        continue-on-error: true
         run: |
           if npm test; then
             echo "### ✅ Unit tests passed" >> "$GITHUB_STEP_SUMMARY"
           else
-            echo "### ⚠️ Unit tests failed: open the \"Unit tests\" step's log" >> "$GITHUB_STEP_SUMMARY"
-            echo "::warning::Unit tests failed"
+            echo "### ❌ Unit tests failed: open the \"Unit tests\" step's log" >> "$GITHUB_STEP_SUMMARY"
+            echo "::error::Unit tests failed"
             exit 1
           fi
 
@@ -74,7 +74,8 @@ jobs:
         run: npm run build -w client
 
       # The built game, in Chromium at a tablet and a phone size: menus, a deal, Pass & Play,
-      # settings. Like the unit tests, a failure is flagged on the run without holding back the APK.
+      # settings. Unlike the unit tests, a failure is flagged on the run without holding back the APK
+      # (a browser on a shared runner can be flaky).
       - name: Browser smoke tests
         continue-on-error: true
         run: |

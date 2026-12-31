@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { seededRng } from "@ourjong/cards";
-import { big2Seats, turnSeat, turnSeats } from "./index.ts";
+import { ALL_SEATS, big2Seats, turnSeat, turnSeats } from "./index.ts";
 
 describe("views", () => {
   it("turn seats so the viewer is 0", () => {
@@ -57,5 +57,33 @@ describe("blackjack at one shoe", () => {
     expect(g.seats[0]!.outcomes).toHaveLength(g.seats[0]!.hands.length);
     expect(g.seats[0]!.bankroll).toBe(1000 + g.seats[0]!.net);
     expect(g.seats[1]!.bankroll).toBe(1000 + g.seats[1]!.net);
+  });
+});
+
+describe("skat", () => {
+  /** Bots play to the declaration, where the declarer plays from hand (without the skat). */
+  function toHandGame(seed: string) {
+    const adapter = ALL_SEATS.skat!;
+    const rng = seededRng(seed);
+    let g = adapter.newGame(adapter.options({ level: 1 }), 3, rng);
+    for (let i = 0; i < 200; i++) {
+      const d = (g as { deal: { phase: string; declarer: number | null; hand: boolean } }).deal;
+      if (d.phase === "play" && d.declarer !== null) return { g, d, adapter };
+      if (d.phase === "passed" || d.phase === "done") g = adapter.newGame(adapter.options({ level: 1 }), 3, rng);
+      const seat = adapter.toAct(g)[0]!;
+      let action = adapter.bot(g, seat, 1, rng) ?? "next";
+      if (d.phase === "skat") action = action.replace(/ take \S+ \S+/, " hand");
+      g = adapter.act(g, seat, action, rng) ?? g;
+    }
+    throw new Error("no hand game was reached");
+  }
+
+  it("a hand game's declarer doesn't see the skat until the deal is over", () => {
+    const { g, d, adapter } = toHandGame("skat-hand");
+    expect(d.hand).toBe(true);
+    const real = (g as { deal: { skat: { id: number }[]; discard: { id: number }[] } }).deal;
+    const view = adapter.view(g, d.declarer!) as { deal: { skat: { id: number }[]; discard: { id: number }[]; declarerCards: { id: number }[] } };
+    const realIds = new Set([...real.skat, ...real.discard].map((c) => c.id));
+    for (const c of [...view.deal.skat, ...view.deal.discard, ...view.deal.declarerCards]) expect(realIds.has(c.id)).toBe(false);
   });
 });

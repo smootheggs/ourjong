@@ -882,6 +882,27 @@ function handlePass(state: GameState, action: PassAction): GameState {
 /** Higher beats lower: a win outranks a pung or kong, which outrank a chow. */
 const CLAIM_PRIORITY = { chow: 1, pung: 2, kong: 2, win: 3 } as const;
 
+/**
+ * Whether `seat`'s `kind` claim must wait for another seat that hasn't passed: one with a
+ * higher-priority claim, or, under "head-bump" (`RuleSetConfig.multipleWinsOnDiscard`), one
+ * that also claims the win and sits nearer the discarder in turn order. Head-bump was set in the
+ * rule sets but never applied, so the quickest tap won a shared Ron. Used by the reducer and by
+ * the bots, so both keep to it.
+ */
+export function claimBlocked(state: GameState, seat: SeatIndex, kind: keyof typeof CLAIM_PRIORITY): boolean {
+  const phase = state.phase;
+  if (phase.type !== "claim-window") return false;
+  const n = state.players.length;
+  const away = (s: SeatIndex) => (s - phase.discardedBy + n) % n;
+  const headBump = state.rules.multipleWinsOnDiscard === "head-bump" && kind === "win";
+  return phase.availableClaims.some(
+    (c) =>
+      c.seat !== seat &&
+      !phase.passed.includes(c.seat) &&
+      (CLAIM_PRIORITY[c.kind] > CLAIM_PRIORITY[kind] || (headBump && c.kind === "win" && away(c.seat) < away(seat))),
+  );
+}
+
 const sameTiles = (a: readonly Tile[], b: readonly Tile[]): boolean => {
   if (a.length !== b.length) return false;
   const ids = (tiles: readonly Tile[]) => tiles.map((t) => t.id).sort((x, y) => x - y);
@@ -940,13 +961,7 @@ function handleClaim(state: GameState, action: ClaimAction): GameState {
     throw new Error(`Seat ${seat} has no matching ${kind} claim on this discard`);
   }
 
-  const blocked = phase.availableClaims.some(
-    (c) =>
-      c.seat !== seat &&
-      !phase.passed.includes(c.seat) &&
-      CLAIM_PRIORITY[c.kind] > CLAIM_PRIORITY[kind],
-  );
-  if (blocked) {
+  if (claimBlocked(state, seat, kind)) {
     throw new Error("A higher-priority claim is still pending");
   }
 

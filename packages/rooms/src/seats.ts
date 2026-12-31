@@ -15,6 +15,11 @@ export interface TableSeat {
   name: string;
   socketId: string | null;
   bot?: boolean;
+  /**
+   * When this seat's player dropped mid-game without leaving (a lost connection, a sleeping
+   * tablet): a bot stands in once SEAT_GRACE_MS has passed, until they come back.
+   */
+  goneAt?: number;
 }
 
 export interface SeatRoom {
@@ -31,6 +36,14 @@ export interface SeatRoom {
 }
 
 export const SEAT_BOT_DELAY_MS = 750;
+/** How long a dropped player's seat waits for them before a bot plays it (until they return). */
+export const SEAT_GRACE_MS = 20_000;
+
+/** A bot plays this seat now: it was handed over, or its player has been gone past the grace. */
+export function standsIn(seat: TableSeat | undefined, now: number, graceMs = SEAT_GRACE_MS): boolean {
+  if (!seat) return false;
+  return !!seat.bot || (seat.socketId === null && seat.goneAt !== undefined && now - seat.goneAt >= graceMs);
+}
 const MAX_ROOMS = 500;
 const ROOM_TTL_MS = 30 * 60 * 1000;
 const ACTION = /^[a-z0-9~ ,;.+-]{1,800}$/i;
@@ -50,12 +63,17 @@ export class SeatRooms {
   private readonly now: () => number;
   private readonly random: () => number;
   private readonly botDelayMs: number;
+  private readonly graceMs: number;
 
-  constructor(adapters: Readonly<Partial<Record<SeatKind, SeatAdapter<unknown>>>>, options: { now?: () => number; random?: () => number; botDelayMs?: number } = {}) {
+  constructor(
+    adapters: Readonly<Partial<Record<SeatKind, SeatAdapter<unknown>>>>,
+    options: { now?: () => number; random?: () => number; botDelayMs?: number; graceMs?: number } = {},
+  ) {
     this.adapters = adapters;
     this.now = options.now ?? Date.now;
     this.random = options.random ?? (() => globalThis.crypto.getRandomValues(new Uint32Array(1))[0]! / 2 ** 32);
     this.botDelayMs = options.botDelayMs ?? SEAT_BOT_DELAY_MS;
+    this.graceMs = options.graceMs ?? SEAT_GRACE_MS;
   }
 
   nowMs(): number {
@@ -104,6 +122,9 @@ export class SeatRooms {
       const replacedSocketId = seat.socketId !== null && seat.socketId !== request.socketId ? seat.socketId : null;
       if (replacedSocketId) this.sessions.delete(replacedSocketId);
       seat.socketId = request.socketId;
+      // Back in their seat: whoever stood in (a bot after a drop, or after leaving) steps aside.
+      seat.bot = false;
+      delete seat.goneAt;
       if (request.name !== undefined) seat.name = cleanName(request.name, seat.name);
       this.sessions.set(request.socketId, { code, playerId: seat.playerId });
       room.updatedAt = this.now();
@@ -132,8 +153,11 @@ export class SeatRooms {
     }
     const seat = room.seats[at.seat]!;
     seat.socketId = null;
-    // Leaving for good hands the seat to a bot for the rest of the game.
+    // Leaving hands the seat to a bot at once; a dropped connection, after SEAT_GRACE_MS. Either
+    // way the player takes it back by rejoining with their token. (A drop used to leave the seat
+    // to no one, and every table waited on it for good.)
     if (leaving) seat.bot = true;
+    else seat.goneAt = this.now();
     return room;
   }
 
@@ -201,10 +225,13 @@ export class SeatRooms {
     const changed: SeatRoom[] = [];
     for (const room of this.rooms.values()) {
       if (!room.started || now < room.botReadyAt) continue;
+      // No one at the table: the bots wait too, so an empty table ages out (prune) instead of
+      // playing itself, and keeping itself alive, for good.
+      if (room.seats.every((s) => s.socketId === null)) continue;
       const adapter = this.adapterOf(room);
       const waiting = adapter.toAct(room.game);
       for (const seat of waiting) {
-        if (!room.seats[seat]?.bot) continue;
+        if (!standsIn(room.seats[seat], now, this.graceMs)) continue;
         const level = (room.settings.options.level ?? 2) as 1 | 2 | 3;
         let action: string | null = null;
         try {
@@ -244,7 +271,10 @@ export class SeatRooms {
     for (const raw of rooms) {
       const room = raw as SeatRoom;
       if (typeof room?.code !== "string" || !this.adapters[room.kind] || this.rooms.has(room.code) || !Array.isArray(room.seats)) continue;
-      this.rooms.set(room.code, { ...room, seats: room.seats.map((s) => ({ ...s, socketId: null })), botReadyAt: this.now() + this.botDelayMs, updatedAt: this.now() });
+      // After a restart no one is connected: in a game, each player's grace starts now.
+      const now = this.now();
+      const seats = room.seats.map((s) => ({ ...s, socketId: null, ...(room.started && !s.bot && s.goneAt === undefined ? { goneAt: now } : {}) }));
+      this.rooms.set(room.code, { ...room, seats, botReadyAt: now + this.botDelayMs, updatedAt: now });
       n++;
     }
     return n;
@@ -305,7 +335,10 @@ export interface SeatStateMessage {
 
 export function seatView(room: SeatRoom, adapter: SeatAdapter<unknown>, seat: number, serverTime: number): SeatStateMessage {
   const n = room.seats.length;
-  const seats = room.seats.map((s) => ({ name: s.name, connected: s.socketId !== null || !!s.bot, bot: !!s.bot }));
+  const seats = room.seats.map((s) => {
+    const bot = standsIn(s, serverTime);
+    return { name: s.name, connected: s.socketId !== null || bot, bot };
+  });
   return {
     code: room.code,
     kind: room.kind,
