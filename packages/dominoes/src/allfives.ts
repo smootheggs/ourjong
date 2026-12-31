@@ -151,8 +151,12 @@ export function playFives(h: FivesHand, m: FivesMove): FivesHand {
 }
 
 /** Draws one tile for the player to move (they must draw until they can play). */
+/** Drawing is only for a player with no tile that fits, while the boneyard lasts. */
+export const canDrawFives = (h: FivesHand): boolean => h.boneyard.length > 0 && fivesMoves(h).length === 0;
+
 export function drawFives(h: FivesHand): FivesHand {
   if (!h.boneyard.length) throw new Error("The boneyard is empty");
+  if (fivesMoves(h).length) throw new Error("A tile can be played: play it instead of drawing");
   const tile = h.boneyard[0]!;
   return { ...h, boneyard: h.boneyard.slice(1), hands: h.hands.map((hd, i) => (i === h.turn ? [...hd, tile] : hd)) };
 }

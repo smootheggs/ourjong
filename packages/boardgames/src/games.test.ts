@@ -106,3 +106,9 @@ describe("yacht", () => {
     expect(sum / 10).toBeGreaterThan(150);
   }, 60_000);
 });
+
+describe("othello: passing", () => {
+  it("can't pass while there is a move to make", () => {
+    expect(() => ot.move(ot.newGame(), -1)).toThrow();
+  });
+});

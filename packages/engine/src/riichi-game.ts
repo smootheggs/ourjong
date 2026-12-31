@@ -17,6 +17,14 @@ export const RIICHI_STICK = 1000;
 
 export const isRiichi = (rules: RuleSetConfig): boolean => rules.scoringSystem === "riichi";
 
+/** Riichi: a hand has four kongs at most (all players together), and none once the live wall is
+ *  empty, when no replacement can come. Other rules: always (their own checks still apply). */
+export function mayDeclareKong(state: GameState): boolean {
+  if (!isRiichi(state.rules)) return true;
+  if (state.wall.liveTiles.length === 0) return false;
+  return state.players.reduce((n, p) => n + p.melds.filter((m) => m.type === "kong").length, 0) < 4;
+}
+
 type Four<T> = readonly [T, T, T, T];
 
 export interface RiichiState {

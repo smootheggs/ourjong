@@ -181,6 +181,7 @@ export function canPass(d: DdzDeal): boolean {
 export function checkPlay(d: DdzDeal, cards: readonly Card[]): string | null {
   if (d.phase !== "play") return "Not playing now";
   const hand = d.hands[d.turn]!;
+  if (new Set(cards.map((c) => c.id)).size !== cards.length) return "The same card twice";
   if (!cards.every((c) => hand.some((h) => h.id === c.id))) return "Those cards aren't yours";
   const combo = classify(cards);
   if (!combo) return "That isn't a combination";

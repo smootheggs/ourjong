@@ -62,6 +62,8 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
   }, [online]);
 
   const d = game?.deal ?? null;
+  // The coach's bid for you, worked out once (the bid row lights it up, the card says it).
+  const coachBid = !online && d && d.phase === "bid" && d.turn === 0 ? sp.spadesBotBid(d, 3) : null;
   // After each trick, leave it on the table for a moment.
   const last = d?.lastTrick ? JSON.stringify(d.lastTrick) : "";
   useEffect(() => {
@@ -215,8 +217,8 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
                       height: 40,
                       borderRadius: 10,
                       border: "1px solid rgba(var(--th-hi-rgb, 255,255,255), 0.2)",
-                      background: !online && n === sp.spadesBotBid(d, 3) ? "linear-gradient(180deg,#ffd978,#e0a326)" : "var(--th-glass, rgba(10, 28, 22, 0.78))",
-                      color: !online && n === sp.spadesBotBid(d, 3) ? "#2a1a08" : "inherit",
+                      background: n === coachBid ? "linear-gradient(180deg,#ffd978,#e0a326)" : "var(--th-glass, rgba(10, 28, 22, 0.78))",
+                      color: n === coachBid ? "#2a1a08" : "inherit",
                       fontWeight: 700,
                       fontSize: 15,
                       cursor: "pointer",
@@ -232,7 +234,7 @@ export function SpadesApp({ active, onExit, onResumable }: { active: boolean; on
               <InfoCard label="Table" live compact={L.compact}>
                 <span>{status}</span>
                 {d.phase === "bid" && d.turn === 0 && !online && (
-                  <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--th-gold-soft, #ffe3a1)" }}>The coach would bid {sp.spadesBotBid(d, 3) || "nil"} (lit up below).</p>
+                  <p style={{ margin: "6px 0 0", fontSize: 14, color: "var(--th-gold-soft, #ffe3a1)" }}>The coach would bid {coachBid || "nil"} (lit up below).</p>
                 )}
                 {note && (
                   <p role="status" style={{ margin: "6px 0 0", color: "var(--th-gold-soft, #ffe3a1)" }}>

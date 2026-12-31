@@ -37,6 +37,8 @@ class LanServer(
 ) {
     private var server: ServerSocket? = null
     private val guests = ConcurrentHashMap<Int, Guest>()
+    private val slots = java.util.concurrent.Semaphore(MAX_CONNECTIONS)
+    private val admit = Any()
     private val nextId = AtomicInteger(1)
 
     val port: Int get() = server?.localPort ?: 0
@@ -88,7 +90,24 @@ class LanServer(
             } catch (e: IOException) {
                 break
             }
-            Thread({ handle(client) }, "lan-conn").apply { isDaemon = true }.start()
+            // One thread per connection, and only so many at once: guests and their page loads fit
+            // easily; a flood of half-open connections from the Wi-Fi is turned away at the door.
+            if (!slots.tryAcquire()) {
+                runCatching { client.close() }
+                continue
+            }
+            try {
+                Thread({
+                    try {
+                        handle(client)
+                    } finally {
+                        slots.release()
+                    }
+                }, "lan-conn").apply { isDaemon = true }.start()
+            } catch (e: Throwable) {
+                slots.release()
+                runCatching { client.close() }
+            }
         }
     }
 
@@ -169,12 +188,14 @@ class LanServer(
         val origin = request.headers["origin"]
         val host = request.headers["host"]
         val path = request.path.substringBefore('?')
-        // Only the game pages this server handed out may sit down at the table.
+        // Only the game pages this server handed out may sit down at the table: the page's origin
+        // is this server, and this server is reached by one of this tablet's own addresses (the
+        // QR code's). A name in Host is a web page elsewhere rebinding its name to this tablet.
         val sameSite = origin == null || (host != null && origin == "http://$host")
-        if (request.method != "GET" || path != "/room" || key == null || !sameSite) {
+        val ownAddress = host != null && host.substringBefore(':') in addresses()
+        if (request.method != "GET" || path != "/room" || key == null || !sameSite || !ownAddress) {
             return respond(output, 403, "text/plain", "Forbidden".toByteArray(), false)
         }
-        if (guests.size >= MAX_GUESTS) return respond(output, 503, "text/plain", "The table is full".toByteArray(), false)
 
         val accept = Base64.getEncoder().encodeToString(
             MessageDigest.getInstance("SHA-1").digest((key + WS_GUID).toByteArray(Charsets.ISO_8859_1)),
@@ -182,7 +203,11 @@ class LanServer(
         // Known before the guest hears back, so stopping the table always reaches it.
         val id = nextId.getAndIncrement()
         val guest = Guest(socket, output)
-        guests[id] = guest
+        // Counted and seated in one step, so two guests can't both take the last chair.
+        val seated = synchronized(admit) {
+            if (guests.size >= MAX_GUESTS) false else true.also { guests[id] = guest }
+        }
+        if (!seated) return respond(output, 503, "text/plain", "The table is full".toByteArray(), false)
         if (server?.isClosed != false) {
             guests.remove(id)
             return
@@ -312,6 +337,8 @@ class LanServer(
     companion object {
         const val DEFAULT_PORT = 8765
         const val MAX_GUESTS = 12
+        /** Connections handled at once: every guest's table, plus their page loading its files. */
+        const val MAX_CONNECTIONS = 32
         const val MAX_FRAME_BYTES = 256 * 1024
         const val MAX_HEADER_BYTES = 16 * 1024
         const val HEADER_TIMEOUT_MS = 10_000

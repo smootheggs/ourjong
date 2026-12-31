@@ -3,12 +3,12 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "SlothLynx on Cloudflare: the website and the online room host in one Worker (wrangler is fetched by npx, not installed)",
+  "description": "SlothLynx on Cloudflare: the website and the online room host in one Worker (wrangler is locked in deploy/, not a dependency here)",
   "scripts": {
     "typecheck": "tsc --noEmit -p .",
     "test": "vitest run",
-    "dev": "npx --yes wrangler@4.176.0 dev",
-    "deploy": "npx --yes wrangler@4.176.0 deploy"
+    "dev": "npm ci --ignore-scripts --prefix deploy && ./deploy/node_modules/.bin/wrangler dev",
+    "deploy": "npm ci --ignore-scripts --prefix deploy && ./deploy/node_modules/.bin/wrangler deploy"
   },
   "dependencies": {
     "@ourjong/rooms": "*",

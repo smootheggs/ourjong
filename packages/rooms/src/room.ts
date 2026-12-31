@@ -605,6 +605,9 @@ export class RoomManager {
     const changed: Room[] = [];
 
     for (const room of this.rooms.values()) {
+      // Nobody is connected: the table waits for someone to come back (with their token) rather
+      // than playing itself to the end, and prune() clears it once it has been idle long enough.
+      if (room.state !== null && room.seats.every((seat) => seat.socketId === null)) continue;
       let moved = false;
       // A bot's move first (one per tick, and only once its pause is over).
       if (room.state !== null && now >= room.botReadyAt && room.seats.some((seat) => seat.bot)) {

@@ -226,9 +226,10 @@ export class DuelRooms {
   /** Offer a draw (during the game) or a rematch (after it). */
   offer(socketId: string, kind: unknown): DuelRoom {
     const { room, seat } = this.seated(socketId);
-    const over = this.adapterOf(room).ending(room.game) !== null;
+    const adapter = this.adapterOf(room);
+    const over = adapter.ending(room.game) !== null;
     if (kind === "draw") {
-      if (over || room.kind === "go") throw new RoomError("forbidden_action", "No draw offers here");
+      if (over || adapter.noDraws) throw new RoomError("forbidden_action", "No draw offers here");
     } else if (kind === "rematch") {
       if (!over) throw new RoomError("forbidden_action", "The game isn't over yet");
     } else throw new RoomError("bad_payload", "Malformed offer");

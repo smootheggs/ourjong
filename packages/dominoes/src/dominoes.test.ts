@@ -184,3 +184,13 @@ describe("tien gow", () => {
     expect(tg.legalPlay(h, { tiles: h.hands[1]!.slice(0, 2), down: true })).toMatch(/Play 1 tile/);
   });
 });
+
+describe("all fives: drawing", () => {
+  it("draws only when no tile can be played", () => {
+    const h = f.dealFives(2, [0, 0], null, seededRng("fives-draw"));
+    // The opening player can play any tile: drawing isn't allowed.
+    expect(f.fivesMoves(h).length).toBeGreaterThan(0);
+    expect(f.canDrawFives(h)).toBe(false);
+    expect(() => f.drawFives(h)).toThrow(/play/);
+  });
+});

@@ -53,11 +53,19 @@ export function mustPass(game: Game): boolean {
   return plays.length === 0 || plays[0]!.steps.length === 0;
 }
 
-/** Plays a whole turn's steps (one of `playsFor`), and passes the turn or ends the game. */
+/**
+ * Plays a whole turn's steps (one of `playsFor`), and passes the turn or ends the game. The steps
+ * must come to the same place as one of the legal plays, using as many dice (passing only when
+ * there is no move at all): anything else throws.
+ */
 export function play(game: Game, steps: readonly Step[]): Game {
   if (game.phase !== "move" || !game.dice) throw new Error("Not time to move");
   let pos = game.pos;
   for (const s of steps) pos = applyStep(pos, s);
+  const legal = legalPlays(game.pos, game.dice).filter((p) => p.steps.length > 0);
+  const end = JSON.stringify(pos);
+  const allowed = legal.length === 0 ? steps.length === 0 : legal.some((p) => p.steps.length === steps.length && JSON.stringify(p.steps.reduce(applyStep, game.pos)) === end);
+  if (!allowed) throw new Error(legal.length && !steps.length ? "There is a move to make: no passing" : "Those steps aren't a legal play with these dice");
   const line: LogLine = { side: game.pos.turn, text: `${game.dice[0]}–${game.dice[1]}: ${playText(steps, game.pos.turn)}` };
   const won = winner(pos);
   if (won) return { ...game, pos, dice: null, phase: "over", log: [...game.log, line], result: { winner: won.side, points: won.multiplier * game.cube.value, kind: won.kind } };

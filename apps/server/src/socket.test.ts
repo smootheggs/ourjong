@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { LIMITS, RateLimiter, parseActionPayload, parseJoinPayload } from "./socket.ts";
+import type { IncomingMessage } from "node:http";
+import { LIMITS, RateLimiter, addressOf, parseActionPayload, parseJoinPayload } from "./socket.ts";
 import { RoomError } from "@ourjong/rooms";
 
 const codeOf = (fn: () => unknown): string => {
@@ -176,5 +177,23 @@ describe("RateLimiter", () => {
     expect(limiter.take(T + 1_001)).toBe("ok");
     for (let i = 0; i < 5; i++) limiter.take(T + 1_001);
     expect(limiter.take(T + 1_001)).toBe("drop");
+  });
+});
+
+describe("addressOf", () => {
+  const req = (forwarded: string | string[] | undefined, remote = "10.0.0.9") =>
+    ({ headers: forwarded === undefined ? {} : { "x-forwarded-for": forwarded }, socket: { remoteAddress: remote } }) as unknown as IncomingMessage;
+
+  it("uses the socket's own address unless told a proxy is in front", () => {
+    expect(addressOf(req("1.2.3.4"), false)).toBe("10.0.0.9");
+  });
+  it("behind one proxy, takes the address that proxy added (the last), not one the client wrote", () => {
+    expect(addressOf(req("1.2.3.4, 198.51.100.7"), true)).toBe("198.51.100.7");
+    expect(addressOf(req(["1.2.3.4", "198.51.100.7"]), true)).toBe("198.51.100.7");
+    expect(addressOf(req("198.51.100.7"), true)).toBe("198.51.100.7");
+  });
+  it("falls back to the socket when the header is missing or empty", () => {
+    expect(addressOf(req(undefined), true)).toBe("10.0.0.9");
+    expect(addressOf(req(" , "), true)).toBe("10.0.0.9");
   });
 });

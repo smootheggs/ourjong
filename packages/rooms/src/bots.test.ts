@@ -160,3 +160,26 @@ describe("the hub", () => {
     expect(last.seats).toHaveLength(1);
   });
 });
+
+describe("a mahjong room nobody is connected to", () => {
+  it("doesn't play on by itself, and is pruned once it has been empty a while", () => {
+    const { rooms, advance } = manager();
+    rooms.join("GONE", { socketId: "host", name: "Mei" });
+    const room = rooms.startNow("host");
+    const token = room.seats[0]!.token;
+    rooms.detach("host");
+    const updated = room.updatedAt;
+    for (let i = 0; i < 20; i++) {
+      advance(BOT_DELAY_MS * 4 + 60_000);
+      expect(rooms.tick()).toEqual([]);
+    }
+    expect(room.updatedAt).toBe(updated);
+    // Coming back with the token picks the game up again.
+    rooms.join("GONE", { socketId: "back", token });
+    advance(BOT_DELAY_MS * 4 + 60_000);
+    rooms.tick();
+    rooms.detach("back");
+    advance(31 * 60 * 1000);
+    expect(rooms.prune()).toBe(1);
+  });
+});

@@ -136,7 +136,7 @@ export const fivesSeats: SeatAdapter<FivesGame> = {
     if (h.over || h.turn !== seat) return null;
     const [verb, tile, arm, extra] = action.split(" ");
     if (extra !== undefined) return null;
-    if (verb === "draw" && !tile) return h.boneyard.length ? { ...g, hand: f.drawFives(h) } : null;
+    if (verb === "draw" && !tile) return f.canDrawFives(h) ? { ...g, hand: f.drawFives(h) } : null;
     if (verb === "pass" && !tile) return !h.boneyard.length && !f.fivesMoves(h).length ? { ...g, hand: f.passFives(h) } : null;
     if (verb === "play" && /^\d{1,3}$/.test(tile ?? "") && (arm === "first" || ARMS.includes(arm ?? ""))) {
       const m = f.fivesMoves(h).find((x) => x.tile.id === Number(tile) && (x.arm ?? "first") === arm);

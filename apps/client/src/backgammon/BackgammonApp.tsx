@@ -75,6 +75,11 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
   const mySide: Side | null = together.net.mySide;
   // Over the network the match is the room's: the host's dice and the moves, replayed here.
   const match: Match | null = online ? (shared?.match ?? null) : localMatch;
+
+  /** The game as it is now, for answers that arrive late (a coach tip, a reply to a draw offer):
+   *  one asked about a game that has moved on since (a move, an undo, a new game) is dropped. */
+  const liveGame = useRef<unknown>(null);
+  liveGame.current = match?.game ?? null;
   const onlineEnding = online && shared ? backgammonDuel.ending(shared) : null;
   useEffect(() => {
     if (together.invite || together.resumed) setView("together");
@@ -83,6 +88,9 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
     if (online && view === "together") setView("board");
   }, [online, view]);
   const [steps, setSteps] = useState<Step[]>([]);
+  /** The checkers you've moved so far this turn, for the same check on a late coach tip. */
+  const liveSteps = useRef(steps);
+  liveSteps.current = steps;
   const [selected, setSelected] = useState<number | null>(null);
   const [hint, setHint] = useState<{ steps: Step[]; reason: string } | null>(null);
   const [note, setNote] = useState<string | null>(null);
@@ -355,7 +363,10 @@ export function BackgammonApp({ active, onExit, onResumable }: { active: boolean
   const showHint = () => {
     if (!moving) return;
     setNote("The coach is looking…");
+    const asked = game;
+    const stepsAsked = steps;
     void askBot({ kind: "coach", pos: game.pos, dice: [game.dice![0], game.dice![1]] }).then((r) => {
+      if (liveGame.current !== asked || liveSteps.current !== stepsAsked) return;
       setNote(null);
       if (r.steps && r.steps.length) {
         setSteps([]);

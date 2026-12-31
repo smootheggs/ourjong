@@ -178,9 +178,11 @@ export function options(h: PokerHand): { canCheck: boolean; call: number; minTo:
   const call = Math.min(h.toCall - s.bet, s.chips);
   const maxTo = s.bet + s.chips;
   const minTo = Math.min(maxTo, h.toCall + h.minRaise);
-  // Raising needs more than a call, and someone else still able to answer it.
+  // Raising needs more than a call, and someone else still able to answer it. A player who has
+  // acted since the last full raise only faces a short all-in: the betting isn't open to them
+  // again (a full raise sets everyone else's `acted` back to false).
   const others = h.seats.some((o, i) => i !== h.turn && canAct(o));
-  return { canCheck: call === 0, call, minTo, maxTo, canRaise: maxTo > h.toCall && others };
+  return { canCheck: call === 0, call, minTo, maxTo, canRaise: maxTo > h.toCall && others && !s.acted };
 }
 
 function roundOver(h: PokerHand): boolean {
@@ -281,6 +283,12 @@ function showdown(h: PokerHand): PokerHand {
       winners.forEach((w, k) => give(w, each + (k < slice - each * winners.length ? 1 : 0), handName(top)));
       prev = level;
     }
+    // Chips above the highest stake still in the hand were matched by nobody (a bet someone
+    // folded behind, over all-ins for less): each goes back to the player who put it in.
+    const top = levels[levels.length - 1] ?? 0;
+    seats.forEach((s, i) => {
+      if (s.committed > top) seats[i] = { ...s, chips: s.chips + (s.committed - top) };
+    });
   }
   for (const [i, a] of awards) seats[i] = { ...seats[i]!, chips: seats[i]!.chips + a.amount };
   return { ...h, seats: seats.map((s) => ({ ...s, bet: 0 })), street: "showdown", awards: [...awards.entries()].map(([seat, a]) => ({ seat, amount: a.amount, hand: a.hand })) };

@@ -29,12 +29,17 @@ export interface SocketOptions {
   allowedOrigins?: readonly string[];
 }
 
-/** The address a request came from. */
+/**
+ * The address a request came from. With `trustProxy` (TRUST_PROXY=1: one proxy in front, as
+ * Express's "trust proxy" 1), the address is the one that proxy appended: the last entry of
+ * X-Forwarded-For. Entries before it are whatever the client sent, so they can't be trusted.
+ */
 export function addressOf(req: IncomingMessage, trustProxy = false): string {
   if (trustProxy) {
     const forwarded = req.headers["x-forwarded-for"];
-    const first = (Array.isArray(forwarded) ? forwarded[0] : forwarded)?.split(",")[0]?.trim();
-    if (first) return first.slice(0, 64);
+    const entries = (Array.isArray(forwarded) ? forwarded.join(",") : (forwarded ?? "")).split(",").map((e) => e.trim()).filter(Boolean);
+    const last = entries[entries.length - 1];
+    if (last) return last.slice(0, 64);
   }
   return req.socket.remoteAddress ?? "";
 }

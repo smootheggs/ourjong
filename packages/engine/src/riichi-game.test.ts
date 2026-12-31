@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { RIICHI_RULES, initializeGame } from "./game.ts";
 import { nextRoundInfo, processAction } from "./moves.ts";
 import { runBots } from "./ai/bot.ts";
-import { isFuriten, riichiCanRon, riichiDiscards, riichiStateOf, tableCounters, waitsOf } from "./riichi-game.ts";
+import { isFuriten, mayDeclareKong, riichiCanRon, riichiDiscards, riichiStateOf, tableCounters, waitsOf } from "./riichi-game.ts";
 import type { GameAction, GameState, SeatIndex, SuitName, Tile, TileFace } from "./types.ts";
 
 const IDS: [string, string, string, string] = ["a", "b", "c", "d"];
@@ -144,5 +144,33 @@ describe("bots play whole Riichi matches", () => {
     expect(wins).toBeGreaterThan(10);
     expect(riichis).toBeGreaterThan(5);
     expect(yaku.has("Riichi")).toBe(true);
+  });
+});
+
+describe("kongs in Riichi", () => {
+  const kongMeld = (text: string) => ({ type: "kong" as const, tiles: tiles(text), isOpen: false, kongVariant: "concealed" as const });
+  const ready = (seed: string) => {
+    const s = withHand(handStart(start(seed)), 0, "1111m23456p789s1z", "2z");
+    expect(s.phase).toMatchObject({ type: "action", seat: 0 });
+    return s;
+  };
+  const kong = (s: GameState): GameAction => ({ type: "kong", seq: s.history.length, seat: 0, variant: "concealed", tiles: s.players[0]!.hand.slice(0, 4) });
+
+  it("may declare a concealed kong while the wall lasts", () => {
+    const s = ready("kong-ok");
+    expect(mayDeclareKong(s)).toBe(true);
+    expect(() => processAction(s, kong(s))).not.toThrow();
+  });
+  it("no fifth kong: four is the most a hand has", () => {
+    let s = ready("kong-five");
+    s = { ...s, players: s.players.map((p) => (p.seat === 0 ? p : { ...p, melds: p.seat === 1 ? [kongMeld("2222m"), kongMeld("3333m")] : p.seat === 2 ? [kongMeld("4444m")] : [kongMeld("5555m")] })) };
+    expect(mayDeclareKong(s)).toBe(false);
+    expect(() => processAction(s, kong(s))).toThrow(/kong/i);
+  });
+  it("no kong once the live wall is empty (nothing to replace from)", () => {
+    let s = ready("kong-last");
+    s = { ...s, wall: { ...s.wall, liveTiles: [] } };
+    expect(mayDeclareKong(s)).toBe(false);
+    expect(() => processAction(s, kong(s))).toThrow(/kong/i);
   });
 });

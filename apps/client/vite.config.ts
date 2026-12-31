@@ -63,7 +63,7 @@ export default defineConfig({
       workbox: {
         // Everything the build produces, plus everything in /public, is cached on first visit.
         // That is the whole game: after one online launch it runs with no connection at all.
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,mp3,wav,webmanifest,txt}"],
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,mp3,wav,webmanifest,txt,woff2,woff}"],
         // Open any address while offline and get the app shell.
         navigateFallback: "index.html",
         cleanupOutdatedCaches: true,

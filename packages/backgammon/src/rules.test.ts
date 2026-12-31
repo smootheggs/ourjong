@@ -147,3 +147,16 @@ describe("step by step", () => {
     expect(nextSteps(start, [3, 1], [first[0]!, after[0]!])).toEqual([]);
   });
 });
+
+describe("play checks the turn's steps", () => {
+  it("won't pass the turn while there are moves, nor take steps that aren't a legal play", () => {
+    // The opening roll repeats on a tie: the first seed that gets past it.
+    let g = openingRoll(newGame(false), seededRng("bg-steps-0"));
+    for (let k = 1; g.phase !== "move"; k++) g = openingRoll(newGame(false), seededRng(`bg-steps-${k}`));
+    expect(playsFor(g)[0]!.steps.length).toBeGreaterThan(0);
+    expect(() => play(g, [])).toThrow();
+    const legal = playsFor(g)[0]!.steps;
+    expect(() => play(g, legal.slice(0, 1))).toThrow();
+    expect(() => play(g, legal)).not.toThrow();
+  });
+});

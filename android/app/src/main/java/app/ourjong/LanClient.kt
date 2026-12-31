@@ -22,7 +22,11 @@ import java.util.concurrent.atomic.AtomicInteger
  * frames. Each connection reports "open", "message" (with the text), and "close" through `events`,
  * from its own thread; a connection that never opens reports only "close".
  */
-class LanClient(private val events: (kind: String, id: Int, text: String?) -> Unit) {
+class LanClient(
+    /** Debug builds may reach 127.0.0.1 (a host on the same device, in tests); release builds may not. */
+    private val allowLoopback: Boolean = false,
+    private val events: (kind: String, id: Int, text: String?) -> Unit,
+) {
     private val links = ConcurrentHashMap<Int, Link>()
     private val nextId = AtomicInteger(1)
 
@@ -56,7 +60,7 @@ class LanClient(private val events: (kind: String, id: Int, text: String?) -> Un
 
         fun run() {
             try {
-                if (!validHost(host) || port !in 1..65535) throw IOException("bad address")
+                if (!validHost(host, allowLoopback) || port !in 1..65535) throw IOException("bad address")
                 socket.connect(InetSocketAddress(host, port), CONNECT_TIMEOUT_MS)
                 socket.tcpNoDelay = true
                 socket.soTimeout = HANDSHAKE_TIMEOUT_MS
@@ -120,6 +124,9 @@ class LanClient(private val events: (kind: String, id: Int, text: String?) -> Un
                 if (length == 126L) length = readNumber(input, 2)
                 else if (length == 127L) length = readNumber(input, 8)
                 if (length < 0 || length > LanServer.MAX_FRAME_BYTES) return closeWith(1009)
+                // Control frames (close, ping, pong) are short and whole (RFC 6455 5.5).
+                if (opcode >= 0x8 && (!fin || length > 125)) return closeWith(1002)
+                if ((b0 and 0x70) != 0) return closeWith(1002) // no extensions were agreed
                 val payload = readExactly(input, length.toInt())
                 when (opcode) {
                     0x1, 0x0 -> {
@@ -186,19 +193,17 @@ class LanClient(private val events: (kind: String, id: Int, text: String?) -> Un
         }
     }
 
+    /** The answer's head, up to the blank line (at most 16 KiB). Only the last four bytes are
+     *  kept to spot the end, so a long head costs one pass, not a copy per byte. */
     private fun readHead(input: InputStream): String? {
         val head = ByteArrayOutputStream()
+        var last4 = 0
         while (head.size() < 16 * 1024) {
             val b = input.read()
             if (b < 0) return null
             head.write(b)
-            val bytes = head.size()
-            if (bytes >= 4) {
-                val a = head.toByteArray()
-                if (a[bytes - 4] == '\r'.code.toByte() && a[bytes - 3] == '\n'.code.toByte() && a[bytes - 2] == '\r'.code.toByte() && a[bytes - 1] == '\n'.code.toByte()) {
-                    return String(a, Charsets.ISO_8859_1)
-                }
-            }
+            last4 = (last4 shl 8) or b
+            if (head.size() >= 4 && last4 == END_OF_HEAD) return String(head.toByteArray(), Charsets.ISO_8859_1)
         }
         return null
     }
@@ -226,18 +231,20 @@ class LanClient(private val events: (kind: String, id: Int, text: String?) -> Un
         const val IDLE_TIMEOUT_MS = 120_000
         const val KEEPALIVE_MS = 20_000L
         private const val WS_GUID = "258EAFA5-E914-47DA-95CA-C5AB0DC85B11"
+        private const val END_OF_HEAD = 0x0D0A0D0A // "\r\n\r\n"
         private val random = SecureRandom()
 
         /**
          * Only an address on a private network: the bridge must not become a way for a page to
-         * reach anything on the internet. IPv4 literals in 10/8, 172.16/12, 192.168/16 (and
-         * loopback, for tests).
+         * reach anything on the internet, or this device's own services. IPv4 literals in 10/8,
+         * 172.16/12 and 192.168/16, written as plain digits (so nothing is ever looked up by
+         * name); loopback (127/8) only when `allowLoopback` (debug builds).
          */
-        fun validHost(host: String): Boolean {
+        fun validHost(host: String, allowLoopback: Boolean = false): Boolean {
             val parts = host.split('.')
             if (parts.size != 4) return false
-            val n = parts.map { p -> p.toIntOrNull()?.takeIf { p.length in 1..3 && it in 0..255 } ?: return false }
-            return n[0] == 10 || (n[0] == 172 && n[1] in 16..31) || (n[0] == 192 && n[1] == 168) || n[0] == 127
+            val n = parts.map { p -> p.takeIf { it.length in 1..3 && it.all { c -> c in '0'..'9' } }?.toInt()?.takeIf { it in 0..255 } ?: return false }
+            return n[0] == 10 || (n[0] == 172 && n[1] in 16..31) || (n[0] == 192 && n[1] == 168) || (allowLoopback && n[0] == 127)
         }
     }
 }

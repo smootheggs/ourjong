@@ -211,3 +211,43 @@ describe("skat", () => {
     expect(played).toBeGreaterThan(20);
   });
 });
+
+describe("the same card twice", () => {
+  it("big 2: one card isn't a pair", () => {
+    const d = b2.dealBig2(seededRng("dup-b2"));
+    const three = d.hands[d.turn]!.find((c) => c.suit === "diamonds" && c.rank === 3)!;
+    expect(b2.canPlay(d, [three])).not.toBeNull();
+    expect(b2.canPlay(d, [three, three])).toBeNull();
+  });
+  it("skat: putting away one card twice is refused", () => {
+    const base = sk.dealSkat(0, seededRng("dup-skat"));
+    const d = { ...base, phase: "discard" as const, declarer: 0, hands: base.hands.map((h, i) => (i === 0 ? [...h, ...base.skat] : h)) };
+    const c = d.hands[0]![0]!;
+    expect(() => sk.putAway(d, [c, c])).toThrow();
+  });
+});
+
+describe("hold'em chips", () => {
+  const total = (h: pk.PokerHand) => h.seats.reduce((n, s) => n + s.chips, 0);
+  it("a bet nobody matched goes back to whoever made it, even after a fold", () => {
+    // Seat 1 posts the small blind all in, seat 2 the big blind; seat 0 calls all in; the big
+    // blind folds. Its 10 above the all-ins was never matched.
+    let h = pk.startHand([10, 10, 100], 0, 10, 20, seededRng("pk-leak"));
+    while (h.street !== "showdown") {
+      const o = pk.options(h);
+      h = pk.act(h, h.turn === 2 ? { kind: "fold" } : o.canCheck ? { kind: "check" } : { kind: "call" });
+    }
+    expect(total(h)).toBe(120);
+    expect(h.seats[2]!.chips).toBe(90);
+  });
+  it("a short all-in doesn't reopen the betting for someone who already raised", () => {
+    let h = pk.startHand([200, 70, 200], 0, 10, 20, seededRng("pk-short"));
+    expect(h.turn).toBe(0);
+    h = pk.act(h, { kind: "raise", to: 60 });
+    h = pk.act(h, { kind: "raise", to: 70 }); // seat 1, all in: 10 more is short of a full raise
+    h = pk.act(h, { kind: "call" }); // seat 2
+    expect(h.turn).toBe(0);
+    expect(pk.options(h).canRaise).toBe(false);
+    expect(pk.options(h).call).toBe(10);
+  });
+});

@@ -1,4 +1,4 @@
-import { BLACK, PASS, WHITE, newPosition, pointName, tryPlay } from "./board.ts";
+import { BLACK, EMPTY, PASS, WHITE, newPosition, pointName, tryPlay } from "./board.ts";
 import type { GoPosition, Stone } from "./board.ts";
 import { DEFAULT_KOMI, scoreArea } from "./scoring.ts";
 import type { GoScore } from "./scoring.ts";
@@ -30,11 +30,34 @@ export const currentPosition = (g: GoGame): GoPosition => g.positions[g.position
 /** Both sides have passed in a row: time to count. */
 export const isCounting = (g: GoGame): boolean => g.ending === null && currentPosition(g).passes >= 2;
 
-/** Plays a point or PASS; null when the move is illegal or the game is over or being counted. */
+/*
+ * Positional superko (area scoring's rule): a move may not bring back a board that has been seen
+ * before in the game, whoever was to move then. Simple ko (the ko point) is one case of it; this
+ * also stops the longer cycles (triple ko, sending two returning one) that would never end.
+ * Passing never counts: it leaves the board as it is by design.
+ */
+const boardKey = (board: Uint8Array): string => board.join("");
+const seenBoards = (g: GoGame): Set<string> => new Set(g.positions.map((p) => boardKey(p.board)));
+
+/** The empty points the side to move may not play because of superko (for the bot and coach). */
+export function superkoBanned(g: GoGame): number[] {
+  const pos = currentPosition(g);
+  const seen = seenBoards(g);
+  const out: number[] = [];
+  for (let p = 0; p < pos.board.length; p++) {
+    if (pos.board[p] !== EMPTY) continue;
+    const r = tryPlay(pos, p);
+    if (r && seen.has(boardKey(r.position.board))) out.push(p);
+  }
+  return out;
+}
+
+/** Plays a point or PASS; null when the move is illegal (superko included) or the game is over or being counted. */
 export function playMove(g: GoGame, point: number): GoGame | null {
   if (g.ending || isCounting(g)) return null;
   const r = tryPlay(currentPosition(g), point);
   if (!r) return null;
+  if (point !== PASS && seenBoards(g).has(boardKey(r.position.board))) return null;
   return { ...g, positions: [...g.positions, r.position], moves: [...g.moves, point] };
 }
 

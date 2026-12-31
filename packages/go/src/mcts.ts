@@ -24,6 +24,8 @@ export interface SearchOptions {
   readonly timeMs: number;
   readonly captureFirst: boolean;
   readonly komi?: number;
+  /** Points the side to move may not play here: positional superko (game.ts superkoBanned). */
+  readonly banned?: readonly number[];
 }
 
 export const LEVEL_SEARCH: Record<GoLevel, Omit<SearchOptions, "komi">> = {
@@ -133,6 +135,7 @@ export function search(pos: GoPosition, opts: SearchOptions, rng: Rng, now: () =
   const root: Node = { move: PASS, player: me === BLACK ? 2 : 1, children: null, n: 0, w: 0, rn: 0, rw: 0 };
   sim.load(pos);
   root.children = expand(sim, me);
+  if (opts.banned?.length) root.children = root.children.filter((c) => !opts.banned!.includes(c.move));
   const firstBy = new Uint8Array(sim.n);
   const deadline = now() + opts.timeMs;
   let playouts = 0;
@@ -200,10 +203,10 @@ export type BotDecision =
  * What the bot plays. It passes when the opponent has just passed and it is ahead on the count
  * (or nothing useful is left), and Intermediate and Expert resign a hopeless game.
  */
-export function botMove(pos: GoPosition, level: GoLevel, rng: Rng, opts: { komi?: number; moveNumber?: number; timeMs?: number; maxPlayouts?: number } = {}): BotDecision {
+export function botMove(pos: GoPosition, level: GoLevel, rng: Rng, opts: { komi?: number; moveNumber?: number; timeMs?: number; maxPlayouts?: number; banned?: readonly number[] } = {}): BotDecision {
   const komi = opts.komi ?? DEFAULT_KOMI;
   const base = LEVEL_SEARCH[level];
-  const result = search(pos, { ...base, timeMs: opts.timeMs ?? base.timeMs, maxPlayouts: opts.maxPlayouts ?? base.maxPlayouts, komi }, rng);
+  const result = search(pos, { ...base, timeMs: opts.timeMs ?? base.timeMs, maxPlayouts: opts.maxPlayouts ?? base.maxPlayouts, komi, ...(opts.banned ? { banned: opts.banned } : {}) }, rng);
   const me = pos.turn;
 
   if (pos.passes >= 1) {
@@ -241,8 +244,8 @@ export interface CoachAdvice {
 }
 
 /** The coach's move for the side to move, with a one-line reason. Null: nothing better than passing. */
-export function coach(pos: GoPosition, rng: Rng, timeMs = 1200, komi = DEFAULT_KOMI): CoachAdvice | null {
-  const result = search(pos, { maxPlayouts: 30000, timeMs, captureFirst: true, komi }, rng);
+export function coach(pos: GoPosition, rng: Rng, timeMs = 1200, komi = DEFAULT_KOMI, banned: readonly number[] = []): CoachAdvice | null {
+  const result = search(pos, { maxPlayouts: 30000, timeMs, captureFirst: true, komi, banned }, rng);
   const best = result.ranked.find((r) => r.move !== PASS);
   if (!best) return null;
   return { point: best.move, reason: explainMove(pos, best.move, best.winRate) };

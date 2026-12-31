@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BLACK, PASS, WHITE, fromDiagram, groupAt, isLegal, legalMoves, newPosition, play, pointName, pointOf, starPoints, tryPlay } from "./board.ts";
-import { agreeCount, currentPosition, isCounting, newGoGame, playMove, resign, resultText, resumePlay, toSgf, undoMoves } from "./game.ts";
+import { agreeCount, currentPosition, isCounting, newGoGame, playMove, resign, resultText, resumePlay, superkoBanned, toSgf, undoMoves } from "./game.ts";
 import { botMove, explainMove, search } from "./mcts.ts";
 import { estimateDead, scoreArea, toggleDead } from "./scoring.ts";
 import { Sim } from "./sim.ts";
@@ -170,4 +170,29 @@ describe("the bot", () => {
     expect(g.ending?.winner).toBe(BLACK);
     }
   }, 120000);
+});
+
+describe("positional superko", () => {
+  // Black to play at c4 takes the white stone at b4. Made to repeat a board from earlier in the
+  // game, which simple ko alone (no ko point here) wouldn't stop.
+  const y = fromDiagram([".XO..", "XO.O.", ".XO..", ".....", "....."], BLACK);
+  const p = 1 * 5 + 2;
+  const repeat = tryPlay(y, p)!.position;
+  const game = { ...newGoGame(5), positions: [newPosition(5), { ...repeat, turn: WHITE }, y], moves: [0, 0] };
+
+  it("a move that brings back an earlier board is illegal", () => {
+    expect(tryPlay(y, p)).not.toBeNull();
+    expect(playMove(game, p)).toBeNull();
+    expect(superkoBanned(game)).toEqual([p]);
+  });
+  it("every other move and passing are still fine", () => {
+    expect(playMove(game, PASS)).not.toBeNull();
+    expect(playMove(game, 4 * 5 + 4)).not.toBeNull();
+  });
+  it("the bot and the coach leave a banned point alone", () => {
+    for (let i = 0; i < 5; i++) {
+      const r = search(y, { maxPlayouts: 300, timeMs: 1000, captureFirst: true, banned: [p] }, seededRng(`sk-${i}`));
+      expect(r.ranked.some((m) => m.move === p)).toBe(false);
+    }
+  });
 });

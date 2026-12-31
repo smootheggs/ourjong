@@ -23,6 +23,8 @@ export interface DuelAdapter<G = unknown> {
   /** The side that moves first ("w" in chess and xiangqi, "b" elsewhere). */
   readonly first: Side;
   readonly sideNames: Readonly<Record<Side, string>>;
+  /** The game has no draw by agreement (go is counted, backgammon always has a winner). */
+  readonly noDraws?: boolean;
   /** Cleans the host's options: anything unknown takes its default. */
   options(raw: unknown): DuelOptions;
   newGame(options: DuelOptions): G;

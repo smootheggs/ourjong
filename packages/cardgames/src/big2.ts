@@ -118,6 +118,7 @@ export function dealBig2(rng: Rng): Big2Deal {
 export function canPlay(deal: Big2Deal, cards: readonly SuitCard[]): Combo | null {
   if (deal.winner !== null) return null;
   const hand = deal.hands[deal.turn]!;
+  if (new Set(cards.map((c) => c.id)).size !== cards.length) return null; // one card named twice
   if (!cards.every((c) => hand.some((h) => h.id === c.id))) return null;
   const combo = comboOf(cards);
   if (!combo) return null;

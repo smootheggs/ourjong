@@ -1,3 +1,4 @@
+import { serveBot } from "../ui/duel/botClient";
 import { acceptsDraw, botMove, coach, fromFen, seededRng, toUci } from "@ourjong/chess";
 import type { ChessLevel } from "@ourjong/chess";
 
@@ -22,7 +23,4 @@ export function answer(req: BotRequest): BotReply {
   return { id: req.id, accept: acceptsDraw(pos, req.side) };
 }
 
-const scope = globalThis as unknown as { addEventListener?: (t: string, f: (e: MessageEvent<BotRequest>) => void) => void; postMessage: (d: BotReply) => void; document?: unknown };
-if (scope.document === undefined && scope.addEventListener) {
-  scope.addEventListener("message", (e) => scope.postMessage(answer(e.data)));
-}
+serveBot<BotRequest, BotReply>(answer);

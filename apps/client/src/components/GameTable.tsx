@@ -12,6 +12,7 @@ import {
   nextBotAction,
   recommendDiscard,
   getHiddenKongs,
+  mayDeclareKong,
   getPromotedKongs,
   LIMIT_HANDS,
   PAYOUT_FAN_CAP,
@@ -2223,8 +2224,9 @@ export function GameTable({
 
   // Kongs the human can declare on their own turn (hand plus the drawn tile). Not in riichi.
   const heldTiles = me.drawnTile ? [...me.hand, me.drawnTile] : me.hand;
-  const hiddenKongs = canDiscard && !myRiichi && !riichiMode ? getHiddenKongs(heldTiles) : [];
-  const promotedKongs = canDiscard && !myRiichi && !riichiMode ? getPromotedKongs(heldTiles, me.melds) : [];
+  const mayKong = canDiscard && !myRiichi && !riichiMode && mayDeclareKong(state);
+  const hiddenKongs = mayKong ? getHiddenKongs(heldTiles) : [];
+  const promotedKongs = mayKong ? getPromotedKongs(heldTiles, me.melds) : [];
 
   // You drew the tile that completes a hand worth at least the minimum fan.
   const canWinNow = canDiscard && canSelfDrawWin(state, mySeat);
@@ -2333,6 +2335,9 @@ export function GameTable({
 
   /* ---------- Coach: what the Expert would do for you ---------- */
   // Riichi: the Expert bot's own turn, which may be a riichi on a tile.
+  // The coach's advice runs the level-3 bots, so it is worked out once per game state (and per
+  // seat and coach switch), not on every redraw (a tap, a toast, the turn clock).
+  const { riichiCoach, coachDiscardId, coachClaim } = useMemo(() => {
   const riichiCoach = (() => {
     if (!riichi || !coachOn || !canDiscard || heldTiles.length === 0) return null;
     const action = riichiBotTurn(state, mySeat, 3);
@@ -2359,6 +2364,10 @@ export function GameTable({
     if (action.type !== "claim") return undefined;
     return myClaims.find((c) => c.kind === action.payload.kind) ?? "pass";
   })();
+  return { riichiCoach, coachDiscardId, coachClaim };
+    // Everything else it reads (held tiles, claims, melds, the phase) comes from these.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [state, mySeat, coachOn, canDiscard]);
 
   // The turn moved on (or the tile is gone): a warning for a discard that can no longer happen goes.
   useEffect(() => {

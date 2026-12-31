@@ -57,13 +57,16 @@ object Table {
     private const val KEY_ROOM = "room"
     /** How SlothLynx tables announce themselves on the Wi-Fi. */
     private const val SERVICE_TYPE = "_slothlynx._tcp"
+    /** Most tables listed (and waiting to be resolved) from the Wi-Fi. */
+    private const val MAX_FOUND = 32
 
     private val main = Handler(Looper.getMainLooper())
     private lateinit var app: Context
     private var web: WebView? = null
     private var wrapper: MutableContextWrapper? = null
     /** The window showing the page now. */
-    private var host: TableHost? = null
+    /** Read from the page's bridge threads too. */
+    @Volatile private var host: TableHost? = null
 
     /** The theme the page last asked for, kept for the next start. */
     var room = "felt"
@@ -170,8 +173,10 @@ object Table {
             webViewClient = object : WebViewClient() {
                 // The game's own files come from the APK. One outside address is let through: the
                 // project's GitHub releases, asked once a day whether a newer version is out.
+                // Only https on the APK's own host is the APK: the loader serves nothing else, and a
+                // request it can't answer gets a 404 here instead of going out to the real network.
                 override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? = when {
-                    request.url.host == HOST -> loader.shouldInterceptRequest(request.url)
+                    request.url.host == HOST && request.url.scheme == "https" -> loader.shouldInterceptRequest(request.url) ?: notFound()
                     isReleaseCheck(request) -> null
                     else -> blocked()
                 }
@@ -179,7 +184,7 @@ object Table {
                 // The page never leaves the APK. A download link (the newest SlothLynx on GitHub)
                 // opens in the phone's browser, which downloads it; other links go nowhere.
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                    if (request.url.host == HOST) return false
+                    if (request.url.host == HOST && request.url.scheme == "https") return false
                     if (isDownload(request.url)) openInBrowser(request.url)
                     return true
                 }
@@ -195,6 +200,8 @@ object Table {
                 // the page saved (see apps/client/src/network/resume.ts).
                 override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
                     if (view === web) {
+                        // The old page's connections to other tables go with it (the new page makes its own).
+                        if (linksMade.isInitialized()) links.closeAll()
                         (view.parent as? ViewGroup)?.removeView(view)
                         view.destroy()
                         web = null
@@ -235,6 +242,8 @@ object Table {
 
     private fun blocked() = WebResourceResponse("text/plain", "utf-8", 403, "Blocked", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
 
+    private fun notFound() = WebResourceResponse("text/plain", "utf-8", 404, "Not Found", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+
     /** Calls window.<target>.event(kind, id, text) in the page, in order, on the UI thread. */
     private fun pageEvent(target: String, kind: String, id: Int, text: String?) {
         val script = "window.$target&&window.$target.event(${JSONObject.quote(kind)},$id,${if (text == null) "null" else JSONObject.quote(text)})"
@@ -264,7 +273,7 @@ object Table {
     /* ---------- Hosting a table on the Wi-Fi ---------- */
 
     /** The Wi-Fi table's server, while this tablet hosts one. */
-    private var lan: LanServer? = null
+    @Volatile private var lan: LanServer? = null
     private val lanLock = Any()
 
     /**
@@ -335,7 +344,8 @@ object Table {
     /* ---------- Joining another tablet's table, from this app ---------- */
 
     /** Sockets to other tablets' tables (the page can't open ws:// itself: its pages are https). */
-    private val links by lazy { LanClient { kind, id, text -> pageEvent("__slothLynxLink", kind, id, text) } }
+    private val linksMade = lazy { LanClient(allowLoopback = BuildConfig.DEBUG) { kind, id, text -> pageEvent("__slothLynxLink", kind, id, text) } }
+    private val links by linksMade
 
     /**
      * Called from the page (links.ts, appSocket) on a background thread. Only private-network
@@ -434,7 +444,8 @@ object Table {
             override fun onStopDiscoveryFailed(serviceType: String, errorCode: Int) {}
             override fun onServiceFound(info: NsdServiceInfo) {
                 synchronized(nsdLock) {
-                    toResolve.addLast(info)
+                    // A busy (or hostile) network can announce many services: keep a short queue.
+                    if (toResolve.size < MAX_FOUND) toResolve.addLast(info)
                     resolveNext()
                 }
             }
@@ -471,12 +482,15 @@ object Table {
 
     private fun resolved(info: NsdServiceInfo?) = synchronized(nsdLock) {
         resolving = false
+        // Finding stopped while this was being resolved: nothing to list it in.
+        if (discovery == null) return@synchronized
         @Suppress("DEPRECATION")
         val address = info?.host?.hostAddress
         val code = info?.attributes?.get("code")?.let { String(it, Charsets.UTF_8) }
         if (info != null && address != null && LanClient.validHost(address) && code != null && Regex("[A-Z]{4}").matches(code)) {
             val host = info.attributes["host"]?.let { String(it, Charsets.UTF_8).take(20) } ?: ""
             val game = info.attributes["game"]?.let { String(it, Charsets.UTF_8) }?.takeIf { Regex("[a-z0-9]{2,12}").matches(it) } ?: "mahjong"
+            if (tables.size >= MAX_FOUND && info.serviceName !in tables) return@synchronized resolveNext()
             tables[info.serviceName] = JSONObject().put("code", code).put("host", host).put("game", game).put("address", address).put("port", info.port)
             pushTables()
         }

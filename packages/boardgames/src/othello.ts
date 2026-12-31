@@ -109,7 +109,8 @@ export const current = (g: OthelloGame) => g.positions[g.positions.length - 1]!;
 export function move(g: OthelloGame, sq: OthelloMove): OthelloGame {
   if (g.ending) throw new Error("The game is over");
   let pos = current(g);
-  if (sq >= 0 && !legalMoves(pos).includes(sq)) throw new Error("Illegal move");
+  const legal = legalMoves(pos);
+  if (sq >= 0 ? !legal.includes(sq) : legal.length > 0) throw new Error(sq >= 0 ? "Illegal move" : "A move is possible: no passing");
   let positions = [...g.positions, play(pos, sq)];
   let moves = [...g.moves, sq];
   pos = positions[positions.length - 1]!;

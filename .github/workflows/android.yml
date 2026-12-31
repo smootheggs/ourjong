@@ -2,11 +2,14 @@
 #   web:     installs packages from package-lock.json, runs every workspace's tests, builds the
 #            game and drives the built game in a real browser (e2e/).
 #            No secrets here, so nothing an npm package does can reach the signing key.
-#   android: packs that build into the APK and signs it with your key (SLOTH_KEYSTORE_* secrets;
-#            without them, the debug build). Fails if the APK asks for any permission but INTERNET and POST_NOTIFICATIONS.
+#   android: packs that build into the APK, unsigned: Gradle never sees the key (without the
+#            SLOTH_KEYSTORE_* secrets, it builds the debug APK instead). Fails if the APK asks for
+#            any permission but INTERNET and POST_NOTIFICATIONS.
+#   sign:    checks that APK again and signs it with your key, running no build tools at all.
 #   release: publishes each signed build of main as a GitHub release, for Obtainium.
 #   site:    deploys the website and the online game server (apps/worker) to Cloudflare, when the
 #            CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID secrets are set (skipped otherwise).
+#            Only the step that deploys sees the token, and wrangler comes from its own lock file.
 #            The APK plays online through the server named in the SLOTHLYNX_ONLINE_URL variable.
 name: Build SlothLynx APK
 
@@ -100,7 +103,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
-      signed: ${{ steps.apk.outputs.signed }}
+      release: ${{ steps.key.outputs.release }}
       version: ${{ steps.version.outputs.version }}
     steps:
       - name: Check out code
@@ -134,22 +137,32 @@ jobs:
           gradle-version: "8.11.1"
           cache-read-only: false
 
-      - name: Build APK
-        id: apk
-        working-directory: android
+      # Is there a release key? The secrets are in this step alone, which runs nothing but a test.
+      - name: Check for the release key
+        id: key
         env:
           SLOTH_KEYSTORE_B64: ${{ secrets.SLOTH_KEYSTORE_B64 }}
           SLOTH_KEYSTORE_PASSWORD: ${{ secrets.SLOTH_KEYSTORE_PASSWORD }}
         run: |
-          mkdir -p "$RUNNER_TEMP/out"
           if [ -n "$SLOTH_KEYSTORE_B64" ] && [ -n "$SLOTH_KEYSTORE_PASSWORD" ]; then
-            echo "Building the release APK, signed with your private key"
-            echo "$SLOTH_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
-            export SLOTH_KEYSTORE="$RUNNER_TEMP/release.p12"
+            echo "release=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "release=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      # Gradle, its plugins and every library it fetches never see the key: the release APK comes
+      # out unsigned, and the sign job (which runs no build tools) signs it.
+      - name: Build APK
+        id: apk
+        working-directory: android
+        env:
+          RELEASE: ${{ steps.key.outputs.release }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          if [ "$RELEASE" = "true" ]; then
+            echo "Building the release APK, unsigned (the sign job signs it)"
             gradle :app:assembleRelease --stacktrace
-            rm -f "$RUNNER_TEMP/release.p12"
-            cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/out/SlothLynx.apk"
-            echo "signed=true" >> "$GITHUB_OUTPUT"
+            cp app/build/outputs/apk/release/app-release-unsigned.apk "$RUNNER_TEMP/out/SlothLynx.apk"
           else
             echo "::warning::No release key in GitHub Secrets, so this is the debug build (debuggable, public debug key)."
             gradle :app:assembleDebug --stacktrace
@@ -183,15 +196,68 @@ jobs:
       - name: Upload APK
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
-          name: ourjong-apk
+          # Unsigned, for the sign job; or the debug build itself, when there is no release key.
+          name: ${{ steps.key.outputs.release == 'true' && 'ourjong-unsigned-apk' || 'ourjong-apk' }}
           path: ${{ runner.temp }}/out/SlothLynx.apk
+          if-no-files-found: error
+
+  # The only job that sees the signing key. It runs no build tools: GitHub's download step, the
+  # SDK's aapt2 and apksigner, and shell. The APK is checked again here before it is signed.
+  # (Settings > Environments > release can require your approval before this job starts.)
+  sign:
+    needs: android
+    if: needs.android.outputs.release == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: release
+    permissions:
+      contents: read
+    outputs:
+      signed: ${{ steps.sign.outputs.signed }}
+    steps:
+      - name: Get the unsigned APK
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: ourjong-unsigned-apk
+          path: in
+
+      - name: Check it again, here, and sign it
+        id: sign
+        env:
+          SLOTH_KEYSTORE_B64: ${{ secrets.SLOTH_KEYSTORE_B64 }}
+          SLOTH_KEYSTORE_PASSWORD: ${{ secrets.SLOTH_KEYSTORE_PASSWORD }}
+          SLOTH_KEY_ALIAS: ${{ secrets.SLOTH_KEY_ALIAS }}
+        run: |
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          BT="$SDK/build-tools/35.0.0"
+          if [ ! -x "$BT/apksigner" ]; then
+            yes | "$SDK/cmdline-tools/latest/bin/sdkmanager" --install "build-tools;35.0.0" > /dev/null
+          fi
+          [ -n "$SLOTH_KEYSTORE_B64" ] && [ -n "$SLOTH_KEYSTORE_PASSWORD" ] || { echo "::error::No signing key (SLOTH_KEYSTORE_B64, SLOTH_KEYSTORE_PASSWORD)"; exit 1; }
+          "$BT/aapt2" dump badging in/SlothLynx.apk | head -1 | grep -q "package: name='app.ourjong'" || { echo "::error::That isn't SlothLynx (app.ourjong). Not signing it."; exit 1; }
+          OTHER=$("$BT/aapt2" dump permissions in/SlothLynx.apk | grep "uses-permission" | grep -v "DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION" | grep -v "name='android.permission.INTERNET'" | grep -v "name='android.permission.POST_NOTIFICATIONS'" || true)
+          [ -z "$OTHER" ] || { echo "::error::It asks for more than INTERNET and POST_NOTIFICATIONS: $OTHER. Not signing it."; exit 1; }
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/release.p12"' EXIT
+          echo "$SLOTH_KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/release.p12"
+          mkdir -p out
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/release.p12" --ks-type PKCS12 --ks-pass env:SLOTH_KEYSTORE_PASSWORD \
+            --key-pass env:SLOTH_KEYSTORE_PASSWORD --ks-key-alias "${SLOTH_KEY_ALIAS:-slothllama}" --out out/SlothLynx.apk in/SlothLynx.apk
+          "$BT/apksigner" verify --print-certs out/SlothLynx.apk | grep -i "SHA-256"
+          echo "signed=true" >> "$GITHUB_OUTPUT"
+
+      - name: Upload the signed APK
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ourjong-apk
+          path: out/SlothLynx.apk
           if-no-files-found: error
 
   # Only this job can write to the repository, and it runs no build tools: just the pinned
   # download step and GitHub's own gh command. Debug builds are never published.
   release:
-    needs: android
-    if: needs.android.outputs.signed == 'true' && github.ref == 'refs/heads/main'
+    needs: [android, sign]
+    if: needs.sign.outputs.signed == 'true' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -235,12 +301,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
       WRANGLER_SEND_METRICS: "false"
+    # The token is in two steps only: this check, and the deploy. The install and the build (which
+    # run npm packages' code) never see it.
     steps:
       - name: Check for Cloudflare
         id: gate
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           if [ -n "$CLOUDFLARE_API_TOKEN" ] && [ -n "$CLOUDFLARE_ACCOUNT_ID" ]; then
             echo "go=true" >> "$GITHUB_OUTPUT"
@@ -270,11 +339,22 @@ jobs:
           SLOTHLYNX_ONLINE_URL: self
         run: npm run build -w client
 
+      # wrangler from apps/worker/deploy/package-lock.json: that exact version, checked against its
+      # integrity hashes, with no install scripts run.
+      - name: Install wrangler
+        if: steps.gate.outputs.go == 'true'
+        working-directory: apps/worker/deploy
+        run: npm ci --ignore-scripts --no-audit --no-fund
+
       - name: Deploy to Cloudflare
         if: steps.gate.outputs.go == 'true'
         working-directory: apps/worker
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
-          npx --yes wrangler@4.176.0 deploy 2>&1 | tee deploy.log
+          set -o pipefail
+          ./deploy/node_modules/.bin/wrangler deploy 2>&1 | tee deploy.log
           URL=$(grep -oE 'https://[a-zA-Z0-9.-]+\.workers\.dev' deploy.log | head -1 || true)
           echo "### 🌐 SlothLynx is live${URL:+ at $URL}" >> "$GITHUB_STEP_SUMMARY"
           if [ -n "$URL" ] && [ "$URL" != "${{ vars.SLOTHLYNX_ONLINE_URL }}" ]; then

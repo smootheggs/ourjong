@@ -91,3 +91,18 @@ describe("the bot", () => {
     expect(acceptsDraw(fromFen("4k3/8/8/8/8/8/8/Q3K3 w - - 0 1"), "b")).toBe(true);
   });
 });
+
+describe("repetition and en passant", () => {
+  it("an en passant square nobody can take on doesn't make a position different", () => {
+    // After 1. e4 the e3 square is marked, but no black pawn can take there: the same position
+    // comes back after 3. Ng1 and 5. Ng1, which is a threefold repetition.
+    const g = playSans(newGame(), ["e4", "Nf6", "Nf3", "Ng8", "Ng1", "Nf6", "Nf3", "Ng8", "Ng1"]);
+    expect(g.ending).toEqual({ result: "1/2-1/2", reason: "repetition" });
+  });
+  it("one that can be taken does count", () => {
+    // 1. e4 Nf6 2. e5 d5: white could take d6 en passant, then the knights dance.
+    const g = playSans(newGame(), ["e4", "Nf6", "e5", "d5", "Nf3", "Nfd7", "Ng1", "Nf6", "Nf3", "Nfd7", "Ng1", "Nf6"]);
+    // The position after 2...d5 (en passant possible) differs from the two later ones without it.
+    expect(g.ending).toBeNull();
+  });
+});

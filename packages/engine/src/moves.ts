@@ -16,6 +16,7 @@ import {
   RIICHI_STICK,
   doraIndicatorsOf,
   isRiichi,
+  mayDeclareKong,
   riichiCanRon,
   riichiCanTsumo,
   riichiDiscards,
@@ -694,7 +695,7 @@ function findClaims(
     }
 
     const kong = kongTiles(hand, tile);
-    if (kong.length === 3) {
+    if (kong.length === 3 && (riichi === null || mayDeclareKong(table!))) {
       claims.push({ seat, kind: "kong", usingTiles: kong });
     }
 
@@ -1008,6 +1009,7 @@ function handleClaim(state: GameState, action: ClaimAction): GameState {
         reason: "win-discard",
         winner: seat,
         chucker: phase.discardedBy,
+        winningTile: tile,
         scored: scoreClaimedWin(state, seat, tile),
       },
       state.players.map((p) =>
@@ -1224,6 +1226,7 @@ function handleKong(state: GameState, action: KongAction): GameState {
   if (isRiichi(state.rules) && riichiStateOf(state).riichi[seat]) {
     throw new Error("A hand in riichi does not declare kongs here");
   }
+  if (!mayDeclareKong(state)) throw new Error("No more kongs this hand (four already, or the wall is empty)");
   const plan = planKong(state, action);
   const history = [...state.history, action];
 

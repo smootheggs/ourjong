@@ -142,6 +142,11 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
   const onlineSide = together.net.mySide;
   const onlineMatch = useMemo<Match<G> | null>(() => (onlineGame !== null ? { game: onlineGame as G, you: onlineSide, level: 2, clock: null, flip: false } : null), [onlineGame, onlineSide]);
   const match: Match<G> | null = online ? onlineMatch : localMatch;
+
+  /** The game as it is now, for answers that arrive late (a coach tip, a reply to a draw offer):
+   *  one asked about a game that has moved on since (a move, an undo, a new game) is dropped. */
+  const liveGame = useRef<unknown>(null);
+  liveGame.current = match?.game ?? null;
   // Opened from a host's code: straight to the table. The host starts (or a rematch deals): the board.
   useEffect(() => {
     if (together.invite || together.resumed) setView("together");
@@ -329,8 +334,10 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
       return;
     }
     setNote("The bot is thinking about your offer…");
+    const asked = match?.game;
     void askBot({ kind: "draw", fen: rules.fen(pos), side: botSide! }).then((r) => {
-      if (r.accept) setMatch((mt) => (mt ? { ...mt, game: rules.agreeDraw(mt.game), clock: mt.clock ? stop(mt.clock, Date.now()) : null } : mt));
+      if (liveGame.current !== asked) return;
+      if (r.accept) setMatch((mt) => (mt && mt.game === asked ? { ...mt, game: rules.agreeDraw(mt.game), clock: mt.clock ? stop(mt.clock, Date.now()) : null } : mt));
       else setNote("The bot declines: it likes its position.");
     });
   };
@@ -350,7 +357,9 @@ export function DuelApp<G, P, M>(props: DuelAppProps<G, P, M>) {
 
   const showPlan = () => {
     setNote("The coach is looking…");
+    const asked = match?.game;
     void askBot({ kind: "coach", fen: rules.fen(pos) }).then((r) => {
+      if (liveGame.current !== asked) return;
       const m = r.move ? rules.fromText(pos, r.move) : null;
       setNote(null);
       if (m) setHint({ move: m, reason: r.reason ?? "" });

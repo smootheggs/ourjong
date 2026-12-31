@@ -87,3 +87,12 @@ describe("skat", () => {
     for (const c of [...view.deal.skat, ...view.deal.discard, ...view.deal.declarerCards]) expect(realIds.has(c.id)).toBe(false);
   });
 });
+
+describe("all fives online", () => {
+  it("refuses a draw while the player has a tile that fits", () => {
+    const adapter = ALL_SEATS.fives!;
+    const rng = seededRng("fives-online");
+    const g = adapter.newGame(adapter.options({}), 2, rng) as { hand: { turn: number; boneyard: unknown[] } };
+    expect(adapter.act(g, g.hand.turn, "draw", rng)).toBeNull();
+  });
+});

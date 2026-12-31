@@ -47,6 +47,7 @@ const champion = (m: Match): Side | null => (over(m) ? matchWinner(nextGame(m)) 
 
 export const backgammonDuel: DuelAdapter<BackgammonDuel> = {
   kind: "backgammon",
+  noDraws: true,
   first: "w",
   sideNames: { w: "White", b: "Black" },
   options: (raw) => {

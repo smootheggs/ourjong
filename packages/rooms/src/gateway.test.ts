@@ -91,3 +91,57 @@ describe("WireGateway", () => {
     expect(g.size).toBe(0);
   });
 });
+
+describe("WireGateway limits", () => {
+  const clocked = (options = {}) => {
+    let t = 1_000_000;
+    const g = new WireGateway(new RoomManager({ botDelayMs: 0, now: () => t }), { idleBeforeJoinMs: 0, now: () => t, ...options });
+    return { g, advance: (ms: number) => (t += ms) };
+  };
+
+  it("counts pings against the same per-connection limit as every other frame", () => {
+    const { g } = clocked();
+    const s = new FakeSocket();
+    const id = g.open(s, "1.1.1.1")!;
+    for (let i = 0; i < 50; i++) g.message(id, encodeFrame("ping"));
+    expect(s.events("pong").length).toBeLessThanOrEqual(5);
+    expect(s.closedWith).not.toBeNull();
+  });
+
+  it("has one limit per connection, not one per kind of table", () => {
+    const { g } = clocked();
+    const s = new FakeSocket();
+    const id = g.open(s, "1.1.1.1")!;
+    for (let i = 0; i < 4; i++) {
+      g.message(id, encodeFrame("ping"));
+      g.message(id, encodeFrame("seat_leave", {}));
+      g.message(id, encodeFrame("duel_leave", {}));
+      g.message(id, encodeFrame("leave_room", {}));
+    }
+    // 16 frames in the same instant: only the burst got through to an answer.
+    expect(s.events("pong").length).toBeLessThanOrEqual(2);
+  });
+
+  it("counts connections with no known address like any other address", () => {
+    const { g } = clocked({ maxPerAddress: 2 });
+    expect(g.open(new FakeSocket(), "")).not.toBeNull();
+    expect(g.open(new FakeSocket(), "")).not.toBeNull();
+    expect(g.open(new FakeSocket(), "")).toBeNull();
+  });
+
+  it("closes a connection that has sent nothing for a minute; one that pings stays", () => {
+    const { g, advance } = clocked();
+    const quiet = new FakeSocket();
+    const chatty = new FakeSocket();
+    g.open(quiet, "1.1.1.1");
+    const c = g.open(chatty, "2.2.2.2")!;
+    for (let i = 0; i < 5; i++) {
+      advance(15_000);
+      g.message(c, encodeFrame("ping"));
+      g.tick();
+    }
+    expect(quiet.closedWith).not.toBeNull();
+    expect(chatty.closedWith).toBeNull();
+    expect(g.size).toBe(1);
+  });
+});

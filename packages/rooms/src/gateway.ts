@@ -4,6 +4,7 @@ import type { DuelAdapter, DuelKind } from "@ourjong/duels";
 import type { SeatAdapter, SeatKind } from "@ourjong/seats";
 import type { Room, RoomManager } from "./room.ts";
 import { decodeFrame, encodeFrame } from "./frames.ts";
+import { RateLimiter } from "./protocol.ts";
 
 /**
  * A room host for plain WebSockets: what the online server runs (the Cloudflare Worker's Durable
@@ -11,7 +12,11 @@ import { decodeFrame, encodeFrame } from "./frames.ts";
  * the connections, caps how many there are (in all, and from one address), turns text frames
  * into hub messages and hub events into text frames, and answers each "ping" with a "pong".
  *
- * Everything else, the rate limit, the payload checks and the room rules, is the hub's.
+ * Every frame from a connection, pings included, passes one rate limit here first, so a
+ * connection gets the same budget whichever tables it talks to. A connection that sends nothing
+ * for SILENT_MS is closed: every client pings every 15 s, so only a dead one goes quiet that long
+ * (the Cloudflare Worker can't send WebSocket pings of its own). The payload checks and the room
+ * rules are the hub's.
  */
 export interface WireSocket {
   send(text: string): void;
@@ -35,17 +40,22 @@ export interface GatewayOptions {
 /** Why `open` refused a connection: the WebSocket close code and reason to send. */
 export const BUSY = { code: 1013, reason: "busy" } as const;
 
+/** A connection silent this long is closed (clients ping every 15 s). */
+export const SILENT_MS = 60_000;
+
 export class WireGateway {
-  private readonly sockets = new Map<string, { socket: WireSocket; address: string }>();
+  private readonly sockets = new Map<string, { socket: WireSocket; address: string; limiter: RateLimiter; heardAt: number }>();
   private readonly perAddress = new Map<string, number>();
   private readonly hub: TableHub;
   private readonly maxConnections: number;
   private readonly maxPerAddress: number;
   private next = 1;
+  private readonly now: () => number;
 
   constructor(rooms: RoomManager, options: GatewayOptions = {}) {
     this.maxConnections = options.maxConnections ?? 2000;
     this.maxPerAddress = options.maxPerAddress ?? 20;
+    this.now = options.now ?? Date.now;
     const transport: HubTransport = {
       send: (id: string, event: ServerEvent, data: unknown) => this.send(id, encodeFrame(event, data)),
       close: (id: string) => this.kick(id),
@@ -69,9 +79,11 @@ export class WireGateway {
   open(socket: WireSocket, address = ""): string | null {
     if (this.sockets.size >= this.maxConnections) return null;
     const open = this.perAddress.get(address) ?? 0;
-    if (this.maxPerAddress > 0 && address !== "" && open >= this.maxPerAddress) return null;
+    // An unknown address ("") is one more address: it gets no way round the cap.
+    if (this.maxPerAddress > 0 && open >= this.maxPerAddress) return null;
     const id = `w${this.next++}`;
-    this.sockets.set(id, { socket, address });
+    const now = this.now();
+    this.sockets.set(id, { socket, address, limiter: new RateLimiter(undefined, undefined, undefined, undefined, now), heardAt: now });
     this.perAddress.set(address, open + 1);
     this.hub.open(id);
     return id;
@@ -79,7 +91,13 @@ export class WireGateway {
 
   /** One text frame from the socket. Anything that isn't a frame is ignored. */
   message(id: string, text: unknown): void {
-    if (!this.sockets.has(id)) return;
+    const entry = this.sockets.get(id);
+    if (entry === undefined) return;
+    const now = this.now();
+    entry.heardAt = now;
+    const verdict = entry.limiter.take(now);
+    if (verdict === "kick") return this.kick(id);
+    if (verdict === "drop") return;
     const frame = decodeFrame(text);
     if (frame === null) return;
     if (frame.e === "ping") {
@@ -102,6 +120,8 @@ export class WireGateway {
 
   /** Clocks and bots: call a few times a second while anyone is connected. */
   tick(): void {
+    const cutoff = this.now() - SILENT_MS;
+    for (const [id, entry] of [...this.sockets]) if (entry.heardAt < cutoff) this.kick(id);
     this.hub.tick();
   }
 

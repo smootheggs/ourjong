@@ -13,6 +13,7 @@ import {
   resultText,
   resumePlay,
   scoreArea,
+  superkoBanned,
   toSgf,
   toggleDead,
   tryPlay,
@@ -73,6 +74,11 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
   const onlineMatch = useMemo<Match | null>(() => (shared ? { game: shared.go, you: mySide === "w" ? WHITE : BLACK, level: 2 } : null), [shared, mySide]);
   // Over the network the game (and the dead stones while counting) are the room's.
   const match: Match | null = online ? onlineMatch : localMatch;
+
+  /** The game as it is now, for answers that arrive late (a coach tip, a reply to a draw offer):
+   *  one asked about a game that has moved on since (a move, an undo, a new game) is dropped. */
+  const liveGame = useRef<unknown>(null);
+  liveGame.current = match?.game ?? null;
   const onlineDead = useMemo(() => new Set(shared?.dead ?? []), [shared]);
   useEffect(() => {
     if (together.invite || together.resumed) setView("together");
@@ -134,7 +140,7 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
     const token = ++ask.current;
     setThinking(true);
     const started = Date.now();
-    void askBot({ kind: "move", pos: toWire(pos), level: match.level, seed: `${started}-${match.game.moves.length}`, komi: match.game.komi, moveNumber: match.game.moves.length }).then((reply) => {
+    void askBot({ kind: "move", pos: toWire(pos), level: match.level, seed: `${started}-${match.game.moves.length}`, komi: match.game.komi, moveNumber: match.game.moves.length, banned: superkoBanned(match.game) }).then((reply) => {
       if (token !== ask.current) return;
       const wait = Math.max(0, 350 - (Date.now() - started));
       setTimeout(() => {
@@ -221,6 +227,10 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
       setNote(pos.board[p] !== 0 ? null : p === pos.ko ? "Ko: you can't take back right away. Play elsewhere first." : "That would be suicide: the stone would have no liberties.");
       return;
     }
+    if (!playMove(game, p)) {
+      setNote("That would bring back an earlier position (superko). Play elsewhere first.");
+      return;
+    }
     if (online) {
       together.net.act(String(p));
       const r = tryPlay(pos, p);
@@ -246,7 +256,9 @@ export function GoApp({ active, onExit, onResumable }: { active: boolean; onExit
 
   const showPlan = () => {
     setNote("The coach is looking…");
-    void askBot({ kind: "coach", pos: toWire(pos), seed: `coach-${game.moves.length}`, komi: game.komi }).then((r) => {
+    const asked = game;
+    void askBot({ kind: "coach", pos: toWire(pos), seed: `coach-${game.moves.length}`, komi: game.komi, banned: superkoBanned(game) }).then((r) => {
+      if (liveGame.current !== asked) return;
       setNote(null);
       if (r.point !== undefined) setHint({ point: r.point, reason: r.reason ?? "" });
       else setNote("The coach would pass here.");

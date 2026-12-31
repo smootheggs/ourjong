@@ -48,10 +48,33 @@ function saved(): UpdateInfo | null {
   }
 }
 
+/** When the last check didn't get an answer (offline, GitHub down): the next waits an hour. */
+const TRIED_KEY = "ourjong.update.tried.v1";
+const RETRY = 60 * 60 * 1000;
+
+function triedRecently(now = Date.now()): boolean {
+  try {
+    const at = Number(localStorage.getItem(TRIED_KEY));
+    return Number.isFinite(at) && at > 0 && now - at >= 0 && now - at < RETRY;
+  } catch {
+    return false;
+  }
+}
+
+function noteTried(now = Date.now()): void {
+  try {
+    localStorage.setItem(TRIED_KEY, String(now));
+  } catch {
+    /* private mode: just don't remember */
+  }
+}
+
 /** Asks GitHub for the newest release. Null when it can't be reached (offline, no releases). */
 export async function checkForUpdate(): Promise<UpdateInfo | null> {
   const stop = new AbortController();
   const timer = setTimeout(() => stop.abort(), 8000);
+  // Noted before asking, so an answer that never comes (offline) still counts as a try.
+  noteTried();
   try {
     const res = await fetch(LATEST_API, { headers: { Accept: "application/vnd.github+json" }, signal: stop.signal, cache: "no-store" });
     if (!res.ok) return null;
@@ -80,6 +103,7 @@ export function useUpdate(): UpdateInfo | null {
     if (!inApp()) return;
     const last = saved();
     if (last && Date.now() - last.checkedAt < DAY) return;
+    if (triedRecently()) return;
     let live = true;
     void checkForUpdate().then((next) => {
       if (live && next) setInfo(next);

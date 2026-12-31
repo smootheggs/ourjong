@@ -186,3 +186,14 @@ describe("backgammon rooms", () => {
     expect(room.actions.at(-1)!.action).toMatch(/^~dice [1-6] [1-6]$/);
   });
 });
+
+describe("draw offers where a game has no draws", () => {
+  it("backgammon: no draw offers (an accepted one would change nothing)", () => {
+    let now = 0;
+    const rooms = new DuelRooms(ALL_DUELS, { now: () => now++ });
+    rooms.join("BGBG", "backgammon", { socketId: "h" });
+    rooms.join("BGBG", "backgammon", { socketId: "g" });
+    rooms.start("h");
+    expect(codeOf(() => rooms.offer("h", "draw"))).toBe("forbidden_action");
+  });
+});

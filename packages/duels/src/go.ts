@@ -23,6 +23,7 @@ export const GO_SIZES = [9, 13, 19] as const;
 
 export const goDuel: DuelAdapter<GoDuel> = {
   kind: "go",
+  noDraws: true,
   first: "b",
   sideNames: { b: "Black", w: "White" },
   options: (raw) => {

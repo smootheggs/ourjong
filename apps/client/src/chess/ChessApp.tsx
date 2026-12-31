@@ -68,6 +68,11 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
   const onlineMatch = useMemo<Match | null>(() => (onlineGame ? { game: onlineGame, you: onlineSide, level: 2, clock: null, flip: false } : null), [onlineGame, onlineSide]);
   // Over the network the game is the room's: the moves the host accepted, replayed here.
   const match: Match | null = online ? onlineMatch : localMatch;
+
+  /** The game as it is now, for answers that arrive late (a coach tip, a reply to a draw offer):
+   *  one asked about a game that has moved on since (a move, an undo, a new game) is dropped. */
+  const liveGame = useRef<unknown>(null);
+  liveGame.current = match?.game ?? null;
   useEffect(() => {
     if (together.invite || together.resumed) setView("together");
   }, [together.invite, together.resumed]);
@@ -260,10 +265,12 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
       return;
     }
     setNote("The bot is thinking about your offer…");
+    const asked = match?.game;
     void askBot({ kind: "draw", fen: toFen(pos), side: botSide! }).then((r) => {
+      if (liveGame.current !== asked) return;
       if (r.accept)
         setMatch((mt) =>
-          mt
+          mt && mt.game === asked
             ? {
                 ...mt,
                 game: agreeDraw(mt.game),
@@ -277,7 +284,9 @@ export function ChessApp({ active, onExit, onResumable }: { active: boolean; onE
 
   const showPlan = () => {
     setNote("The coach is looking…");
+    const asked = match?.game;
     void askBot({ kind: "coach", fen: toFen(pos) }).then((r) => {
+      if (liveGame.current !== asked) return;
       const m = r.uci ? fromUci(pos, r.uci) : null;
       setNote(null);
       if (m) setHint({ move: m, reason: r.reason ?? "" });

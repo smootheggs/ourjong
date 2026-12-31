@@ -1,0 +1,8 @@
+{
+  "name": "slothlynx-deploy",
+  "private": true,
+  "description": "Only the Cloudflare deploy tool, locked with integrity hashes (package-lock.json), so CI never runs an unverified wrangler. Not a workspace: npm ci here installs this alone.",
+  "dependencies": {
+    "wrangler": "4.176.0"
+  }
+}

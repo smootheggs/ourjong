@@ -113,8 +113,16 @@ export function toFen(pos: Position): string {
   return `${rows.join("/")} ${pos.turn} ${pos.castling || "-"} ${pos.ep >= 0 ? squareName(pos.ep) : "-"} ${pos.halfmove} ${pos.fullmove}`;
 }
 
-/** The position without the move clocks: what repetition compares. */
-export const positionKey = (pos: Position) => toFen(pos).split(" ").slice(0, 4).join(" ");
+/**
+ * The position without the move clocks: what repetition compares. The en passant square counts
+ * only when a pawn can really take there (FIDE 9.2.2: the same possible moves), so 1. e4 marking
+ * e3 doesn't make that position differ from the same one later.
+ */
+export function positionKey(pos: Position): string {
+  const [board, turn, castling, ep] = toFen(pos).split(" ");
+  const epLive = ep !== "-" && legalMoves(pos).some((m) => m.enPassant);
+  return `${board} ${turn} ${castling} ${epLive ? ep : "-"}`;
+}
 
 /* ---------- Attacks ---------- */
 

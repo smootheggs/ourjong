@@ -423,6 +423,8 @@ describe("processAction: claim", () => {
       totalFan: 3,
       patterns: ["Red Dragon (1)", "Green Dragon (1)", "White Dragon (1)"],
       payments: [{ from: 0, to: 3, amount: 8 }], // 3 fan is worth 8
+      // The claimed discard, so the win screen never has to guess it from the river.
+      winningTile: windowOf(window).tile,
     });
     expect(next.players[3].hand).toHaveLength(14);
     expect(next.players[0].discards[0]).toMatchObject({ claimedBy: 3 });

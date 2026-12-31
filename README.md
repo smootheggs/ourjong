@@ -60,7 +60,9 @@ Texas hold'em, Blackjack and Baccarat (each device sees only its own cards or ti
 there when the host starts is a bot; Blackjack and Baccarat players share one shoe and the cards
 come out once everyone has bet; dice are rolled by the host; a player who drops out mid-game keeps
 their seat for 20 seconds, then a bot plays it until they come back on the same device). Every host speaks the same wire (plain WebSockets
-at `/room`), so phones, tablets and browsers mix freely.
+at `/room`), so phones, tablets and browsers mix freely. Each connection has one message budget
+(pings included) whichever tables it talks to, a host closes a connection silent for a minute
+(every client pings every 15 s), and a room nobody is connected to waits instead of playing on.
 
 - **Online**: through the Cloudflare Worker (`apps/worker`), which is also the website. To set it
   up once:
@@ -80,7 +82,9 @@ at `/room`), so phones, tablets and browsers mix freely.
   the internet. Phones without the app scan its QR code with the camera and play in the browser,
   served by the tablet. Devices with the app find the table under "Tables nearby" (the host
   announces it with DNS-SD, `_slothlynx._tcp`) or type the address shown under the code, and join
-  from the app (`LanClient.kt`, through the `SlothLynxLink` bridge, private addresses only). The browser side is tested end to end with
+  from the app (`LanClient.kt`, through the `SlothLynxLink` bridge, private addresses only). The
+  table only seats pages that reached it by one of the tablet's own addresses (a web page that
+  points its own name at the tablet is refused), and it handles 32 connections at most at once. The browser side is tested end to end with
   `e2e/tools/lan-relay.mjs` standing in for the app.
 
 ## The bubble
@@ -94,9 +98,12 @@ beside quick chat.
 ## Releases
 
 Every push to `main` builds the APK on GitHub Actions (`.github/workflows/android.yml`). With
-the `SLOTH_KEYSTORE_B64` and `SLOTH_KEYSTORE_PASSWORD` secrets set, the build is signed with your
-key and published as a release (`ourjong-v<version>`) for Obtainium; without them CI makes the
-debug build (SlothLynx Dev) and publishes nothing.
+the `SLOTH_KEYSTORE_B64` and `SLOTH_KEYSTORE_PASSWORD` secrets set (and `SLOTH_KEY_ALIAS` if your
+key's alias isn't `slothllama`), the APK is built unsigned, so Gradle and the libraries it fetches
+never see the key, then the `sign` job (in the `release` environment, running no build tools)
+signs it, and it is published as a release (`ourjong-v<version>`) for Obtainium. Without them CI
+makes the debug build (SlothLynx Dev) and publishes nothing. The website deploy uses wrangler
+from `apps/worker/deploy`'s own lock file, and only its deploy step sees the Cloudflare token.
 
 ## Getting the app and updates
 

@@ -173,6 +173,7 @@ export function takeSkat(d: SkatDeal, pickUp: boolean): SkatDeal {
 export function putAway(d: SkatDeal, cards: readonly SuitCard[]): SkatDeal {
   if (d.phase !== "discard" || cards.length !== 2 || d.declarer === null) throw new Error("Put two cards away");
   const ids = new Set(cards.map((c) => c.id));
+  if (ids.size !== 2) throw new Error("Put two different cards away");
   const mine = d.hands[d.declarer]!;
   if (!cards.every((c) => mine.some((m) => m.id === c.id))) throw new Error("Not your cards");
   return { ...d, hands: d.hands.map((h, i) => (i === d.declarer ? h.filter((c) => !ids.has(c.id)) : h)), discard: cards.slice(), phase: "declare" };
